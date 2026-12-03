@@ -13,15 +13,14 @@ Pages not built yet show a "being built" page – no dead links.
 ## Run locally
 ```bash
 npm install
-cp .env.example .env.local   # add your Supabase URL + anon key
-npm run dev
+npm run dev   # uses the Supabase project in .env.development
 ```
 Without Supabase keys the site still runs and shows "shop not connected" instead of products.
 
 ## Set up Supabase (free)
 1. Create a project at supabase.com.
 2. SQL Editor → paste `supabase/schema.sql` → Run.
-3. Project Settings → API → copy URL and anon key into `.env.local`.
+3. URL + publishable key are already in `.env.production` / `.env.development`.
 4. To make yourself admin: sign up on the site, then in Table Editor → `profiles` set `is_admin = true`.
 
 Free plan limits: 500 MB database, 1 GB images, 5 GB traffic per month, 2 active projects. A project pauses after 7 days without any activity.
@@ -29,8 +28,7 @@ Free plan limits: 500 MB database, 1 GB images, 5 GB traffic per month, 2 active
 ## Publish on GitHub Pages
 1. Push this folder to a GitHub repo.
 2. Settings → Pages → Source: **GitHub Actions**.
-3. Settings → Secrets → Actions: add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
-4. Every push to `main` builds and publishes the site.
+3. Every push to `main` builds and publishes the site.
 
 ## Placeholders to replace
 - Logo: `src/components/layout/Logo.tsx`
