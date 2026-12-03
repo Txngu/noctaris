@@ -1,0 +1,49 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { supabase } from "../lib/supabase";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+export type QueryState<T> =
+  | { status: "loading" }
+  | { status: "offline" } // Supabase not configured
+  | { status: "error"; error: string; retry: () => void }
+  | { status: "ok"; data: T };
+
+const cache = new Map<string, { at: number; data: unknown }>();
+const TTL = 60_000;
+
+/**
+ * Minimal data hook with a 60 s in-memory cache.
+ * `key` must change whenever the query inputs change.
+ */
+export function useQuery<T>(key: string, fn: (db: SupabaseClient) => Promise<T>): QueryState<T> {
+  const [state, setState] = useState<QueryState<T>>(() => {
+    if (!supabase) return { status: "offline" };
+    const hit = cache.get(key);
+    return hit && Date.now() - hit.at < TTL ? { status: "ok", data: hit.data as T } : { status: "loading" };
+  });
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+
+  const run = useCallback(() => {
+    if (!supabase) return setState({ status: "offline" });
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at < TTL) return setState({ status: "ok", data: hit.data as T });
+    let alive = true;
+    setState({ status: "loading" });
+    fnRef
+      .current(supabase)
+      .then((data) => {
+        cache.set(key, { at: Date.now(), data });
+        if (alive) setState({ status: "ok", data });
+      })
+      .catch((e: unknown) => {
+        if (alive) setState({ status: "error", error: e instanceof Error ? e.message : String(e), retry: run });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [key]);
+
+  useEffect(() => run(), [run]);
+  return state;
+}
