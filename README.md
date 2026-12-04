@@ -17,7 +17,7 @@ npm run dev   # uses the Supabase project in .env.development
 Without Supabase keys the site still runs and shows "shop not connected" instead of products.
 
 ## Set up Supabase (free)
-1. SQL Editor → run these files in this order (each once): `schema.sql`, `catalog.sql`, `grants.sql`, `shop2.sql`.
+1. SQL Editor → run these files in this order (each once): `schema.sql`, `catalog.sql`, `grants.sql`, `shop2.sql`, `shop3.sql` (and once `remove-pocket.sql`).
 2. URL + publishable key are already in `.env.production` / `.env.development`.
 3. Make yourself admin: create an account on the site, then Table Editor → `profiles` → set `is_admin = true` for it. Then open `/#/admin`.
 
@@ -57,6 +57,14 @@ Sources and limits: see the project doc "Card Database API Findings".
 Prices: Cardmarket EUR (Pokémon, Magic, Yu-Gi-Oh! per card name); One Piece and Lorcana USD converted
 to EUR with the ECB rate and marked "converted"; Digimon and Riftbound have no price source.
 Weekly price history is kept for 1 year for cards that are in someone's collection or wanted list.
+
+## Inventory & Excel import
+- Admin → **Inventory**: stock overview, low/sold-out filters, quick stock edits, stock history (every change with reason), recent imports, online sales as CSV for the "Verkäufe" sheet.
+- Admin → **Excel import**: upload .xlsx/.csv → choose sheets and columns → mode (A add / B update / C stock only / D sync) → Set or Add stock → preview → confirm.
+- Matching: SKU first, then card database link + language + condition + variant. Duplicate SKUs in the file are skipped, never guessed.
+- Bulk files (one row per copy) are counted per card key; prices come from the bulk price list (rarity, then variant).
+- Rows with a note (except "Will be sold …") and rows without a price are saved as admin-only.
+- Purchase price, storage place, owner and notes are kept in `product_private` (admins only).
 
 ## Placeholders to replace
 - Logo: `src/components/layout/Logo.tsx`
