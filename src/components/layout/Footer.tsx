@@ -1,3 +1,4 @@
+import { GAMES } from "../../data/types";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { LuArrowRight, LuInstagram, LuYoutube, LuHeart, LuLoaderCircle } from "react-icons/lu";
 import { SiDiscord, SiTiktok } from "react-icons/si";
@@ -104,10 +105,8 @@ export function Footer() {
         <Col
           title={t("footer.shop")}
           links={[
-            ["games.pokemon", "/spiel/pokemon"],
-            ["games.onepiece", "/spiel/onepiece"],
-            ["games.magic", "/spiel/magic"],
-            ["games.yugioh", "/spiel/yugioh"],
+            ...GAMES.map((g) => [`games.${g}`, `/spiel/${g}`] as [string, string]),
+            ["nav.sealedAll", "/sealed"],
             ["nav.singles", "/einzelkarten"],
             ["nav.accessories", "/zubehoer"],
             ["nav.new", "/neuheiten"],

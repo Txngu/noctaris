@@ -11,6 +11,7 @@ import { useMyCards } from "../../components/db/useMyCards";
 import { langLabel } from "../../components/db/games";
 import { NoTranslation } from "../../components/db/NoTranslation";
 import { CardOffers } from "../../components/shop/CardOffers";
+import { AddToBinder } from "../../components/db/AddToBinder";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { CardImage } from "../../components/ui/CardImage";
 import { Select } from "../../components/ui/Field";
@@ -192,6 +193,7 @@ function CollectionBox({ cardId }: { cardId: number }) {
         </button>
       </div>
       {my.error && <p className="mt-2 text-[12.5px] text-sale">{t("db.saveError")}</p>}
+      <div className="mt-4 border-t border-line pt-4"><AddToBinder cardId={cardId} /></div>
     </div>
   );
 }

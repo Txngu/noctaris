@@ -1,0 +1,629 @@
+import { useMemo, useState, type ChangeEvent } from "react";
+import {
+  LuUpload, LuFileSpreadsheet, LuCircleAlert, LuCircleCheck, LuTriangleAlert, LuLink, LuUnlink, LuEyeOff, LuArrowRight, LuLoaderCircle, LuChevronDown,
+} from "react-icons/lu";
+import { supabase } from "../../../lib/supabase";
+import { readCsv, readXlsx, type Sheet } from "../../../lib/xlsx";
+import { formatPrice } from "../../../lib/format";
+import { button } from "../../../components/ui/Button";
+import { cn } from "../../../lib/cn";
+import {
+  CATEGORY_LABEL, FIELDS, FIELD_LABEL, candidateCards, candidateSets, itemsFromSheet, markDuplicateSkus, matchProducts, namesAgree, noteHides, planSheet, productName,
+  type Category, type DbCard, type DbSet, type Field, type Item, type SheetPlan, type ShopProduct,
+} from "./model";
+import { loadBulkRules, loadCards, loadSets, loadShopProducts, runImport, saveBulkRules, salesSinceLastImport, type ApplyRow } from "./data";
+
+type Mode = "add" | "update" | "stock" | "sync";
+type StockMode = "set" | "add";
+
+const MODES: { id: Mode; title: string; text: string }[] = [
+  { id: "add", title: "A · Add new products", text: "Creates products that are not in the shop yet. Existing ones are left alone – no duplicates." },
+  { id: "update", title: "B · Update existing products", text: "Matches by SKU (then by card + language + condition) and updates name, price, set, stock … New rows are skipped." },
+  { id: "stock", title: "C · Update stock only", text: "Only the quantity changes. Names, prices and descriptions stay as they are." },
+  { id: "sync", title: "D · Full inventory sync", text: "Updates the quantity of everything that matches. Optionally adds new products and sets missing ones to 0 – only if you tick it." },
+];
+
+const eur = (c: number | null | undefined) => (c == null ? "—" : formatPrice(c, "de"));
+
+type Decision = {
+  item: Item;
+  cards: DbCard[]; // candidates in the card database
+  card: DbCard | null;
+  cardAmbiguous: boolean;
+  products: ShopProduct[]; // matching shop products
+  product: ShopProduct | null;
+  productAmbiguous: boolean;
+  action: "create" | "update" | "stock" | "skip" | "error" | "choose";
+  reason?: string;
+  status: "active" | "draft";
+  priceCents: number | null;
+  newStock: number | null;
+  soldOnline: number;
+};
+
+type Prep = {
+  products: ShopProduct[];
+  sets: DbSet[];
+  cardsBySet: Map<number, DbCard[]>;
+  sold: Map<string, number>;
+  soldSince: string | null;
+  rules: Map<string, string>;
+};
+
+export function ImportWizard() {
+  const [fileName, setFileName] = useState("");
+  const [sheets, setSheets] = useState<Sheet[]>([]);
+  const [plans, setPlans] = useState<SheetPlan[]>([]);
+  const [openMap, setOpenMap] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const [readError, setReadError] = useState("");
+
+  const [mode, setMode] = useState<Mode>("sync");
+  const [stockMode, setStockMode] = useState<StockMode>("set");
+  const [clearEmpty, setClearEmpty] = useState(false);
+  const [addNew, setAddNew] = useState(true);
+  const [zeroMissing, setZeroMissing] = useState(false);
+
+  const [prep, setPrep] = useState<Prep | null>(null);
+  const [preparing, setPreparing] = useState("");
+  const [prepError, setPrepError] = useState("");
+  const [cardChoice, setCardChoice] = useState<Record<string, number | null>>({});
+  const [productChoice, setProductChoice] = useState<Record<string, string | null>>({});
+  const [rules, setRules] = useState<Map<string, string>>(new Map());
+
+  const [filter, setFilter] = useState<string>("changes");
+  const [page, setPage] = useState(0);
+  const [running, setRunning] = useState<{ done: number; total: number } | null>(null);
+  const [result, setResult] = useState<{ created: number; updated: number; stock_changes: number; skipped: number } | null>(null);
+  const [runError, setRunError] = useState("");
+
+  // ─── 1. Read the file ────────────────────────────────────────
+  const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    setReadError("");
+    setPrep(null);
+    setResult(null);
+    setReading(true);
+    try {
+      const list = /\.(csv|tsv|txt)$/i.test(f.name) ? [readCsv(await f.text(), f.name)] : await readXlsx(await f.arrayBuffer());
+      const p = list.map(planSheet).filter((x): x is SheetPlan => !!x);
+      if (!p.length) throw new Error("No sheet with recognisable columns (name, quantity, SKU …) was found.");
+      setFileName(f.name);
+      setSheets(list);
+      setPlans(p);
+    } catch (err) {
+      setReadError(err instanceof Error && err.message !== "not_xlsx" ? err.message : "This file could not be read. Please use .xlsx or .csv.");
+    } finally {
+      setReading(false);
+    }
+  };
+
+  const updatePlan = (name: string, patch: Partial<SheetPlan>) => {
+    setPlans((ps) => ps.map((p) => (p.name === name ? { ...p, ...patch } : p)));
+    setPrep(null);
+  };
+
+  const items = useMemo(() => {
+    const out = plans.filter((p) => p.selected).flatMap((p) => itemsFromSheet(sheets.find((s) => s.name === p.name)!, p));
+    markDuplicateSkus(out);
+    return out;
+  }, [plans, sheets]);
+
+  // ─── 2. Load what is needed to compare ───────────────────────
+  const check = async () => {
+    if (!supabase) return;
+    setPrepError("");
+    setResult(null);
+    try {
+      setPreparing("Loading shop products …");
+      const products = await loadShopProducts(supabase);
+      const games = [...new Set(items.filter((i) => i.category !== "sealed" && i.category !== "accessory").map((i) => i.game).filter((g): g is string => !!g && g !== "accessories"))];
+      setPreparing("Loading card database sets …");
+      const sets = await loadSets(supabase, games);
+      const needed = new Set<number>();
+      // Only load cards of sets that can match (keeps it fast).
+      for (const it of items) if (it.category !== "sealed" && it.category !== "accessory") for (const s of candidateSets(it, sets)) needed.add(s.id);
+      const ids = [...needed];
+      setPreparing(`Loading cards of ${ids.length} sets …`);
+      const cardsBySet = await loadCards(supabase, ids, (n) => setPreparing(`Loading cards … ${n}/${ids.length} sets`));
+      setPreparing("Checking online sales since the last import …");
+      const { since, sold } = await salesSinceLastImport(supabase);
+      const r = await loadBulkRules(supabase);
+      setRules(r);
+      setPrep({ products, sets, cardsBySet, sold, soldSince: since, rules: r });
+      setPage(0);
+      setFilter("changes");
+    } catch (err) {
+      setPrepError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPreparing("");
+    }
+  };
+
+  // ─── 3. Decide what happens to each row ──────────────────────
+  const decisions = useMemo<Decision[]>(() => {
+    if (!prep) return [];
+    const bySku = new Map(prep.products.filter((p) => p.sku).map((p) => [p.sku!, p]));
+    return items.map((it) => {
+      const cards = it.category === "sealed" || it.category === "accessory" ? [] : candidateCards(it, prep.sets, prep.cardsBySet);
+      const agreeing = cards.filter((c) => namesAgree(it, c));
+      let card: DbCard | null = null;
+      let cardAmbiguous = false;
+      if (it.key in cardChoice) card = cards.find((c) => c.id === cardChoice[it.key]) ?? null;
+      else if (agreeing.length === 1) card = agreeing[0];
+      else if (cards.length > 1 || (cards.length === 1 && !agreeing.length)) cardAmbiguous = true;
+
+      const products = matchProducts(it, prep.products, bySku, card?.id ?? null);
+      let product: ShopProduct | null = null;
+      let productAmbiguous = false;
+      if (it.key in productChoice) product = products.find((p) => p.id === productChoice[it.key]) ?? null;
+      else if (products.length === 1) product = products[0];
+      else if (products.length > 1) productAmbiguous = true;
+
+      // Price: from the sheet; bulk cards from the price list (rarity first, then variant).
+      let priceCents = it.priceCents;
+      if (it.category === "bulk" && priceCents == null) {
+        const rarity = it.rarity ?? card?.rarity ?? null;
+        const v = (rarity && rules.get(`rarity:${rarity}`)) || (it.variant && rules.get(`variant:${it.variant}`)) || "";
+        priceCents = v ? Number(v) : null;
+      }
+      const status: Decision["status"] = noteHides(it.notes) || priceCents == null ? "draft" : "active";
+      const qty = it.qty;
+      const base = product?.stock ?? 0;
+      const newStock = qty == null ? null : stockMode === "add" ? Math.max(0, base + qty) : qty;
+      const soldOnline = product ? prep.sold.get(product.id) ?? 0 : 0;
+
+      let action: Decision["action"];
+      let reason: string | undefined;
+      if (it.errors.length) action = "error";
+      else if (productAmbiguous) { action = "choose"; reason = `${products.length} shop products fit – choose one`; }
+      else if (product) {
+        if (mode === "add") { action = "skip"; reason = "Already in the shop"; }
+        else if (mode === "update") action = "update";
+        else action = qty == null ? "skip" : "stock";
+        if ((action === "stock") && newStock === product.stock) { action = "skip"; reason = "Stock unchanged"; }
+      } else if (mode === "add" || (mode === "sync" && addNew)) action = "create";
+      else { action = "skip"; reason = "Not in the shop yet"; }
+
+      return { item: it, cards, card, cardAmbiguous, products, product, productAmbiguous, action, reason, status, priceCents, newStock, soldOnline };
+    });
+  }, [prep, items, cardChoice, productChoice, mode, stockMode, addNew, rules]);
+
+  const missing = useMemo(() => {
+    if (!prep || mode !== "sync") return [];
+    const inFile = new Set(items.map((i) => i.sku).filter(Boolean));
+    const kinds = new Set(items.map((i) => i.kind));
+    return prep.products.filter((p) => p.sku && !inFile.has(p.sku) && p.stock > 0 && kinds.has(p.kind));
+  }, [prep, items, mode]);
+
+  const counts = useMemo(() => {
+    const c = { create: 0, update: 0, stock: 0, skip: 0, error: 0, choose: 0, draft: 0, linkCheck: 0, sold: 0, noPrice: 0 };
+    for (const d of decisions) {
+      c[d.action]++;
+      if ((d.action === "create" || d.action === "update") && d.status === "draft") c.draft++;
+      if (d.cardAmbiguous && !(d.item.key in cardChoice)) c.linkCheck++;
+      if (d.soldOnline > 0 && (d.action === "stock" || d.action === "update")) c.sold++;
+      if ((d.action === "create" || d.action === "update") && d.priceCents == null) c.noPrice++;
+    }
+    return c;
+  }, [decisions, cardChoice]);
+
+  const shown = decisions.filter((d) =>
+    filter === "all" ? true :
+    filter === "changes" ? ["create", "update", "stock"].includes(d.action) :
+    filter === "attention" ? d.action === "error" || d.action === "choose" || (d.cardAmbiguous && !(d.item.key in cardChoice)) || d.soldOnline > 0 || d.item.warnings.length > 0 :
+    filter === "draft" ? (d.action === "create" || d.action === "update") && d.status === "draft" :
+    d.action === filter,
+  );
+  const PER = 50;
+  const pageRows = shown.slice(page * PER, page * PER + PER);
+
+  // Bulk price list keys (rarity from the card database, then variant).
+  const bulkKeys = useMemo(() => {
+    const rar = new Map<string, number>();
+    const vari = new Map<string, number>();
+    for (const d of decisions) {
+      if (d.item.category !== "bulk") continue;
+      const r = d.item.rarity ?? d.card?.rarity;
+      if (r) rar.set(r, (rar.get(r) ?? 0) + 1);
+      if (d.item.variant) vari.set(d.item.variant, (vari.get(d.item.variant) ?? 0) + 1);
+    }
+    return { rar: [...rar].sort((a, b) => b[1] - a[1]), vari: [...vari].sort((a, b) => b[1] - a[1]) };
+  }, [decisions]);
+  const hasBulk = items.some((i) => i.category === "bulk");
+
+  // ─── 4. Apply ────────────────────────────────────────────────
+  const buildRows = (): ApplyRow[] => {
+    const rows: ApplyRow[] = [];
+    for (const d of decisions) {
+      if (!["create", "update", "stock"].includes(d.action)) continue;
+      const it = d.item;
+      const isCard = it.category === "single" || it.category === "bulk" || it.category === "graded";
+      const fields: Record<string, unknown> = {
+        sku: it.sku,
+        game: it.game,
+        kind: it.kind,
+        status: d.status,
+        name_de: productName(it),
+        set_name: it.setName,
+        set_code: it.setCode,
+        card_language: isCard ? it.language : null,
+        product_language: isCard ? null : it.language,
+        price_cents: d.priceCents,
+        card_number: it.number,
+        rarity: it.rarity ?? d.card?.rarity ?? null,
+        condition: it.category === "bulk" ? it.condition ?? rules.get("condition") ?? null : it.condition,
+        variant: it.variant,
+        grader: it.grader,
+        grade: it.grade,
+        grade_label: it.gradeLabel,
+        cert_number: it.cert,
+        brand: it.brand,
+        description_de: it.description,
+      };
+      if (d.card) fields.card_id = d.card.id;
+      if (it.image) fields.images = [it.image];
+      // Empty cells never overwrite existing data – unless the owner chose so (update mode).
+      const product: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(fields)) if (v != null || (clearEmpty && d.action === "update" && k !== "sku" && k !== "game" && k !== "kind" && k !== "status")) product[k] = v ?? null;
+      if (d.action === "create") product.price_cents = product.price_cents ?? 0;
+      const priv: Record<string, unknown> = { source_sheet: it.sheet };
+      if (it.costCents != null || clearEmpty) priv.cost_cents = it.costCents;
+      if (it.location != null || clearEmpty) priv.location = it.location;
+      if (it.owner != null || clearEmpty) priv.owner = it.owner;
+      if (it.notes != null || clearEmpty) priv.notes = it.notes;
+
+      rows.push({
+        action: d.action as "create" | "update" | "stock",
+        product_id: d.product?.id,
+        product: d.action === "stock" ? {} : product,
+        private: d.action === "stock" ? undefined : priv,
+        qty: it.qty,
+      });
+    }
+    if (mode === "sync" && zeroMissing) for (const p of missing) rows.push({ action: "zero", product_id: p.id, product: {} });
+    return rows;
+  };
+
+  const apply = async () => {
+    if (!supabase) return;
+    const rows = buildRows();
+    setRunError("");
+    setRunning({ done: 0, total: rows.length });
+    try {
+      if (hasBulk) await saveBulkRules(supabase, rules);
+      const r = await runImport(supabase, { fileName, mode, stockMode }, rows, (done) => setRunning({ done, total: rows.length }));
+      setResult(r);
+      setPrep(null);
+    } catch (err) {
+      setRunError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRunning(null);
+    }
+  };
+
+  const changes = counts.create + counts.update + counts.stock + (mode === "sync" && zeroMissing ? missing.length : 0);
+
+  // ─── UI ──────────────────────────────────────────────────────
+  return (
+    <div className="space-y-5">
+      <header>
+        <h1 className="text-[24px] font-extrabold tracking-tight">Excel import</h1>
+        <p className="mt-1 text-[14px] text-muted">Upload your inventory (.xlsx or .csv). Nothing changes in the shop until you confirm the preview.</p>
+      </header>
+
+      {result && (
+        <div className="rounded-tile border border-ok/40 bg-ok/10 p-5">
+          <p className="flex items-center gap-2 text-[16px] font-bold text-ok"><LuCircleCheck className="size-5" /> Import finished</p>
+          <p className="mt-1 text-[14px]">
+            {result.created} new products · {result.updated} updated · {result.stock_changes} stock changes{result.skipped ? ` · ${result.skipped} skipped` : ""}.
+            Every stock change is in <b>Inventory → Stock history</b>.
+          </p>
+        </div>
+      )}
+
+      {/* Step 1 – file */}
+      <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
+        <h2 className="text-[16px] font-bold">1 · File</h2>
+        <label className={cn("mt-3 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-line px-4 py-8 text-center transition hover:border-brand/50 hover:bg-tint/30", reading && "pointer-events-none opacity-60")}>
+          {reading ? <LuLoaderCircle className="size-7 animate-spin text-brand" /> : <LuUpload className="size-7 text-brand" />}
+          <span className="text-[14.5px] font-semibold">{reading ? "Reading file …" : fileName ? `${fileName} – choose another file` : "Choose an Excel or CSV file"}</span>
+          <span className="text-[12.5px] text-muted">.xlsx · .csv – the file stays on your computer until you confirm.</span>
+          <input type="file" accept=".xlsx,.csv,.tsv,.txt" onChange={onFile} className="sr-only" />
+        </label>
+        {readError && <p className="mt-3 flex items-center gap-2 text-[13.5px] text-sale"><LuCircleAlert className="size-4" /> {readError}</p>}
+
+        {plans.length > 0 && (
+          <div className="mt-5">
+            <p className="text-[13px] font-semibold text-muted">Sheets with recognisable columns – tick the ones to import:</p>
+            <ul className="mt-2 divide-y divide-line rounded-[10px] border border-line">
+              {plans.map((p) => (
+                <li key={p.name} className="px-3 py-2.5">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex min-w-[180px] flex-1 items-center gap-2.5 text-[14px] font-semibold">
+                      <input type="checkbox" checked={p.selected} onChange={(e) => updatePlan(p.name, { selected: e.target.checked })} className="size-4 accent-[#6d3bf5]" />
+                      <LuFileSpreadsheet className="size-4 text-ok" /> {p.name}
+                      <span className="text-[12.5px] font-normal text-muted">· {p.dataRows} rows</span>
+                    </label>
+                    <select
+                      value={p.category}
+                      onChange={(e) => updatePlan(p.name, { category: e.target.value as Category })}
+                      aria-label={`Category of ${p.name}`}
+                      className="h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px]"
+                    >
+                      {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
+                    </select>
+                    <button onClick={() => setOpenMap(openMap === p.name ? null : p.name)} className="flex items-center gap-1 text-[13px] font-semibold text-brand">
+                      Columns <LuChevronDown className={cn("size-4 transition", openMap === p.name && "rotate-180")} />
+                    </button>
+                  </div>
+                  {p.note && <p className="mt-1 pl-7 text-[12.5px] text-faint">Not preselected: {p.note}</p>}
+                  {openMap === p.name && (
+                    <div className="mt-3 grid gap-2 pl-7 sm:grid-cols-2 lg:grid-cols-3">
+                      {p.headers.map((h, i) => h && (
+                        <label key={i} className="flex items-center justify-between gap-2 rounded-[8px] bg-sunken/60 px-2.5 py-1.5 text-[12.5px]">
+                          <span className="truncate font-semibold" title={h}>{h}</span>
+                          <select
+                            value={p.mapping[i] ?? ""}
+                            onChange={(e) => {
+                              const v = (e.target.value || null) as Field | null;
+                              const m = p.mapping.map((x, j) => (j === i ? v : x === v ? null : x));
+                              updatePlan(p.name, { mapping: m });
+                            }}
+                            className="h-8 max-w-[160px] rounded-[6px] border border-line bg-surface px-1.5 text-[12px]"
+                          >
+                            <option value="">— ignore —</option>
+                            {FIELDS.map((f) => <option key={f} value={f}>{FIELD_LABEL[f]}</option>)}
+                          </select>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      {/* Step 2 – how */}
+      {plans.length > 0 && (
+        <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
+          <h2 className="text-[16px] font-bold">2 · What should happen?</h2>
+          <div className="mt-3 grid gap-2 md:grid-cols-2">
+            {MODES.map((m) => (
+              <label key={m.id} className={cn("flex cursor-pointer gap-3 rounded-[10px] border p-3", mode === m.id ? "border-brand bg-tint/40" : "border-line hover:border-brand/40")}>
+                <input type="radio" name="mode" checked={mode === m.id} onChange={() => setMode(m.id)} className="mt-1 size-4 accent-[#6d3bf5]" />
+                <span><b className="block text-[14px]">{m.title}</b><span className="text-[12.5px] text-muted">{m.text}</span></span>
+              </label>
+            ))}
+          </div>
+
+          {mode !== "add" && (
+            <fieldset className="mt-4 rounded-[10px] border border-line p-3">
+              <legend className="px-1 text-[13px] font-bold">What does the Excel quantity mean?</legend>
+              <div className="flex flex-wrap gap-2">
+                {(["set", "add"] as StockMode[]).map((s) => (
+                  <label key={s} className={cn("flex cursor-pointer items-center gap-2 rounded-[8px] border px-3 py-2 text-[13.5px]", stockMode === s ? "border-brand bg-tint/40 font-semibold" : "border-line")}>
+                    <input type="radio" name="stockmode" checked={stockMode === s} onChange={() => setStockMode(s)} className="size-4 accent-[#6d3bf5]" />
+                    {s === "set" ? "Set stock – Excel shows my total (3 online, Excel 15 → 15)" : "Add stock – Excel shows new arrivals (3 online, Excel 15 → 18)"}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
+          <div className="mt-3 space-y-2 text-[13.5px]">
+            {mode === "update" && (
+              <label className="flex items-center gap-2"><input type="checkbox" checked={clearEmpty} onChange={(e) => setClearEmpty(e.target.checked)} className="size-4 accent-[#6d3bf5]" /> Empty Excel cells clear the field in the shop (off = empty cells are ignored)</label>
+            )}
+            {mode === "sync" && (
+              <label className="flex items-center gap-2"><input type="checkbox" checked={addNew} onChange={(e) => setAddNew(e.target.checked)} className="size-4 accent-[#6d3bf5]" /> Also add products that are not in the shop yet</label>
+            )}
+            <p className="flex items-start gap-2 text-[12.5px] text-muted"><LuEyeOff className="mt-0.5 size-4 shrink-0" /> Rows with a <b>note</b> (except “Will be sold …”) and rows without a price are saved but only visible in admin.</p>
+          </div>
+
+          <button onClick={check} disabled={!!preparing || !items.length} className={cn(button({ size: "md" }), "mt-4")}>
+            {preparing ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuArrowRight className="size-4" />}
+            {preparing || `Check ${items.length} rows against the shop`}
+          </button>
+          {prepError && <p className="mt-2 text-[13.5px] text-sale">{prepError}</p>}
+        </section>
+      )}
+
+      {/* Bulk prices */}
+      {prep && hasBulk && (
+        <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
+          <h2 className="text-[16px] font-bold">Bulk prices</h2>
+          <p className="mt-1 text-[13px] text-muted">Your bulk file has no sale price. Set a price per rarity (from the card database) or per variant. Cards without a price stay admin-only. Saved for the next import.</p>
+          <div className="mt-3 grid gap-4 lg:grid-cols-3">
+            {[["Rarity", bulkKeys.rar, "rarity"], ["Variant", bulkKeys.vari, "variant"]].map(([title, list, prefix]) => (
+              <div key={prefix as string}>
+                <p className="mb-1.5 text-[12.5px] font-bold uppercase tracking-wide text-faint">{title as string}</p>
+                <ul className="space-y-1.5">
+                  {(list as [string, number][]).map(([k, n]) => {
+                    const key = `${prefix}:${k}`;
+                    const v = rules.get(key) ?? "";
+                    return (
+                      <li key={key} className="flex items-center justify-between gap-2 text-[13px]">
+                        <span className="truncate">{k} <span className="text-faint">({n})</span></span>
+                        <span className="flex items-center gap-1">
+                          <input
+                            type="number" min="0" step="0.01" inputMode="decimal"
+                            value={v === "" ? "" : Number(v) / 100}
+                            onChange={(e) => setRules((m) => new Map(m).set(key, e.target.value === "" ? "" : String(Math.round(Number(e.target.value) * 100))))}
+                            aria-label={`Price for ${k}`}
+                            className="h-8 w-20 rounded-[6px] border border-line bg-surface px-2 text-right text-[13px]"
+                          /> €
+                        </span>
+                      </li>
+                    );
+                  })}
+                  {!(list as unknown[]).length && <li className="text-[12.5px] text-faint">None found.</li>}
+                </ul>
+              </div>
+            ))}
+            <div>
+              <p className="mb-1.5 text-[12.5px] font-bold uppercase tracking-wide text-faint">Condition of bulk cards</p>
+              <select value={rules.get("condition") ?? ""} onChange={(e) => setRules((m) => new Map(m).set("condition", e.target.value))} className="h-9 w-full rounded-[8px] border border-line bg-surface px-2 text-[13px]">
+                <option value="">— not set —</option>
+                {["NM", "LP", "MP", "HP", "DMG"].map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Step 3 – preview */}
+      {prep && (
+        <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
+          <h2 className="text-[16px] font-bold">3 · Preview</h2>
+          <div className="mt-3 flex flex-wrap gap-2 text-[12.5px]">
+            {[
+              ["changes", `Changes (${counts.create + counts.update + counts.stock})`],
+              ["create", `New (${counts.create})`],
+              ["update", `Updated (${counts.update})`],
+              ["stock", `Stock only (${counts.stock})`],
+              ["attention", `Needs attention`],
+              ["error", `Errors (${counts.error})`],
+              ["choose", `Choose (${counts.choose})`],
+              ["draft", `Admin only (${counts.draft})`],
+              ["skip", `Skipped (${counts.skip})`],
+              ["all", `All (${decisions.length})`],
+            ].map(([k, label]) => (
+              <button key={k} onClick={() => { setFilter(k); setPage(0); }} className={cn("rounded-full border px-3 py-1.5 font-semibold", filter === k ? "border-brand bg-brand text-white" : "border-line hover:border-brand/40")}>{label}</button>
+            ))}
+          </div>
+
+          <ul className="mt-3 space-y-1.5 text-[13px]">
+            {counts.error > 0 && <li className="flex gap-2 text-sale"><LuCircleAlert className="mt-0.5 size-4 shrink-0" /> {counts.error} rows have errors and will be skipped (see “Errors”).</li>}
+            {counts.choose > 0 && <li className="flex gap-2 text-[#a16207] dark:text-low"><LuTriangleAlert className="mt-0.5 size-4 shrink-0" /> {counts.choose} rows fit more than one shop product – choose the right one, otherwise they are skipped.</li>}
+            {counts.linkCheck > 0 && <li className="flex gap-2 text-[#a16207] dark:text-low"><LuLink className="mt-0.5 size-4 shrink-0" /> {counts.linkCheck} rows fit several cards in the card database (or the name differs) – they are saved without a card link unless you pick one.</li>}
+            {counts.sold > 0 && <li className="flex gap-2 text-[#a16207] dark:text-low"><LuTriangleAlert className="mt-0.5 size-4 shrink-0" /> {counts.sold} products were sold online since the last import{prep.soldSince ? ` (${new Date(prep.soldSince).toLocaleDateString("de-LU")})` : ""}. If your Excel doesn't include these sales yet, its stock is too high.</li>}
+            {counts.noPrice > 0 && <li className="flex gap-2 text-muted"><LuEyeOff className="mt-0.5 size-4 shrink-0" /> {counts.noPrice} rows have no price → saved as admin-only.</li>}
+          </ul>
+
+          <div className="-mx-5 mt-4 overflow-x-auto px-5">
+            <table className="w-full min-w-[860px] border-separate border-spacing-0 text-left text-[13px]">
+              <thead>
+                <tr className="text-[11px] uppercase tracking-wide text-faint">
+                  {["", "Row", "Product", "Card link", "Shop product", "Stock", "Price", "Notes"].map((h, i) => <th key={i} className="border-b border-line pb-2 pr-3 font-semibold">{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {pageRows.map((d) => {
+                  const it = d.item;
+                  return (
+                    <tr key={it.key} className="align-top">
+                      <td className="border-b border-line py-2 pr-2"><ActionPill d={d} /></td>
+                      <td className="border-b border-line py-2 pr-3 text-[12px] text-muted">{it.sheet}<br />#{it.rowNo}</td>
+                      <td className="border-b border-line py-2 pr-3">
+                        <b>{productName(it) || "—"}</b>
+                        <span className="block text-[12px] text-muted">{[it.setCode ?? it.setName, it.number && `#${it.number}`, it.language, it.condition, it.variant].filter(Boolean).join(" · ")}</span>
+                        {it.sku && <span className="block font-mono text-[11px] text-faint">{it.sku}</span>}
+                      </td>
+                      <td className="border-b border-line py-2 pr-3">
+                        {it.category === "sealed" || it.category === "accessory" ? <span className="text-faint">—</span> : d.cards.length === 0 ? (
+                          <span className="flex items-center gap-1 text-[12px] text-faint"><LuUnlink className="size-3.5" /> not in card database</span>
+                        ) : d.cardAmbiguous || it.key in cardChoice || d.cards.length > 1 ? (
+                          <select
+                            value={d.card?.id ?? ""}
+                            onChange={(e) => setCardChoice((c) => ({ ...c, [it.key]: e.target.value ? Number(e.target.value) : null }))}
+                            className={cn("h-8 max-w-[210px] rounded-[6px] border bg-surface px-1.5 text-[12px]", d.cardAmbiguous && !(it.key in cardChoice) ? "border-low" : "border-line")}
+                          >
+                            <option value="">No link</option>
+                            {d.cards.map((c) => <option key={c.id} value={c.id}>{c.name} #{c.number} ({prep.sets.find((s) => s.id === c.set_id)?.external_id})</option>)}
+                          </select>
+                        ) : (
+                          <span className="flex items-center gap-2">
+                            {d.card?.image_small && <img src={d.card.image_small} alt="" className="h-10 w-7 rounded-[3px] object-cover" loading="lazy" />}
+                            <span className="text-[12px]">{d.card?.name}<br /><span className="text-faint">#{d.card?.number}</span></span>
+                          </span>
+                        )}
+                      </td>
+                      <td className="border-b border-line py-2 pr-3">
+                        {d.products.length > 1 ? (
+                          <select
+                            value={d.product?.id ?? ""}
+                            onChange={(e) => setProductChoice((c) => ({ ...c, [it.key]: e.target.value || null }))}
+                            className={cn("h-8 max-w-[200px] rounded-[6px] border bg-surface px-1.5 text-[12px]", !d.product ? "border-low" : "border-line")}
+                          >
+                            <option value="">— choose —</option>
+                            {d.products.map((p) => <option key={p.id} value={p.id}>{p.name_de} · {p.condition ?? ""} · stock {p.stock}</option>)}
+                          </select>
+                        ) : d.product ? <span className="text-[12px]">{d.product.name_de}</span> : <span className="text-[12px] text-faint">new</span>}
+                      </td>
+                      <td className="whitespace-nowrap border-b border-line py-2 pr-3">
+                        {d.newStock == null ? <span className="text-faint">—</span> : (
+                          <span><span className="text-muted">{d.product ? d.product.stock : 0}</span> → <b>{d.action === "skip" || d.action === "error" ? (d.product?.stock ?? "—") : d.newStock}</b></span>
+                        )}
+                        {d.soldOnline > 0 && <span className="block text-[11.5px] text-[#a16207] dark:text-low">{d.soldOnline} sold online</span>}
+                      </td>
+                      <td className="whitespace-nowrap border-b border-line py-2 pr-3">
+                        {d.product && d.action === "update" && d.product.price_cents !== d.priceCents ? <><span className="text-muted">{eur(d.product.price_cents)}</span> → <b>{eur(d.priceCents)}</b></> : eur(d.priceCents)}
+                        {(d.action === "create" || d.action === "update") && d.status === "draft" && <span className="mt-0.5 flex items-center gap-1 text-[11.5px] text-muted"><LuEyeOff className="size-3.5" /> admin only</span>}
+                      </td>
+                      <td className="border-b border-line py-2 text-[12px]">
+                        {d.reason && <p className="text-muted">{d.reason}</p>}
+                        {it.errors.map((e, i) => <p key={`e${i}`} className="text-sale">{e}</p>)}
+                        {it.warnings.map((w, i) => <p key={`w${i}`} className="text-[#a16207] dark:text-low">{w}</p>)}
+                        {it.notes && <p className="text-faint">Note: {it.notes}</p>}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!pageRows.length && <tr><td colSpan={8} className="py-6 text-center text-muted">Nothing in this view.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          {shown.length > PER && (
+            <div className="mt-3 flex items-center justify-between text-[13px]">
+              <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className={button({ variant: "outline", size: "sm" })}>Previous</button>
+              <span className="text-muted">{page * PER + 1}–{Math.min(shown.length, page * PER + PER)} of {shown.length}</span>
+              <button disabled={(page + 1) * PER >= shown.length} onClick={() => setPage((p) => p + 1)} className={button({ variant: "outline", size: "sm" })}>Next</button>
+            </div>
+          )}
+
+          {mode === "sync" && missing.length > 0 && (
+            <div className="mt-5 rounded-[10px] border border-low/50 bg-low/10 p-4">
+              <p className="text-[14px] font-bold">{missing.length} products with stock are in the shop but not in this file</p>
+              <p className="mt-0.5 text-[12.5px] text-muted">{missing.slice(0, 8).map((p) => `${p.name_de} (${p.stock})`).join(", ")}{missing.length > 8 ? " …" : ""}</p>
+              <label className="mt-2 flex items-center gap-2 text-[13.5px] font-semibold">
+                <input type="checkbox" checked={zeroMissing} onChange={(e) => setZeroMissing(e.target.checked)} className="size-4 accent-[#6d3bf5]" />
+                Set these {missing.length} products to stock 0 (they are not deleted)
+              </label>
+            </div>
+          )}
+
+          {/* Step 4 – confirm */}
+          <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+            <p className="flex-1 text-[13.5px]">
+              Mode <b>{MODES.find((m) => m.id === mode)?.title}</b>{mode !== "add" && <> · Stock <b>{stockMode === "set" ? "set to the Excel quantity" : "Excel quantity added"}</b></>}
+              <br /><span className="text-muted">{counts.create} new · {counts.update} updated · {counts.stock} stock changes{mode === "sync" && zeroMissing ? ` · ${missing.length} set to 0` : ""}</span>
+            </p>
+            <button onClick={apply} disabled={!!running || changes === 0} className={button({ size: "lg" })}>
+              {running ? <LuLoaderCircle className="size-5 animate-spin" /> : <LuCircleCheck className="size-5" />}
+              {running ? `Saving … ${running.done}/${running.total}` : `Confirm import (${changes})`}
+            </button>
+          </div>
+          {runError && <p className="mt-2 text-[13.5px] text-sale">{runError}</p>}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function ActionPill({ d }: { d: Decision }) {
+  const map: Record<Decision["action"], [string, string]> = {
+    create: ["New", "bg-ok/15 text-ok"],
+    update: ["Update", "bg-tint text-tint-ink"],
+    stock: ["Stock", "bg-tint text-tint-ink"],
+    skip: ["Skip", "bg-sunken text-muted"],
+    error: ["Error", "bg-sale/15 text-sale"],
+    choose: ["Choose", "bg-low/20 text-[#a16207]"],
+  };
+  const [label, cls] = map[d.action];
+  return <span className={cn("inline-block whitespace-nowrap rounded-[6px] px-2 py-0.5 text-[11.5px] font-bold", cls)}>{label}</span>;
+}

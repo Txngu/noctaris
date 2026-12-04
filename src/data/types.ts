@@ -1,15 +1,17 @@
-export type Game = "pokemon" | "onepiece" | "magic" | "yugioh" | "accessories";
-export const GAMES: Game[] = ["pokemon", "onepiece", "magic", "yugioh"];
+export type Game = "pokemon" | "onepiece" | "magic" | "yugioh" | "lorcana" | "digimon" | "riftbound" | "accessories";
+export const GAMES: Game[] = ["pokemon", "onepiece", "magic", "yugioh", "lorcana", "digimon", "riftbound"];
 
 export type ProductStatus = "active" | "preorder" | "coming_soon" | "draft";
 
 export const KINDS = [
   "booster_display", "elite_trainer_box", "booster_bundle", "booster_pack", "collection", "premium_collection",
-  "special_collection", "tin", "mini_tin", "blister", "starter_deck", "single", "graded",
-  "sleeves", "binder", "deckbox", "toploader", "playmat", "other",
+  "special_collection", "tin", "mini_tin", "blister", "starter_deck", "theme_deck", "case", "single", "graded",
+  "sleeves", "toploader", "binder", "binder_pages", "deckbox", "playmat", "storage_box", "card_protection", "other",
 ] as const;
 export type Kind = (typeof KINDS)[number];
-export const ACCESSORY_KINDS: Kind[] = ["sleeves", "binder", "deckbox", "toploader", "playmat"];
+export const ACCESSORY_KINDS: Kind[] = ["sleeves", "toploader", "binder", "binder_pages", "deckbox", "playmat", "storage_box", "card_protection"];
+/** Everything that is neither a single card nor an accessory. */
+export const NOT_SEALED: string[] = ["single", "graded", ...ACCESSORY_KINDS];
 export const CONDITIONS = ["NM", "LP", "MP", "HP", "DMG"] as const;
 
 /** Row from the `product_cards` view (products + real review/sales numbers). */
@@ -45,7 +47,18 @@ export type Product = {
   card_language?: string | null;
   grader?: string | null;
   grade?: string | null;
+  sku?: string | null;
+  set_code?: string | null;
+  variant?: string | null;
+  brand?: string | null;
+  grade_label?: string | null;
+  cert_number?: string | null;
+  /** Image of the linked card in the card database (singles without own photos). */
+  card_image?: string | null;
 };
+
+/** Product image: own photo first, else the card image from the database. */
+export const productImage = (p: Pick<Product, "images" | "card_image">) => p.images?.[0] ?? p.card_image ?? null;
 
 /** Full product for the product page. */
 export type ProductFull = Product & {

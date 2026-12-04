@@ -1,18 +1,33 @@
 import { matchPath } from "../../lib/router";
-import { GAMES, ACCESSORY_KINDS, type Game } from "../../data/types";
+import { GAMES, ACCESSORY_KINDS, NOT_SEALED, KINDS, type Game } from "../../data/types";
 import { GAME_ART } from "../../data/art";
 import type { ListingConfig } from "./Listing";
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
-const NOT_SEALED = ["single", "graded", ...ACCESSORY_KINDS];
-const KIND_SLUG: Record<string, string> = { sleeves: "sleeves", binder: "binder", deckboxen: "deckbox", toploader: "toploader", playmats: "playmat" };
+/** Accessory category pages: /zubehoer/<slug>. */
+export const KIND_SLUG: Record<string, string> = {
+  sleeves: "sleeves", toploader: "toploader", binder: "binder", "binder-seiten": "binder_pages", deckboxen: "deckbox",
+  playmats: "playmat", aufbewahrung: "storage_box", kartenschutz: "card_protection",
+};
 
 /** Which listing (if any) a path shows. One place defines every category page. */
 export function listingFor(path: string, query: URLSearchParams, t: T): ListingConfig | null {
   const spiel = query.get("spiel");
   const g = spiel && (GAMES as string[]).includes(spiel) ? (spiel as Game) : undefined;
 
+  if (path === "/sealed") {
+    const typ = query.get("typ");
+    return {
+      scope: { game: g, excludeKinds: NOT_SEALED },
+      crumbs: [{ label: t("nav.sealed") }, ...(g ? [{ label: t(`games.${g}`) }] : [])],
+      titleA: t("list.sealedAllTitleA"),
+      titleB: t("list.sealedAllTitleB"),
+      text: t("list.sealedAllText"),
+      art: g ? GAME_ART[g] : GAME_ART.pokemon,
+      initialKinds: typ && (KINDS as readonly string[]).includes(typ) ? [typ] : undefined,
+    };
+  }
   let m = matchPath("/spiel/:game/sealed", path);
   if (m && (GAMES as string[]).includes(m.game)) {
     const game = m.game as Game;
@@ -33,6 +48,7 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
     const name = t(`games.${game}`);
     return {
       scope: { game },
+      heroGame: game as Exclude<Game, "accessories">,
       crumbs: [{ label: name }],
       titleA: `${name} `,
       titleB: t("list.gameTitleB"),

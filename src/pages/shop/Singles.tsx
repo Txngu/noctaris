@@ -6,7 +6,7 @@ import { useStore } from "../../lib/store";
 import { formatPrice } from "../../lib/format";
 import { useQuery } from "../../data/useQuery";
 import { fetchScope } from "../../data/shop";
-import { GAMES, CONDITIONS, canBuy, type Game, type Product } from "../../data/types";
+import { productImage, GAMES, CONDITIONS, canBuy, type Game, type Product } from "../../data/types";
 import { GAME_ART } from "../../data/art";
 import { PageHero } from "../../components/layout/PageHero";
 import { GAME_STYLE } from "../../components/db/games";
@@ -51,7 +51,7 @@ function SingleTile({ p }: { p: Product }) {
         <LuHeart className={cn("size-[17px]", a.wished && "fill-brand text-brand")} />
       </button>
       <Link to={`/produkt/${p.slug}`} tabIndex={-1} aria-hidden="true">
-        <CardImage src={p.images[0]} alt="" fit="cover" className="aspect-[63/88] rounded-[4.5%/3.2%] transition-transform duration-300 group-hover:-translate-y-0.5" />
+        <CardImage src={productImage(p)} alt="" fit="cover" className="aspect-[63/88] rounded-[4.5%/3.2%] transition-transform duration-300 group-hover:-translate-y-0.5" />
       </Link>
       <div className="mt-2.5 flex flex-1 flex-col px-0.5">
         <h3 className="line-clamp-1 text-[13.5px] font-bold"><Link to={`/produkt/${p.slug}`} className="after:absolute after:inset-0 hover:text-brand">{name}{p.card_number ? ` (${p.card_number})` : ""}</Link></h3>
@@ -75,7 +75,7 @@ function SingleRow({ p }: { p: Product }) {
   const name = pick(p, "name", lang);
   return (
     <article className="relative grid grid-cols-[56px_1fr_auto] items-center gap-3 rounded-[12px] border border-line bg-surface p-2.5 sm:grid-cols-[56px_2fr_1fr_1fr_auto_auto]">
-      <CardImage src={p.images[0]} alt="" fit="cover" className="aspect-[63/88] w-14 rounded-[4px]" />
+      <CardImage src={productImage(p)} alt="" fit="cover" className="aspect-[63/88] w-14 rounded-[4px]" />
       <div className="min-w-0">
         <Link to={`/produkt/${p.slug}`} className="line-clamp-1 text-[14px] font-bold hover:text-brand">{name}{p.card_number ? ` (${p.card_number})` : ""}</Link>
         <p className="line-clamp-1 text-[12.5px] text-muted">{p.set_name}</p>
@@ -243,13 +243,13 @@ export function Singles() {
           </div>
 
           <div className="mt-8 grid gap-4 lg:grid-cols-2">
-            <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
+            <section className="min-w-0 rounded-tile border border-line bg-surface p-5 shadow-tile">
               <h2 className="flex items-center gap-2 text-[17px] font-bold"><LuDatabase className="size-5 text-brand" /> {t("db.nav")}</h2>
               <p className="mt-1.5 text-[13.5px] text-muted">{t("db.intro")}</p>
               <Link to={game ? `/karten/${game}` : "/karten"} className="mt-3 inline-flex items-center gap-1 text-[13.5px] font-semibold text-brand hover:underline">{t("singles.toDatabase")} <LuArrowRight className="size-4" /></Link>
             </section>
             {trending.length > 0 && (
-              <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
+              <section className="min-w-0 rounded-tile border border-line bg-surface p-5 shadow-tile">
                 <h2 className="flex items-center gap-2 text-[17px] font-bold"><LuTrendingUp className="size-5 text-brand" /> {t("singles.trending")}</h2>
                 <p className="text-[12.5px] text-muted">{t("singles.trendingNote")}</p>
                 <ol className="no-scrollbar mt-3 flex gap-3 overflow-x-auto">
@@ -257,7 +257,7 @@ export function Singles() {
                     <li key={p.id} className="w-[92px] shrink-0">
                       <Link to={`/produkt/${p.slug}`} className="group block">
                         <span className="relative block">
-                          <CardImage src={p.images[0]} alt="" fit="cover" className="aspect-[63/88] rounded-[4px]" />
+                          <CardImage src={productImage(p)} alt="" fit="cover" className="aspect-[63/88] rounded-[4px]" />
                           <span className="absolute -left-1.5 -top-1.5 grid size-6 place-items-center rounded-full bg-brand text-[12px] font-bold text-white">{i + 1}</span>
                         </span>
                         <span className="mt-1 block truncate text-[12px] font-semibold group-hover:text-brand">{pick(p, "name", lang)}</span>

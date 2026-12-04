@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { LuArrowRight, LuSlidersHorizontal, LuX, LuFilter } from "react-icons/lu";
+import { LuArrowRight, LuSlidersHorizontal, LuX, LuFilter, LuSearch } from "react-icons/lu";
 import { useI18n, pick } from "../../lib/i18n";
 import { useQuery } from "../../data/useQuery";
 import { fetchScope, scopeKey, type Scope } from "../../data/shop";
 import { availability, type Product } from "../../data/types";
+import { langLabel } from "../../components/db/games";
+import { GameHero } from "../../components/shop/GameHero";
+import type { TcgGame } from "../../data/catalog";
 import { PageHero } from "../../components/layout/PageHero";
 import { ProductTile, ProductTileSkeleton } from "../../components/product/ProductTile";
 import { TrustRow } from "../../components/home/TrustRow";
@@ -22,11 +25,18 @@ export type ListingConfig = {
   text: string;
   art?: { src: string; alt: string }[];
   bannerTo?: string;
+  /** Product types preselected from the address (e.g. /sealed?typ=booster_display). */
+  initialKinds?: string[];
+  /** Game landing page: the game's own hero instead of the standard banner. */
+  heroGame?: TcgGame;
 };
 
 const PER_PAGE = 24;
-type Sort = "best" | "new" | "priceAsc" | "priceDesc" | "name";
+type Sort = "best" | "new" | "priceAsc" | "priceDesc" | "name" | "avail";
 type Avail = "in_stock" | "preorder" | "coming_soon";
+
+const langOf = (p: Product) => (p.card_language ?? p.product_language ?? "").trim().toUpperCase() || null;
+const AVAIL_RANK = { in_stock: 0, low: 1, preorder: 2, coming_soon: 3, sold_out: 4 } as const;
 
 function availKey(p: Product): Avail | null {
   const a = availability(p);
@@ -41,7 +51,10 @@ export function Listing({ config }: { config: ListingConfig }) {
   const maxPrice = useMemo(() => Math.max(10, Math.ceil(Math.max(0, ...all.map((p) => p.price_cents)) / 100)), [all]);
   const [price, setPrice] = useState<[number, number]>([0, 0]);
   const [sets, setSets] = useState<string[]>([]);
-  const [kinds, setKinds] = useState<string[]>([]);
+  const [kinds, setKinds] = useState<string[]>(config.initialKinds ?? []);
+  const [langs, setLangs] = useState<string[]>([]);
+  const [brands, setBrands] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
   const [games, setGames] = useState<string[]>([]);
   const [avail, setAvail] = useState<Avail[]>([]);
   const [sort, setSort] = useState<Sort>("best");
@@ -49,7 +62,7 @@ export function Listing({ config }: { config: ListingConfig }) {
   const [drawer, setDrawer] = useState(false);
 
   useEffect(() => setPrice([0, maxPrice]), [maxPrice]);
-  useEffect(() => setPage(1), [price, sets, kinds, games, avail, sort]);
+  useEffect(() => setPage(1), [price, sets, kinds, games, avail, sort, langs, brands, search]);
 
   const toggle = <T,>(list: T[], set: (v: T[]) => void) => (v: T) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const priceActive = price[1] > 0 && (price[0] > 0 || price[1] < maxPrice);
@@ -59,7 +72,11 @@ export function Listing({ config }: { config: ListingConfig }) {
     setKinds([]);
     setGames([]);
     setAvail([]);
+    setLangs([]);
+    setBrands([]);
+    setSearch("");
   };
+  const needle = search.trim().toLowerCase();
 
   // Apply every filter except one → that filter's counts stay meaningful.
   const pass = (p: Product, skip?: string) =>
@@ -67,7 +84,10 @@ export function Listing({ config }: { config: ListingConfig }) {
     (skip === "set" || !sets.length || sets.includes(p.set_name ?? "")) &&
     (skip === "kind" || !kinds.length || kinds.includes(p.kind)) &&
     (skip === "game" || !games.length || games.includes(p.game)) &&
-    (skip === "avail" || !avail.length || avail.includes(availKey(p) as Avail));
+    (skip === "avail" || !avail.length || avail.includes(availKey(p) as Avail)) &&
+    (skip === "lang" || !langs.length || langs.includes(langOf(p) ?? "")) &&
+    (skip === "brand" || !brands.length || brands.includes(p.brand ?? "")) &&
+    (!needle || [p.name_de, p.name_en, p.name_fr, p.set_name, p.set_code, p.card_number].some((v) => v?.toLowerCase().includes(needle)));
 
   const count = (skip: string, key: (p: Product) => string | null) => {
     const m = new Map<string, number>();
@@ -81,6 +101,8 @@ export function Listing({ config }: { config: ListingConfig }) {
   const kindCounts = count("kind", (p) => p.kind);
   const gameCounts = count("game", (p) => p.game);
   const availCounts = count("avail", availKey);
+  const langCounts = count("lang", langOf);
+  const brandCounts = count("brand", (p) => p.brand ?? null);
 
   const filtered = useMemo(() => {
     const list = all.filter((p) => pass(p));
@@ -91,15 +113,16 @@ export function Listing({ config }: { config: ListingConfig }) {
       priceAsc: (a, b) => a.price_cents - b.price_cents,
       priceDesc: (a, b) => b.price_cents - a.price_cents,
       name: (a, b) => name(a).localeCompare(name(b), lang),
+      avail: (a, b) => AVAIL_RANK[availability(a)] - AVAIL_RANK[availability(b)] || b.stock - a.stock,
     };
     return [...list].sort(sorters[sort]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, price, sets, kinds, games, avail, sort, lang]);
+  }, [all, price, sets, kinds, games, avail, sort, lang, langs, brands, needle]);
 
   const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const shown = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const multiGame = gameCounts.size > 1;
-  const activeCount = sets.length + kinds.length + games.length + avail.length + (priceActive ? 1 : 0);
+  const activeCount = sets.length + kinds.length + games.length + avail.length + langs.length + brands.length + (priceActive ? 1 : 0) + (needle ? 1 : 0);
 
   const panel = (
     <div>
@@ -132,6 +155,16 @@ export function Listing({ config }: { config: ListingConfig }) {
           <CheckList options={[...kindCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: t(`kinds.${v}`), count: n }))} selected={kinds} onToggle={toggle(kinds, setKinds)} initial={8} />
         </FilterGroup>
       )}
+      {langCounts.size > 0 && (
+        <FilterGroup title={t("list.language")}>
+          <CheckList options={[...langCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: langLabel(v, lang), count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} />
+        </FilterGroup>
+      )}
+      {brandCounts.size > 0 && (
+        <FilterGroup title={t("list.brand")}>
+          <CheckList options={[...brandCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={brands} onToggle={toggle(brands, setBrands)} />
+        </FilterGroup>
+      )}
       {availCounts.size > 0 && (
         <FilterGroup title={t("list.availability")}>
           <CheckList
@@ -146,7 +179,11 @@ export function Listing({ config }: { config: ListingConfig }) {
 
   return (
     <>
-      <PageHero crumbs={config.crumbs} titleA={config.titleA} titleB={config.titleB} text={config.text} art={config.art} />
+      {config.heroGame ? (
+        <GameHero game={config.heroGame} productCount={q.status === "ok" ? all.length : undefined} />
+      ) : (
+        <PageHero crumbs={config.crumbs} titleA={config.titleA} titleB={config.titleB} text={config.text} art={config.art} />
+      )}
 
       <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr] lg:py-8">
         <aside className="hidden self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-4 lg:block">{panel}</aside>
@@ -154,6 +191,17 @@ export function Listing({ config }: { config: ListingConfig }) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-[16px] font-bold">{q.status === "ok" ? t("list.count", { n: filtered.length }) : " "}</p>
+            <label className="relative order-last w-full sm:order-none sm:w-auto sm:min-w-[220px] sm:flex-1 md:max-w-xs">
+              <span className="sr-only">{t("list.searchHere")}</span>
+              <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t("list.searchHere")}
+                className="h-11 w-full rounded-[8px] border border-line bg-surface pl-9 pr-3 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10"
+              />
+            </label>
             <div className="flex items-center gap-2">
               <button onClick={() => setDrawer(true)} className={cn(button({ variant: "outline", size: "sm" }), "lg:hidden")}>
                 <LuSlidersHorizontal className="size-4" /> {t("list.filter")}
@@ -166,6 +214,7 @@ export function Listing({ config }: { config: ListingConfig }) {
                 <option value="priceAsc">{t("list.sortPriceAsc")}</option>
                 <option value="priceDesc">{t("list.sortPriceDesc")}</option>
                 <option value="name">{t("list.sortName")}</option>
+                <option value="avail">{t("list.sortAvail")}</option>
               </Select>
             </div>
           </div>

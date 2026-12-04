@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { LuHeart, LuShoppingCart, LuCheck } from "react-icons/lu";
-import type { Product } from "../../data/types";
+import { productImage, type Product } from "../../data/types";
 import { pick, useI18n } from "../../lib/i18n";
 import { formatPrice } from "../../lib/format";
 import { useStore } from "../../lib/store";
@@ -62,7 +62,7 @@ export function ProductTile({ product, className }: { product: Product; classNam
 
       <Link to={href} className="block" tabIndex={-1} aria-hidden="true">
         <CardImage
-          src={product.images[0]}
+          src={productImage(product)}
           alt=""
           className="aspect-[5/4] rounded-[8px]"
           imgClassName="p-2 transition-transform duration-300 group-hover:scale-[1.03]"
@@ -70,7 +70,12 @@ export function ProductTile({ product, className }: { product: Product; classNam
       </Link>
 
       <div className="mt-3 flex flex-1 flex-col px-1">
-        <p className="text-[12px] text-faint">{t(`games.${product.game}`)}</p>
+        <p className="flex items-center justify-between gap-2 text-[12px] text-faint">
+          <span className="truncate">{t(`games.${product.game}`)}{product.set_name ? ` · ${product.set_name}` : ""}</span>
+          {(product.card_language ?? product.product_language) && (
+            <span className="shrink-0 rounded-[5px] bg-sunken px-1.5 py-0.5 text-[10.5px] font-bold text-muted">{(product.card_language ?? product.product_language)!.toUpperCase()}</span>
+          )}
+        </p>
         <h3 className="mt-0.5 line-clamp-2 text-[14px] font-bold leading-snug">
           <Link to={href} className="after:absolute after:inset-0 after:content-['']">
             {name}
@@ -91,7 +96,11 @@ export function ProductTile({ product, className }: { product: Product; classNam
             {product.rating_count > 0 && product.rating_avg !== null && (
               <Stars value={product.rating_avg} count={product.rating_count} label={t("product.reviews", { n: product.rating_count })} />
             )}
-            {soldOut && <p className="text-[12px] font-semibold text-sale">{t("product.soldOut")}</p>}
+            {soldOut ? (
+              <p className="text-[12px] font-semibold text-sale">{t("product.soldOut")}</p>
+            ) : product.status !== "preorder" && product.status !== "coming_soon" && product.stock <= 3 ? (
+              <p className="text-[12px] font-semibold text-[#b45309] dark:text-low">{t("product.onlyLeft", { n: product.stock })}</p>
+            ) : null}
           </div>
           <button
             onClick={onAdd}

@@ -12,7 +12,7 @@ import { formatPrice } from "../../lib/format";
 import { useQuery } from "../../data/useQuery";
 import { useSettings } from "../../data/useSettings";
 import { checkDiscount, fetchProductsByIds, fetchShippingRates } from "../../data/shop";
-import { availability, canBuy, type Product, type ShippingRate } from "../../data/types";
+import { productImage, availability, canBuy, type Product, type ShippingRate } from "../../data/types";
 import { CardImage } from "../../components/ui/CardImage";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { TrustRow } from "../../components/home/TrustRow";
@@ -246,7 +246,7 @@ export function Cart() {
                   return (
                     <li key={productId} className="relative grid grid-cols-[84px_1fr] gap-4 py-4 first:pt-0 sm:grid-cols-[100px_1fr_auto_auto_auto] sm:items-center">
                       <Link to={`/produkt/${p.slug}`} className="block rounded-[10px] border border-line bg-surface">
-                        <CardImage src={p.images[0]} alt="" className="aspect-square w-full" imgClassName="p-1.5" />
+                        <CardImage src={productImage(p)} alt="" className="aspect-square w-full" imgClassName="p-1.5" />
                       </Link>
                       <div className="min-w-0">
                         <p className="text-[12px] text-faint">{t(`games.${p.game}`)}</p>
@@ -324,7 +324,7 @@ export function Cart() {
               <ul className="space-y-3">
                 {lines.map(({ productId, qty, p }) => p && (
                   <li key={productId} className="flex items-center gap-3">
-                    <CardImage src={p.images[0]} alt="" className="size-14 shrink-0 rounded-[8px] border border-line" imgClassName="p-1" />
+                    <CardImage src={productImage(p)} alt="" className="size-14 shrink-0 rounded-[8px] border border-line" imgClassName="p-1" />
                     <div className="min-w-0 flex-1 text-[13px]">
                       <p className="text-faint">{t(`games.${p.game}`)}</p>
                       <p className="truncate font-semibold">{pick(p, "name", lang)}</p>

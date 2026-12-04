@@ -1,3 +1,4 @@
+import { productImage } from "../../data/types";
 import { useI18n, pick } from "../../lib/i18n";
 import { useQuery } from "../../data/useQuery";
 import { fetchNewReleases } from "../../data/queries";
@@ -19,7 +20,7 @@ function Showcase() {
         {products.map((p, i) => (
           <CardImage
             key={p.id}
-            src={p.images[0]}
+            src={productImage(p)}
             alt={pick(p, "name", lang)}
             className={cn("aspect-square w-1/3 max-w-[230px] bg-transparent drop-shadow-[0_18px_22px_rgb(18_18_42/0.25)]", i === 1 && "-mb-2")}
           />

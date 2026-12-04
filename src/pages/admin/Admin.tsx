@@ -4,7 +4,17 @@ import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 import { Link, navigate, useLocation } from "../../lib/router";
 import { formatPrice } from "../../lib/format";
-import { KINDS, CONDITIONS } from "../../data/types";
+import { KINDS, CONDITIONS, ACCESSORY_KINDS } from "../../data/types";
+import { PrivateBox } from "./PrivateBox";
+import { InventoryDashboard } from "./inventory/InventoryDashboard";
+import { ImportWizard } from "./inventory/ImportWizard";
+import { LuBoxes, LuFileSpreadsheet } from "react-icons/lu";
+
+/** Admin pages that are not simple tables. */
+const PAGES = {
+  inventory: { icon: LuBoxes, title: "Inventory", el: () => <InventoryDashboard /> },
+  import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
+};
 import { useI18n } from "../../lib/i18n";
 import { CardImage } from "../../components/ui/CardImage";
 import { StateNotice } from "../../components/ui/StateNotice";
@@ -20,7 +30,8 @@ const pill = (text: string, tone: "ok" | "warn" | "muted" | "brand" = "muted") =
 
 const SHOP_GAMES = [
   { value: "pokemon", label: "Pokémon" }, { value: "onepiece", label: "One Piece" }, { value: "magic", label: "Magic: The Gathering" },
-  { value: "yugioh", label: "Yu-Gi-Oh!" }, { value: "accessories", label: "Accessories" },
+  { value: "yugioh", label: "Yu-Gi-Oh!" }, { value: "lorcana", label: "Disney Lorcana" }, { value: "digimon", label: "Digimon" },
+  { value: "riftbound", label: "Riftbound" }, { value: "accessories", label: "Accessories" },
 ];
 
 function useKindOptions() {
@@ -71,13 +82,14 @@ function useResources(locations: { value: string; label: string }[]): Record<str
       table: "products",
       title: "Products",
       order: { column: "created_at" },
-      searchColumns: ["name_de", "name_en", "set_name", "slug"],
+      searchColumns: ["name_de", "name_en", "set_name", "slug", "sku"],
       defaults: { status: "draft", game: "pokemon", kind: "booster_display", stock: 0, images: [], is_new: false },
       note: "Everything the shop shows comes from here. Draft = hidden. Prices incl. VAT.",
       beforeSave: (r) => ({ ...r, slug: r.slug ? slugify(String(r.slug)) : slugify(`${r.name_de ?? ""}${r.card_number ? `-${r.card_number}` : ""}${r.condition ? `-${r.condition}` : ""}`), updated_at: new Date().toISOString() }),
       columns: [
         { key: "images", label: "", render: (r) => <CardImage src={(r.images as string[])?.[0]} alt="" className="size-10 rounded" /> },
         { key: "name_de", label: "Name" },
+        { key: "sku", label: "SKU", render: (r) => <span className="font-mono text-[12px] text-muted">{String(r.sku ?? "—")}</span> },
         { key: "game", label: "Game" },
         { key: "kind", label: "Type" },
         { key: "price_cents", label: "Price", render: (r) => eur(r.price_cents) },
@@ -103,6 +115,7 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "kind", label: "Product type", type: "select", required: true, options: kinds },
         { key: "status", label: "Status", type: "select", required: true, options: statusOpts },
         { key: "slug", label: "URL name (slug)", type: "text", help: "Leave empty → made from the name." },
+        { key: "sku", label: "SKU", type: "text", help: "Same as in your Excel file – the import matches products by it." },
         { key: "name_de", label: "Name (DE)", type: "text", required: true, wide: true },
         { key: "name_fr", label: "Name (FR)", type: "text" },
         { key: "name_en", label: "Name (EN)", type: "text" },
@@ -115,15 +128,21 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "is_new", label: "Mark as new", type: "checkbox" },
         { key: "release_date", label: "Release date", type: "date" },
         { key: "set_name", label: "Set", type: "text" },
+        { key: "set_code", label: "Set code", type: "text", help: "SSP, M2a, OP-14 …" },
+        { key: "brand", label: "Brand", type: "text", help: "Only if known (accessories).", showIf: (r) => (ACCESSORY_KINDS as string[]).includes(String(r.kind)) },
         { key: "product_language", label: "Product language", type: "text", help: "DE, EN, FR, JP …", showIf: (r) => !isSingle(r) },
         { key: "card_number", label: "Card number", type: "text", showIf: isSingle },
         { key: "rarity", label: "Rarity", type: "text", showIf: isSingle },
         { key: "condition", label: "Condition", type: "select", options: CONDITIONS.map((c) => ({ value: c, label: c })), showIf: (r) => r.kind === "single" },
         { key: "card_language", label: "Card language", type: "text", help: "DE, EN, JP …", showIf: isSingle },
-        { key: "grader", label: "Grader", type: "select", options: ["PSA", "BGS", "CGC"].map((g) => ({ value: g, label: g })), showIf: (r) => r.kind === "graded" },
+        { key: "variant", label: "Variant", type: "text", help: "Normal, Holo, Reverse Holo …", showIf: isSingle },
+        { key: "grader", label: "Grading company", type: "text", help: "PSA, BGS, CGC, PCA, ACE …", showIf: (r) => r.kind === "graded" },
         { key: "grade", label: "Grade", type: "text", showIf: (r) => r.kind === "graded" },
+        { key: "grade_label", label: "Grade label", type: "text", help: "Gem Mint, Pristine …", showIf: (r) => r.kind === "graded" },
+        { key: "cert_number", label: "Certificate number", type: "text", showIf: (r) => r.kind === "graded" },
         { key: "card_id", label: "Linked card id", type: "number", showIf: isSingle, help: "Set by the Kartendatenbank search." },
-        { key: "images", label: "Images", type: "images" },
+        { key: "images", label: "Images", type: "images", help: "Single cards: the first image is the photo of the real copy (camera icon in the shop)." },
+        { key: "_private", label: "Internal (only admins see this)", type: "custom", render: (r) => <PrivateBox productId={r.id as string | undefined} /> },
         { key: "description_de", label: "Description (DE)", type: "textarea" },
         { key: "description_fr", label: "Description (FR)", type: "textarea" },
         { key: "description_en", label: "Description (EN)", type: "textarea" },
@@ -177,7 +196,7 @@ function useResources(locations: { value: string; label: string }[]): Record<str
       ],
       fields: [
         { key: "type", label: "Type", type: "select", required: true, options: ["release", "prerelease", "tournament", "tradenight", "league", "convention", "livestream", "community"].map((v) => ({ value: v, label: v })) },
-        { key: "game", label: "Game", type: "select", options: SHOP_GAMES.slice(0, 4) },
+        { key: "game", label: "Game", type: "select", options: SHOP_GAMES.filter((g) => g.value !== "accessories") },
         { key: "title_de", label: "Title (DE)", type: "text", required: true, wide: true },
         { key: "title_fr", label: "Title (FR)", type: "text" },
         { key: "title_en", label: "Title (EN)", type: "text" },
@@ -400,7 +419,9 @@ export function Admin() {
   }, [user]);
 
   const resources = useResources(locations);
-  const tab = query.get("tab") && resources[query.get("tab")!] ? query.get("tab")! : "products";
+  const q = query.get("tab") ?? "";
+  const tab = q in PAGES || resources[q] ? q : "inventory";
+  const page = PAGES[tab as keyof typeof PAGES];
 
   if (!ready || (user && isAdmin === null)) return <div className="container-x py-10"><div className="h-40 animate-pulse rounded-tile bg-sunken" /></div>;
   if (!user) return <div className="container-x py-12"><StateNotice kind="empty" title="Admin" text="Please sign in first." action={<ButtonLink to="/konto">Sign in</ButtonLink>} /></div>;
@@ -421,7 +442,7 @@ export function Admin() {
       <nav aria-label="Admin" className="self-start rounded-tile border border-line bg-surface p-2 shadow-tile lg:sticky lg:top-4">
         <p className="flex items-center gap-2 px-3 py-2 text-[12px] font-bold uppercase tracking-wide text-faint"><LuShieldAlert className="size-4" /> Admin</p>
         <ul className="no-scrollbar flex gap-1 overflow-x-auto lg:block lg:space-y-0.5">
-          {Object.entries(resources).map(([key, r]) => {
+          {[...Object.entries(PAGES), ...Object.entries(resources)].map(([key, r]) => {
             const Icon = r.icon;
             return (
               <li key={key} className="shrink-0">
@@ -436,7 +457,7 @@ export function Admin() {
           </li>
         </ul>
       </nav>
-      <div className="min-w-0"><AdminTable key={tab} res={resources[tab]} /></div>
+      <div className="min-w-0">{page ? page.el() : <AdminTable key={tab} res={resources[tab]} />}</div>
     </div>
   );
 }

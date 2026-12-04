@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Game, Product, ProductFull, Review, ShippingRate } from "./types";
 
 export const CARD_FIELDS =
-  "id,slug,game,kind,name_de,name_fr,name_en,subtitle_de,subtitle_fr,subtitle_en,price_cents,compare_at_cents,stock,status,is_new,images,rating_avg,rating_count,sold_count,set_name,product_language,release_date,created_at,card_id,card_number,rarity,condition,card_language,grader,grade";
+  "id,slug,game,kind,name_de,name_fr,name_en,subtitle_de,subtitle_fr,subtitle_en,price_cents,compare_at_cents,stock,status,is_new,images,rating_avg,rating_count,sold_count,set_name,product_language,release_date,created_at,card_id,card_number,rarity,condition,card_language,grader,grade,sku,set_code,variant,brand,grade_label,cert_number,card_image";
 
 /** What a listing page shows. Filtering inside the scope happens in the browser. */
 export type Scope = {

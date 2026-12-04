@@ -22,6 +22,8 @@ import { Events, EventPage } from "./pages/community/Events";
 import { Conventions } from "./pages/community/Conventions";
 import { InfoPage } from "./pages/InfoPage";
 import { Admin } from "./pages/admin/Admin";
+import { Binders } from "./pages/binder/Binders";
+import { BinderView } from "./pages/binder/BinderView";
 
 function Page() {
   const { path, query } = useLocation();
@@ -33,6 +35,7 @@ function Page() {
   if (path === "/sammlung") return <Collection />;
   if (path === "/warenkorb" || path === "/kasse") return <Cart />;
   if (path === "/wunschliste") return <Wishlist />;
+  if (path === "/binder") return <Binders />;
   if (path === "/einzelkarten") return <Singles />;
   if (path === "/events") return <Events />;
   if (path === "/conventions") return <Conventions />;
@@ -46,6 +49,8 @@ function Page() {
   if (m) return <SetBrowser key={m.game} game={m.game} />;
   m = matchPath("/produkt/:slug", path);
   if (m) return <ProductPage key={m.slug} slug={m.slug} />;
+  m = matchPath("/binder/:id", path);
+  if (m && /^[0-9a-f-]{36}$/i.test(m.id)) return <BinderView key={m.id} id={m.id} />;
   m = matchPath("/events/:slug", path);
   if (m) return <EventPage key={m.slug} slug={m.slug} />;
   m = matchPath("/info/:page", path);

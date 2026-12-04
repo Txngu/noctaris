@@ -1,4 +1,4 @@
-import type { Game } from "../../data/types";
+import { GAMES, type Game } from "../../data/types";
 
 /** One source of truth for menu, mobile menu and footer links. Labels are i18n keys. */
 
@@ -14,16 +14,27 @@ const gameColumn = (g: Game): NavColumn => ({
   links: [
     { label: "nav.sealed", to: `/spiel/${g}/sealed` },
     { label: "nav.singles", to: `/einzelkarten?spiel=${g}` },
-    { label: "nav.new", to: `/neuheiten?spiel=${g}` },
-    { label: "nav.preorders", to: `/pre-orders?spiel=${g}` },
+    { label: "nav.cardsOf", to: g === "pokemon" ? "/karten/pokemon" : `/karten/${g}` },
   ],
 });
+
+const sealedColumn: NavColumn = {
+  title: "nav.sealedAll",
+  to: "/sealed",
+  links: [
+    { label: "nav.sealedAll", to: "/sealed" },
+    { label: "kinds.booster_display", to: "/sealed?typ=booster_display" },
+    { label: "kinds.elite_trainer_box", to: "/sealed?typ=elite_trainer_box" },
+    { label: "kinds.starter_deck", to: "/sealed?typ=starter_deck" },
+    { label: "nav.preorders", to: "/pre-orders" },
+  ],
+};
 
 export const NAV: NavItem[] = [
   {
     label: "nav.games",
     to: "/spiele",
-    columns: [gameColumn("pokemon"), gameColumn("onepiece"), gameColumn("magic"), gameColumn("yugioh")],
+    columns: [sealedColumn, ...GAMES.map(gameColumn)],
   },
   {
     label: "nav.singles",
@@ -33,13 +44,19 @@ export const NAV: NavItem[] = [
         title: "nav.singles",
         to: "/einzelkarten",
         links: [
-          { label: "games.pokemon", to: "/einzelkarten?spiel=pokemon" },
-          { label: "games.onepiece", to: "/einzelkarten?spiel=onepiece" },
-          { label: "games.magic", to: "/einzelkarten?spiel=magic" },
-          { label: "games.yugioh", to: "/einzelkarten?spiel=yugioh" },
+          ...GAMES.map((g) => ({ label: `games.${g}`, to: `/einzelkarten?spiel=${g}` })),
         ],
       },
-      { title: "db.nav", to: "/karten", links: [{ label: "db.nav", to: "/karten" }, { label: "db.collection", to: "/sammlung" }] },
+      {
+        title: "db.nav",
+        to: "/karten",
+        links: [
+          { label: "db.nav", to: "/karten" },
+          { label: "db.collection", to: "/sammlung" },
+          { label: "nav.myBinders", to: "/binder" },
+          { label: "nav.wishlist", to: "/wunschliste" },
+        ],
+      },
       { title: "nav.graded", to: "/graded", links: [{ label: "nav.graded", to: "/graded" }] },
     ],
   },
@@ -52,10 +69,13 @@ export const NAV: NavItem[] = [
         to: "/zubehoer",
         links: [
           { label: "nav.sleeves", to: "/zubehoer/sleeves" },
-          { label: "nav.binders", to: "/zubehoer/binder" },
-          { label: "nav.deckboxes", to: "/zubehoer/deckboxen" },
           { label: "nav.toploaders", to: "/zubehoer/toploader" },
+          { label: "nav.binders", to: "/zubehoer/binder" },
+          { label: "kinds.binder_pages", to: "/zubehoer/binder-seiten" },
+          { label: "nav.deckboxes", to: "/zubehoer/deckboxen" },
           { label: "nav.playmats", to: "/zubehoer/playmats" },
+          { label: "kinds.storage_box", to: "/zubehoer/aufbewahrung" },
+          { label: "kinds.card_protection", to: "/zubehoer/kartenschutz" },
         ],
       },
     ],
