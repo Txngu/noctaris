@@ -192,7 +192,7 @@ export function Cart() {
     setBusy(true);
     const clean = (a: Address) => ({ ...a, company: asCompany ? a.company : "", vat_id: asCompany ? a.vat_id : "" });
     const base = `${window.location.origin}${window.location.pathname}`;
-    const { data, error } = await supabase.functions.invoke("create-checkout", {
+    const { data, error } = await supabase.functions.invoke("smooth-responder", {
       body: {
         items: lines.map((l) => ({ id: l.productId, qty: l.qty })),
         email: email.trim(),
