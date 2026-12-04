@@ -236,6 +236,7 @@ end $$;
 create or replace function public.tcg_upsert_cards(p_set bigint, p jsonb)
 returns table (external_id text, id bigint)
 language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
 begin
   return query
   insert into tcg_cards as t (set_id, game, external_id, number, number_sort, name, names, rarity, category,
@@ -303,3 +304,9 @@ revoke all on function public.tcg_upsert_set(jsonb) from public, anon, authentic
 revoke all on function public.tcg_upsert_cards(bigint, jsonb) from public, anon, authenticated;
 revoke all on function public.tcg_upsert_prices(jsonb) from public, anon, authenticated;
 revoke all on function public.tcg_after_sync() from public, anon, authenticated;
+
+-- The sync job's secret key runs as service_role → it needs explicit execute rights.
+grant execute on function public.tcg_upsert_set(jsonb) to service_role;
+grant execute on function public.tcg_upsert_cards(bigint, jsonb) to service_role;
+grant execute on function public.tcg_upsert_prices(jsonb) to service_role;
+grant execute on function public.tcg_after_sync() to service_role;

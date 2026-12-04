@@ -1,0 +1,276 @@
+import { useEffect, useMemo, useState } from "react";
+import { LuLayoutGrid, LuList, LuShoppingCart, LuHeart, LuCheck, LuTrendingUp, LuArrowRight, LuSearch, LuDatabase } from "react-icons/lu";
+import { useI18n, pick } from "../../lib/i18n";
+import { Link, navigate, useLocation } from "../../lib/router";
+import { useStore } from "../../lib/store";
+import { formatPrice } from "../../lib/format";
+import { useQuery } from "../../data/useQuery";
+import { fetchScope } from "../../data/shop";
+import { GAMES, CONDITIONS, canBuy, type Game, type Product } from "../../data/types";
+import { GAME_ART } from "../../data/art";
+import { PageHero } from "../../components/layout/PageHero";
+import { GAME_STYLE } from "../../components/db/games";
+import { FilterGroup, CheckList, PriceRange, Pagination } from "../../components/shop/Filters";
+import { Select } from "../../components/ui/Field";
+import { CardImage } from "../../components/ui/CardImage";
+import { StateNotice } from "../../components/ui/StateNotice";
+import { ButtonLink, button } from "../../components/ui/Button";
+import { cn } from "../../lib/cn";
+
+const PER_PAGE = 30;
+type Sort = "best" | "priceDesc" | "priceAsc" | "name" | "new";
+
+function useSingleActions(p: Product) {
+  const { addToCart, toggleWish, isWished, cart } = useStore();
+  const [added, setAdded] = useState(false);
+  const inCart = cart.find((l) => l.productId === p.id)?.qty ?? 0;
+  const ok = canBuy(p) && inCart < p.stock;
+  return {
+    added, ok, wished: isWished(p.id), toggleWish: () => toggleWish(p.id),
+    add: () => { addToCart(p.id); setAdded(true); window.setTimeout(() => setAdded(false), 1500); },
+  };
+}
+
+function Chips({ p }: { p: Product }) {
+  return (
+    <span className="flex flex-wrap gap-1">
+      {p.condition && <span className="rounded-[5px] bg-ok/12 px-1.5 py-0.5 text-[11px] font-bold text-ok">{p.condition}</span>}
+      {p.card_language && <span className="rounded-[5px] bg-sunken px-1.5 py-0.5 text-[11px] font-bold text-muted">{p.card_language}</span>}
+      {p.grader && <span className="rounded-[5px] bg-tint px-1.5 py-0.5 text-[11px] font-bold text-tint-ink">{p.grader} {p.grade}</span>}
+    </span>
+  );
+}
+
+function SingleTile({ p }: { p: Product }) {
+  const { t, lang } = useI18n();
+  const a = useSingleActions(p);
+  const name = pick(p, "name", lang);
+  return (
+    <article className="group relative flex w-full min-w-0 flex-col rounded-tile border border-line bg-surface p-2.5 shadow-tile transition hover:shadow-pop">
+      <button onClick={a.toggleWish} aria-pressed={a.wished} aria-label={a.wished ? t("product.wishRemove") : t("product.wishAdd")} className="absolute right-2 top-2 z-10 grid size-8 place-items-center rounded-full bg-surface/90 hover:bg-surface">
+        <LuHeart className={cn("size-[17px]", a.wished && "fill-brand text-brand")} />
+      </button>
+      <Link to={`/produkt/${p.slug}`} tabIndex={-1} aria-hidden="true">
+        <CardImage src={p.images[0]} alt="" fit="cover" className="aspect-[63/88] rounded-[4.5%/3.2%] transition-transform duration-300 group-hover:-translate-y-0.5" />
+      </Link>
+      <div className="mt-2.5 flex flex-1 flex-col px-0.5">
+        <h3 className="line-clamp-1 text-[13.5px] font-bold"><Link to={`/produkt/${p.slug}`} className="after:absolute after:inset-0 hover:text-brand">{name}{p.card_number ? ` (${p.card_number})` : ""}</Link></h3>
+        <p className="line-clamp-1 text-[12px] text-muted">{p.set_name ?? " "}</p>
+        <p className="line-clamp-1 text-[12px] text-faint">{p.rarity ?? " "}</p>
+        <div className="mt-1.5"><Chips p={p} /></div>
+        <div className="mt-auto flex items-end justify-between pt-2">
+          <span className="min-w-0 truncate text-[16px] font-extrabold tracking-tight">{formatPrice(p.price_cents, lang)}</span>
+          <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("relative z-10 grid size-9 place-items-center rounded-[8px] text-white transition disabled:bg-line disabled:text-faint", a.added ? "bg-ok" : "bg-brand hover:bg-brand-hover")}>
+            {a.added ? <LuCheck className="size-[18px]" /> : <LuShoppingCart className="size-[18px]" />}
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function SingleRow({ p }: { p: Product }) {
+  const { t, lang } = useI18n();
+  const a = useSingleActions(p);
+  const name = pick(p, "name", lang);
+  return (
+    <article className="relative grid grid-cols-[56px_1fr_auto] items-center gap-3 rounded-[12px] border border-line bg-surface p-2.5 sm:grid-cols-[56px_2fr_1fr_1fr_auto_auto]">
+      <CardImage src={p.images[0]} alt="" fit="cover" className="aspect-[63/88] w-14 rounded-[4px]" />
+      <div className="min-w-0">
+        <Link to={`/produkt/${p.slug}`} className="line-clamp-1 text-[14px] font-bold hover:text-brand">{name}{p.card_number ? ` (${p.card_number})` : ""}</Link>
+        <p className="line-clamp-1 text-[12.5px] text-muted">{p.set_name}</p>
+      </div>
+      <p className="hidden text-[13px] text-muted sm:block">{p.rarity}</p>
+      <div className="hidden sm:block"><Chips p={p} /></div>
+      <span className="text-[15px] font-extrabold">{formatPrice(p.price_cents, lang)}</span>
+      <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("hidden size-9 place-items-center rounded-[8px] text-white disabled:bg-line sm:grid", a.added ? "bg-ok" : "bg-brand hover:bg-brand-hover")}>
+        {a.added ? <LuCheck className="size-[18px]" /> : <LuShoppingCart className="size-[18px]" />}
+      </button>
+    </article>
+  );
+}
+
+export function Singles() {
+  const { t, lang } = useI18n();
+  const { query } = useLocation();
+  const spiel = query.get("spiel");
+  const game = spiel && (GAMES as string[]).includes(spiel) ? (spiel as Game) : null;
+  const q = useQuery("singles-all", (db) => fetchScope(db, { kinds: ["single", "graded"] }));
+  const all = q.status === "ok" ? q.data : [];
+  const inGame = game ? all.filter((p) => p.game === game) : all;
+
+  const [name, setName] = useState("");
+  const [setFilter, setSetFilter] = useState("");
+  const [langs, setLangs] = useState<string[]>([]);
+  const [conds, setConds] = useState<string[]>([]);
+  const [rars, setRars] = useState<string[]>([]);
+  const maxPrice = useMemo(() => Math.max(10, Math.ceil(Math.max(0, ...inGame.map((p) => p.price_cents)) / 100)), [inGame]);
+  const [price, setPrice] = useState<[number, number]>([0, 0]);
+  const [sort, setSort] = useState<Sort>("best");
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => setPrice([0, maxPrice]), [maxPrice]);
+  useEffect(() => { setSetFilter(""); setLangs([]); setConds([]); setRars([]); setName(""); }, [game]);
+  useEffect(() => setPage(1), [name, setFilter, langs, conds, rars, price, sort, game]);
+
+  const priceOn = price[1] > 0 && (price[0] > 0 || price[1] < maxPrice);
+  const pass = (p: Product, skip?: string) =>
+    (!name || pick(p, "name", lang).toLowerCase().includes(name.toLowerCase()) || (p.card_number ?? "").toLowerCase().includes(name.toLowerCase())) &&
+    (skip === "set" || !setFilter || p.set_name === setFilter) &&
+    (skip === "lang" || !langs.length || langs.includes(p.card_language ?? "")) &&
+    (skip === "cond" || !conds.length || conds.includes(p.condition ?? "")) &&
+    (skip === "rar" || !rars.length || rars.includes(p.rarity ?? "")) &&
+    (!priceOn || (p.price_cents >= price[0] * 100 && p.price_cents <= price[1] * 100));
+  const counts = (skip: string, key: (p: Product) => string | null | undefined) => {
+    const m = new Map<string, number>();
+    inGame.forEach((p) => { const k = key(p); if (k && pass(p, skip)) m.set(k, (m.get(k) ?? 0) + 1); });
+    return m;
+  };
+  const setCounts = counts("set", (p) => p.set_name);
+  const langCounts = counts("lang", (p) => p.card_language);
+  const condCounts = counts("cond", (p) => p.condition);
+  const rarCounts = counts("rar", (p) => p.rarity);
+  const toggle = (list: string[], set: (v: string[]) => void) => (v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const reset = () => { setName(""); setSetFilter(""); setLangs([]); setConds([]); setRars([]); setPrice([0, maxPrice]); };
+
+  const filtered = useMemo(() => {
+    const list = inGame.filter((p) => pass(p));
+    const s: Record<Sort, (a: Product, b: Product) => number> = {
+      best: (a, b) => b.sold_count - a.sold_count,
+      priceDesc: (a, b) => b.price_cents - a.price_cents,
+      priceAsc: (a, b) => a.price_cents - b.price_cents,
+      name: (a, b) => pick(a, "name", lang).localeCompare(pick(b, "name", lang), lang),
+      new: (a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""),
+    };
+    return list.sort(s[sort]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inGame, name, setFilter, langs, conds, rars, price, sort, lang]);
+  const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+  const shown = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const trending = [...inGame].filter((p) => p.sold_count > 0).sort((a, b) => b.sold_count - a.sold_count).slice(0, 5);
+  const perGame = (g: Game) => all.filter((p) => p.game === g).length;
+  const condOrder = (a: [string, number], b: [string, number]) => CONDITIONS.indexOf(a[0] as (typeof CONDITIONS)[number]) - CONDITIONS.indexOf(b[0] as (typeof CONDITIONS)[number]);
+
+  return (
+    <>
+      <PageHero crumbs={[{ label: t("nav.singles") }]} titleA={t("singles.titleA")} titleB={t("singles.titleB")} text={t("singles.text")} art={GAME_ART.singles} />
+
+      <div className="container-x">
+        <div role="tablist" aria-label={t("list.game")} className="no-scrollbar relative z-10 -mt-5 flex gap-2.5 overflow-x-auto pb-1 pt-0.5">
+          {[null, ...GAMES].map((g) => {
+            const active = game === g;
+            const style = g ? GAME_STYLE[g as keyof typeof GAME_STYLE] : null;
+            return (
+              <button
+                key={g ?? "all"}
+                role="tab"
+                aria-selected={active}
+                onClick={() => navigate(g ? `/einzelkarten?spiel=${g}` : "/einzelkarten")}
+                className={cn("flex shrink-0 items-center gap-3 rounded-[12px] border px-3.5 py-2.5 text-left shadow-tile transition", active ? "border-brand bg-brand text-white" : "border-line bg-surface hover:border-brand/40")}
+              >
+                <span className="grid size-9 place-items-center rounded-full text-[11px] font-extrabold text-white" style={{ background: style?.bg ?? "linear-gradient(150deg,#8f6bff,#4b26c4)" }}>
+                  {g ? (style!.mark.match(/[A-Za-zé]/g) ?? []).slice(0, 2).join("").toUpperCase() : "★"}
+                </span>
+                <span>
+                  <span className="block text-[14px] font-bold leading-tight">{g ? t(`games.${g}`) : t("singles.all")}</span>
+                  <span className={cn("text-[12px]", active ? "text-white/80" : "text-muted")}>{q.status === "ok" ? t("singles.cardsCount", { n: g ? perGame(g) : all.length }) : " "}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr]">
+        <aside className="self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-4">
+          <div className="mb-4 flex items-center justify-between">
+            <p className="text-[17px] font-bold">{t("list.filter")}</p>
+            <button onClick={reset} className="text-[13px] font-semibold text-brand hover:underline">{t("list.reset")}</button>
+          </div>
+          <label className="relative mb-4 block">
+            <span className="sr-only">{t("singles.searchName")}</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("singles.searchName")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10" />
+            <LuSearch className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
+          </label>
+          <FilterGroup title={t("list.set")}>
+            <Select label={t("singles.chooseSet")} value={setFilter} onChange={setSetFilter}>
+              <option value="">{t("singles.chooseSet")}</option>
+              {[...setCounts].sort((a, b) => a[0].localeCompare(b[0])).map(([s, n]) => <option key={s} value={s}>{s} ({n})</option>)}
+            </Select>
+          </FilterGroup>
+          {langCounts.size > 0 && <FilterGroup title={t("singles.language")}><CheckList options={[...langCounts].map(([v, n]) => ({ value: v, label: v, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} /></FilterGroup>}
+          {condCounts.size > 0 && <FilterGroup title={t("singles.condition")}><CheckList options={[...condCounts].sort(condOrder).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={conds} onToggle={toggle(conds, setConds)} /></FilterGroup>}
+          {rarCounts.size > 0 && <FilterGroup title={t("singles.rarity")}><CheckList options={[...rarCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={rars} onToggle={toggle(rars, setRars)} initial={5} /></FilterGroup>}
+          {inGame.length > 0 && <FilterGroup title={t("list.price")}><PriceRange min={0} max={maxPrice} value={price[1] ? price : [0, maxPrice]} onChange={setPrice} /></FilterGroup>}
+        </aside>
+
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[16px] font-bold">{q.status === "ok" ? t("singles.found", { n: filtered.length }) : " "}</p>
+            <div className="flex items-center gap-2">
+              <Select label={t("list.sortBy")} value={sort} onChange={(v) => setSort(v as Sort)} className="w-44">
+                <option value="best">{t("list.sortBest")}</option>
+                <option value="priceDesc">{t("list.sortPriceDesc")}</option>
+                <option value="priceAsc">{t("list.sortPriceAsc")}</option>
+                <option value="name">{t("list.sortName")}</option>
+                <option value="new">{t("list.sortNew")}</option>
+              </Select>
+              <div className="flex gap-1" role="radiogroup" aria-label="View">
+                {([["grid", LuLayoutGrid, t("singles.grid")], ["list", LuList, t("singles.list")]] as const).map(([v, Icon, label]) => (
+                  <button key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)} className={cn("flex h-11 items-center gap-1.5 rounded-[8px] border px-3 text-[13.5px] font-semibold", view === v ? "border-brand bg-brand text-white" : "border-line bg-surface hover:border-brand/40")}>
+                    <Icon className="size-4" /> <span className="hidden sm:inline">{label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4">
+            {q.status === "offline" && <StateNotice kind="offline" title={t("state.notConnectedTitle")} text={t("state.notConnectedText")} />}
+            {q.status === "error" && <StateNotice kind="error" title={t("state.error")} action={<button onClick={q.retry} className={button({ variant: "outline" })}>{t("state.retry")}</button>} />}
+            {q.status === "loading" && <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">{Array.from({ length: 10 }, (_, i) => <li key={i} className="aspect-[63/120] animate-pulse rounded-tile bg-sunken" />)}</ul>}
+            {q.status === "ok" && inGame.length === 0 && (
+              <StateNotice kind="empty" title={t("singles.emptyTitle")} text={t("list.emptyText")} action={<ButtonLink to={game ? `/karten/${game}` : "/karten"} variant="outline"><LuDatabase className="size-4" /> {t("singles.toDatabase")}</ButtonLink>} />
+            )}
+            {q.status === "ok" && inGame.length > 0 && filtered.length === 0 && <StateNotice kind="empty" title={t("list.noResultsTitle")} text={t("list.noResultsText")} action={<button onClick={reset} className={button({ variant: "outline" })}>{t("list.reset")}</button>} />}
+            {shown.length > 0 && (view === "grid" ? (
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">{shown.map((p) => <li key={p.id} className="flex"><SingleTile p={p} /></li>)}</ul>
+            ) : (
+              <ul className="space-y-2">{shown.map((p) => <li key={p.id}><SingleRow p={p} /></li>)}</ul>
+            ))}
+            <Pagination page={page} pages={pages} onChange={(n) => { setPage(n); window.scrollTo({ top: 300, behavior: "smooth" }); }} />
+          </div>
+
+          <div className="mt-8 grid gap-4 lg:grid-cols-2">
+            <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
+              <h2 className="flex items-center gap-2 text-[17px] font-bold"><LuDatabase className="size-5 text-brand" /> {t("db.nav")}</h2>
+              <p className="mt-1.5 text-[13.5px] text-muted">{t("db.intro")}</p>
+              <Link to={game ? `/karten/${game}` : "/karten"} className="mt-3 inline-flex items-center gap-1 text-[13.5px] font-semibold text-brand hover:underline">{t("singles.toDatabase")} <LuArrowRight className="size-4" /></Link>
+            </section>
+            {trending.length > 0 && (
+              <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
+                <h2 className="flex items-center gap-2 text-[17px] font-bold"><LuTrendingUp className="size-5 text-brand" /> {t("singles.trending")}</h2>
+                <p className="text-[12.5px] text-muted">{t("singles.trendingNote")}</p>
+                <ol className="no-scrollbar mt-3 flex gap-3 overflow-x-auto">
+                  {trending.map((p, i) => (
+                    <li key={p.id} className="w-[92px] shrink-0">
+                      <Link to={`/produkt/${p.slug}`} className="group block">
+                        <span className="relative block">
+                          <CardImage src={p.images[0]} alt="" fit="cover" className="aspect-[63/88] rounded-[4px]" />
+                          <span className="absolute -left-1.5 -top-1.5 grid size-6 place-items-center rounded-full bg-brand text-[12px] font-bold text-white">{i + 1}</span>
+                        </span>
+                        <span className="mt-1 block truncate text-[12px] font-semibold group-hover:text-brand">{pick(p, "name", lang)}</span>
+                        <span className="block text-[12px] font-bold">{formatPrice(p.price_cents, lang)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

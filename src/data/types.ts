@@ -3,12 +3,21 @@ export const GAMES: Game[] = ["pokemon", "onepiece", "magic", "yugioh"];
 
 export type ProductStatus = "active" | "preorder" | "coming_soon" | "draft";
 
-/** Row from the `product_cards` view (products + review stats). */
+export const KINDS = [
+  "booster_display", "elite_trainer_box", "booster_bundle", "booster_pack", "collection", "premium_collection",
+  "special_collection", "tin", "mini_tin", "blister", "starter_deck", "single", "graded",
+  "sleeves", "binder", "deckbox", "toploader", "playmat", "other",
+] as const;
+export type Kind = (typeof KINDS)[number];
+export const ACCESSORY_KINDS: Kind[] = ["sleeves", "binder", "deckbox", "toploader", "playmat"];
+export const CONDITIONS = ["NM", "LP", "MP", "HP", "DMG"] as const;
+
+/** Row from the `product_cards` view (products + real review/sales numbers). */
 export type Product = {
   id: string;
   slug: string;
   game: Game;
-  kind: string; // booster_display, elite_trainer_box, single, graded, sleeves, …
+  kind: string;
   name_de: string;
   name_fr: string | null;
   name_en: string | null;
@@ -24,10 +33,66 @@ export type Product = {
   rating_avg: number | null;
   rating_count: number;
   sold_count: number;
+  set_name?: string | null;
+  product_language?: string | null;
+  release_date?: string | null;
+  created_at?: string;
+  // single cards
+  card_id?: number | null;
+  card_number?: string | null;
+  rarity?: string | null;
+  condition?: string | null;
+  card_language?: string | null;
+  grader?: string | null;
+  grade?: string | null;
+};
+
+/** Full product for the product page. */
+export type ProductFull = Product & {
+  description_de: string | null;
+  description_fr: string | null;
+  description_en: string | null;
+  highlights_de: string[] | null;
+  highlights_fr: string[] | null;
+  highlights_en: string[] | null;
 };
 
 export type ShopSettings = {
   free_shipping_from_cents: number;
   return_days: number;
-  free_shipping_label: string; // e.g. "LU/DE" or "EU"
+  free_shipping_label: string;
+};
+
+export type ShippingRate = {
+  id: string;
+  code: string;
+  name_de: string;
+  name_fr: string | null;
+  name_en: string | null;
+  countries: string[];
+  price_cents: number;
+  days: string;
+  sort: number;
+};
+
+export type Review = {
+  id: string;
+  author_name: string;
+  rating: number;
+  title: string | null;
+  body: string | null;
+  created_at: string;
+};
+
+/** Is the product buyable right now? */
+export function availability(p: Pick<Product, "status" | "stock">): "in_stock" | "low" | "sold_out" | "preorder" | "coming_soon" {
+  if (p.status === "preorder") return "preorder";
+  if (p.status === "coming_soon") return "coming_soon";
+  if (p.stock <= 0) return "sold_out";
+  if (p.stock <= 3) return "low";
+  return "in_stock";
+}
+export const canBuy = (p: Pick<Product, "status" | "stock">) => {
+  const a = availability(p);
+  return a === "in_stock" || a === "low" || (a === "preorder" && p.stock > 0);
 };

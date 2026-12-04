@@ -11,28 +11,47 @@ import { SetBrowser } from "./pages/db/SetBrowser";
 import { SetPage } from "./pages/db/SetPage";
 import { CardPage } from "./pages/db/CardPage";
 import { Collection } from "./pages/db/Collection";
-
-/** Routes that exist in the plan but are built in later stages. */
-const PLANNED = [
-  "/spiele", "/spiel/:game", "/spiel/:game/sealed", "/einzelkarten", "/graded",
-  "/zubehoer", "/zubehoer/:kind", "/neuheiten", "/angebote", "/pre-orders",
-  "/produkt/:slug", "/suche", "/wunschliste", "/warenkorb", "/kasse",
-  "/events", "/events/:slug", "/conventions", "/info/:page",
-];
+import { useI18n } from "./lib/i18n";
+import { Listing } from "./pages/shop/Listing";
+import { listingFor } from "./pages/shop/listings";
+import { ProductPage } from "./pages/shop/ProductPage";
+import { Cart, OrderResult } from "./pages/shop/Cart";
+import { Wishlist } from "./pages/shop/Wishlist";
+import { Singles } from "./pages/shop/Singles";
+import { Events, EventPage } from "./pages/community/Events";
+import { Conventions } from "./pages/community/Conventions";
+import { InfoPage } from "./pages/InfoPage";
+import { Admin } from "./pages/admin/Admin";
 
 function Page() {
-  const { path } = useLocation();
+  const { path, query } = useLocation();
+  const { t } = useI18n();
   if (path === "/") return <Home />;
   if (path === "/konto") return <Account />;
+  if (path === "/admin") return <Admin />;
   if (path === "/karten") return <DbHome />;
   if (path === "/sammlung") return <Collection />;
+  if (path === "/warenkorb" || path === "/kasse") return <Cart />;
+  if (path === "/wunschliste") return <Wishlist />;
+  if (path === "/einzelkarten") return <Singles />;
+  if (path === "/events") return <Events />;
+  if (path === "/conventions") return <Conventions />;
+  if (path === "/bestellung/erfolg") return <OrderResult ok orderNo={query.get("order")} />;
+  if (path === "/bestellung/abbruch") return <OrderResult ok={false} />;
   let m = matchPath("/karten/set/:id", path);
   if (m && /^\d+$/.test(m.id)) return <SetPage key={m.id} id={Number(m.id)} />;
   m = matchPath("/karten/karte/:id", path);
   if (m && /^\d+$/.test(m.id)) return <CardPage key={m.id} id={Number(m.id)} />;
   m = matchPath("/karten/:game", path);
   if (m) return <SetBrowser key={m.game} game={m.game} />;
-  if (PLANNED.some((p) => matchPath(p, path))) return <Placeholder />;
+  m = matchPath("/produkt/:slug", path);
+  if (m) return <ProductPage key={m.slug} slug={m.slug} />;
+  m = matchPath("/events/:slug", path);
+  if (m) return <EventPage key={m.slug} slug={m.slug} />;
+  m = matchPath("/info/:page", path);
+  if (m) return <InfoPage key={m.page} slug={m.page} />;
+  const listing = listingFor(path, query, t);
+  if (listing) return <Listing key={path + query.toString()} config={listing} />;
   return <Placeholder notFound />;
 }
 

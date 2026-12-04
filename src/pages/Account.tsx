@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
-import { LuLibrary, LuLogOut, LuLoaderCircle } from "react-icons/lu";
+import { useEffect, useState, type FormEvent } from "react";
+import { LuLibrary, LuLogOut, LuLoaderCircle, LuShieldAlert, LuHeart } from "react-icons/lu";
+import { supabase } from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { Link } from "../lib/router";
@@ -17,6 +18,11 @@ export function Account() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "error" | "ok"; text: string } | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    if (!user || !supabase) return setIsAdmin(false);
+    supabase.from("profiles").select("is_admin").eq("id", user.id).maybeSingle().then(({ data }) => setIsAdmin(!!data?.is_admin));
+  }, [user]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -44,6 +50,14 @@ export function Account() {
               <Link to="/sammlung" className={button()}>
                 <LuLibrary className="size-[18px]" /> {t("db.collection")}
               </Link>
+              <Link to="/wunschliste" className={button({ variant: "outline" })}>
+                <LuHeart className="size-[18px]" /> {t("wish.title")}
+              </Link>
+              {isAdmin && (
+                <Link to="/admin" className={button({ variant: "outline" })}>
+                  <LuShieldAlert className="size-[18px]" /> Admin
+                </Link>
+              )}
               <button onClick={signOut} className={button({ variant: "outline" })}>
                 <LuLogOut className="size-[18px]" /> {t("auth.signOut")}
               </button>

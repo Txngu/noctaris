@@ -1,0 +1,442 @@
+import { useEffect, useState } from "react";
+import { LuPackage, LuReceipt, LuCalendarDays, LuLandmark, LuMapPin, LuPercent, LuTruck, LuSettings, LuFileText, LuStar, LuMail, LuNewspaper, LuShieldAlert, LuUsers } from "react-icons/lu";
+import { useAuth } from "../../lib/auth";
+import { supabase } from "../../lib/supabase";
+import { Link, navigate, useLocation } from "../../lib/router";
+import { formatPrice } from "../../lib/format";
+import { KINDS, CONDITIONS } from "../../data/types";
+import { useI18n } from "../../lib/i18n";
+import { CardImage } from "../../components/ui/CardImage";
+import { StateNotice } from "../../components/ui/StateNotice";
+import { ButtonLink } from "../../components/ui/Button";
+import { AdminTable, CardLookup, slugify, type Resource, type Row } from "./AdminTable";
+import { cn } from "../../lib/cn";
+
+const eur = (c: unknown) => (c == null ? "—" : formatPrice(Number(c), "de"));
+const date = (d: unknown) => (d ? new Date(String(d)).toLocaleString("de-LU", { dateStyle: "short", timeStyle: "short" }) : "—");
+const pill = (text: string, tone: "ok" | "warn" | "muted" | "brand" = "muted") => (
+  <span className={cn("rounded-[6px] px-2 py-0.5 text-[12px] font-semibold", tone === "ok" ? "bg-ok/15 text-ok" : tone === "warn" ? "bg-low/20 text-[#a16207]" : tone === "brand" ? "bg-tint text-tint-ink" : "bg-sunken text-muted")}>{text}</span>
+);
+
+const SHOP_GAMES = [
+  { value: "pokemon", label: "Pokémon" }, { value: "onepiece", label: "One Piece" }, { value: "magic", label: "Magic: The Gathering" },
+  { value: "yugioh", label: "Yu-Gi-Oh!" }, { value: "accessories", label: "Accessories" },
+];
+
+function useKindOptions() {
+  const { t } = useI18n();
+  return KINDS.map((k) => ({ value: k, label: t(`kinds.${k}`) }));
+}
+
+/** Order lines, shown inside an order. */
+function OrderItems({ row }: { row: Row }) {
+  const items = (row.order_items as { name: string; qty: number; unit_cents: number }[]) ?? [];
+  return (
+    <ul className="divide-y divide-line rounded-[8px] border border-line text-[13.5px]">
+      {items.map((i, n) => <li key={n} className="flex justify-between px-3 py-2"><span>{i.qty} × {i.name}</span><span>{eur(i.unit_cents * i.qty)}</span></li>)}
+      <li className="flex justify-between bg-sunken px-3 py-2"><span>Subtotal / shipping / discount</span><span>{eur(row.subtotal_cents)} / {eur(row.shipping_cents)} / −{eur(row.discount_cents)}</span></li>
+      <li className="flex justify-between px-3 py-2 font-bold"><span>Total</span><span>{eur(row.total_cents)}</span></li>
+    </ul>
+  );
+}
+
+function Signups({ row }: { row: Row }) {
+  const [list, setList] = useState<{ name: string; email: string; created_at: string }[] | null>(null);
+  useEffect(() => {
+    if (!row.id || !supabase) return setList([]);
+    supabase.from("event_signups").select("name,email,created_at").eq("event_id", row.id as string).order("created_at").then(({ data }) => setList(data ?? []));
+  }, [row.id]);
+  if (!row.id) return <p className="text-[13px] text-muted">Sign-ups appear here after saving.</p>;
+  if (!list) return <div className="h-16 animate-pulse rounded bg-sunken" />;
+  return (
+    <div>
+      <p className="mb-2 text-[13px] font-semibold">{list.length} sign-ups{row.capacity ? ` of ${row.capacity}` : ""}</p>
+      <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-[8px] border border-line text-[13px]">
+        {list.map((s, i) => <li key={i} className="flex justify-between gap-3 px-3 py-1.5"><span>{s.name}</span><a href={`mailto:${s.email}`} className="text-brand">{s.email}</a></li>)}
+        {!list.length && <li className="px-3 py-3 text-muted">No sign-ups yet.</li>}
+      </ul>
+    </div>
+  );
+}
+
+function useResources(locations: { value: string; label: string }[]): Record<string, Resource & { icon: typeof LuPackage }> {
+  const kinds = useKindOptions();
+  const statusOpts = [
+    { value: "draft", label: "Draft (hidden)" }, { value: "active", label: "Active" }, { value: "preorder", label: "Pre-order" }, { value: "coming_soon", label: "Coming soon" },
+  ];
+  const isSingle = (r: Row) => r.kind === "single" || r.kind === "graded";
+  return {
+    products: {
+      icon: LuPackage,
+      table: "products",
+      title: "Products",
+      order: { column: "created_at" },
+      searchColumns: ["name_de", "name_en", "set_name", "slug"],
+      defaults: { status: "draft", game: "pokemon", kind: "booster_display", stock: 0, images: [], is_new: false },
+      note: "Everything the shop shows comes from here. Draft = hidden. Prices incl. VAT.",
+      beforeSave: (r) => ({ ...r, slug: r.slug ? slugify(String(r.slug)) : slugify(`${r.name_de ?? ""}${r.card_number ? `-${r.card_number}` : ""}${r.condition ? `-${r.condition}` : ""}`), updated_at: new Date().toISOString() }),
+      columns: [
+        { key: "images", label: "", render: (r) => <CardImage src={(r.images as string[])?.[0]} alt="" className="size-10 rounded" /> },
+        { key: "name_de", label: "Name" },
+        { key: "game", label: "Game" },
+        { key: "kind", label: "Type" },
+        { key: "price_cents", label: "Price", render: (r) => eur(r.price_cents) },
+        { key: "stock", label: "Stock", render: (r) => pill(String(r.stock), Number(r.stock) > 3 ? "ok" : Number(r.stock) > 0 ? "warn" : "muted") },
+        { key: "status", label: "Status", render: (r) => pill(String(r.status), r.status === "active" ? "ok" : r.status === "draft" ? "muted" : "brand") },
+      ],
+      fields: [
+        {
+          key: "_lookup", label: "Kartendatenbank", type: "custom", render: (_r, set) => (
+            <CardLookup
+              onPick={(c) => {
+                const set_ = c.set as { name: string; region: string; lang: string } | undefined;
+                set({
+                  card_id: c.id, name_de: c.name, name_en: c.name, card_number: c.number, rarity: c.rarity, set_name: set_?.name ?? null,
+                  game: c.game, kind: "single", images: c.image_large ? [c.image_large] : [],
+                  card_language: set_?.region === "as" ? String(set_.lang).toUpperCase() : null, condition: "NM",
+                });
+              }}
+            />
+          ),
+        },
+        { key: "game", label: "Game", type: "select", required: true, options: SHOP_GAMES },
+        { key: "kind", label: "Product type", type: "select", required: true, options: kinds },
+        { key: "status", label: "Status", type: "select", required: true, options: statusOpts },
+        { key: "slug", label: "URL name (slug)", type: "text", help: "Leave empty → made from the name." },
+        { key: "name_de", label: "Name (DE)", type: "text", required: true, wide: true },
+        { key: "name_fr", label: "Name (FR)", type: "text" },
+        { key: "name_en", label: "Name (EN)", type: "text" },
+        { key: "subtitle_de", label: "Short text (DE)", type: "text", help: "e.g. Booster Display (36 Packs)" },
+        { key: "subtitle_fr", label: "Short text (FR)", type: "text" },
+        { key: "subtitle_en", label: "Short text (EN)", type: "text" },
+        { key: "price_cents", label: "Price", type: "money", required: true },
+        { key: "compare_at_cents", label: "Old price (for -% badge)", type: "money", help: "Must be higher than the price." },
+        { key: "stock", label: "Stock", type: "number", required: true },
+        { key: "is_new", label: "Mark as new", type: "checkbox" },
+        { key: "release_date", label: "Release date", type: "date" },
+        { key: "set_name", label: "Set", type: "text" },
+        { key: "product_language", label: "Product language", type: "text", help: "DE, EN, FR, JP …", showIf: (r) => !isSingle(r) },
+        { key: "card_number", label: "Card number", type: "text", showIf: isSingle },
+        { key: "rarity", label: "Rarity", type: "text", showIf: isSingle },
+        { key: "condition", label: "Condition", type: "select", options: CONDITIONS.map((c) => ({ value: c, label: c })), showIf: (r) => r.kind === "single" },
+        { key: "card_language", label: "Card language", type: "text", help: "DE, EN, JP …", showIf: isSingle },
+        { key: "grader", label: "Grader", type: "select", options: ["PSA", "BGS", "CGC"].map((g) => ({ value: g, label: g })), showIf: (r) => r.kind === "graded" },
+        { key: "grade", label: "Grade", type: "text", showIf: (r) => r.kind === "graded" },
+        { key: "card_id", label: "Linked card id", type: "number", showIf: isSingle, help: "Set by the Kartendatenbank search." },
+        { key: "images", label: "Images", type: "images" },
+        { key: "description_de", label: "Description (DE)", type: "textarea" },
+        { key: "description_fr", label: "Description (FR)", type: "textarea" },
+        { key: "description_en", label: "Description (EN)", type: "textarea" },
+        { key: "highlights_de", label: "Highlights (DE)", type: "list", help: "One per line – shown in the box next to the description." },
+        { key: "highlights_fr", label: "Highlights (FR)", type: "list" },
+        { key: "highlights_en", label: "Highlights (EN)", type: "list" },
+      ],
+    },
+    orders: {
+      icon: LuReceipt,
+      table: "orders",
+      title: "Orders",
+      select: "*, order_items(name,qty,unit_cents)",
+      order: { column: "created_at" },
+      searchColumns: ["email", "number", "status"],
+      canCreate: false,
+      canDelete: false,
+      note: "Orders are created by the checkout. 'Paid' is set automatically by Stripe; set 'Shipped' when the parcel is on its way.",
+      columns: [
+        { key: "number", label: "#" },
+        { key: "created_at", label: "Date", render: (r) => date(r.created_at) },
+        { key: "email", label: "Customer" },
+        { key: "total_cents", label: "Total", render: (r) => eur(r.total_cents) },
+        { key: "status", label: "Status", render: (r) => pill(String(r.status), r.status === "paid" ? "brand" : r.status === "shipped" ? "ok" : r.status === "pending" ? "warn" : "muted") },
+      ],
+      fields: [
+        { key: "status", label: "Status", type: "select", required: true, options: ["pending", "paid", "shipped", "cancelled", "refunded"].map((s) => ({ value: s, label: s })) },
+        { key: "email", label: "Email", type: "readonly" },
+        { key: "_items", label: "Items", type: "custom", render: (r) => <OrderItems row={r} /> },
+        { key: "shipping_method", label: "Shipping", type: "readonly" },
+        { key: "discount_code", label: "Discount code", type: "readonly" },
+        { key: "shipping_address", label: "Shipping address", type: "readonly" },
+        { key: "billing_address", label: "Billing address", type: "readonly" },
+        { key: "stripe_session_id", label: "Stripe session", type: "readonly" },
+      ],
+    },
+    events: {
+      icon: LuCalendarDays,
+      table: "events",
+      title: "Events",
+      order: { column: "starts_at" },
+      searchColumns: ["title_de", "slug", "type"],
+      defaults: { type: "tournament", published: false },
+      beforeSave: (r) => ({ ...r, slug: r.slug ? slugify(String(r.slug)) : slugify(`${r.title_de ?? "event"}-${String(r.starts_at ?? "").slice(0, 10)}`) }),
+      columns: [
+        { key: "starts_at", label: "Date", render: (r) => date(r.starts_at) },
+        { key: "title_de", label: "Title" },
+        { key: "type", label: "Type" },
+        { key: "capacity", label: "Spots" },
+        { key: "published", label: "Visible", render: (r) => pill(r.published ? "yes" : "no", r.published ? "ok" : "muted") },
+      ],
+      fields: [
+        { key: "type", label: "Type", type: "select", required: true, options: ["release", "prerelease", "tournament", "tradenight", "league", "convention", "livestream", "community"].map((v) => ({ value: v, label: v })) },
+        { key: "game", label: "Game", type: "select", options: SHOP_GAMES.slice(0, 4) },
+        { key: "title_de", label: "Title (DE)", type: "text", required: true, wide: true },
+        { key: "title_fr", label: "Title (FR)", type: "text" },
+        { key: "title_en", label: "Title (EN)", type: "text" },
+        { key: "starts_at", label: "Starts", type: "datetime", required: true },
+        { key: "ends_at", label: "Ends", type: "datetime" },
+        { key: "location_id", label: "Location", type: "select", options: locations },
+        { key: "capacity", label: "Spots (empty = unlimited)", type: "number" },
+        { key: "published", label: "Visible on the site", type: "checkbox" },
+        { key: "slug", label: "URL name (slug)", type: "text", help: "Leave empty → made from title + date." },
+        { key: "image_url", label: "Image", type: "image" },
+        { key: "description_de", label: "Description (DE)", type: "textarea" },
+        { key: "description_fr", label: "Description (FR)", type: "textarea" },
+        { key: "description_en", label: "Description (EN)", type: "textarea" },
+        { key: "_signups", label: "Sign-ups", type: "custom", render: (r) => <Signups row={r} /> },
+      ],
+    },
+    conventions: {
+      icon: LuLandmark,
+      table: "conventions",
+      title: "Conventions",
+      order: { column: "starts_on", ascending: true },
+      searchColumns: ["name", "city", "country"],
+      defaults: { region: "europe", published: true, tags: ["tcg"] },
+      columns: [
+        { key: "starts_on", label: "Date" },
+        { key: "name", label: "Name" },
+        { key: "city", label: "City" },
+        { key: "country", label: "Country" },
+        { key: "published", label: "Visible", render: (r) => pill(r.published ? "yes" : "no", r.published ? "ok" : "muted") },
+      ],
+      fields: [
+        { key: "name", label: "Name", type: "text", required: true, wide: true },
+        { key: "city", label: "City", type: "text", required: true },
+        { key: "country", label: "Country", type: "text", required: true },
+        { key: "region", label: "Region", type: "select", required: true, options: [{ value: "europe", label: "Europe" }, { value: "world", label: "Rest of world" }] },
+        { key: "starts_on", label: "Starts", type: "date", required: true },
+        { key: "ends_on", label: "Ends", type: "date" },
+        { key: "tags", label: "Tags", type: "tags", help: "Use: tcg, comiccon, gaming, collector" },
+        { key: "url", label: "Official website", type: "text" },
+        { key: "lat", label: "Latitude", type: "number", help: "Right-click the place on openstreetmap.org → 'Show address' to copy the numbers." },
+        { key: "lng", label: "Longitude", type: "number" },
+        { key: "published", label: "Visible on the site", type: "checkbox" },
+        { key: "image_url", label: "Image", type: "image" },
+      ],
+    },
+    locations: {
+      icon: LuMapPin,
+      table: "locations",
+      title: "Store locations",
+      order: { column: "sort", ascending: true },
+      defaults: { country: "LU", sort: 0 },
+      columns: [{ key: "name", label: "Name" }, { key: "city", label: "City" }, { key: "address", label: "Address" }],
+      fields: [
+        { key: "name", label: "Name", type: "text", required: true },
+        { key: "city", label: "City", type: "text", required: true },
+        { key: "address", label: "Address", type: "text", wide: true },
+        { key: "country", label: "Country (code)", type: "text" },
+        { key: "sort", label: "Order", type: "number" },
+      ],
+    },
+    discounts: {
+      icon: LuPercent,
+      table: "discount_codes",
+      title: "Discount codes",
+      pk: "code",
+      order: { column: "code", ascending: true },
+      defaults: { active: true },
+      note: "Give either a percentage OR a fixed amount.",
+      beforeSave: (r) => ({ ...r, code: String(r.code ?? "").trim().toUpperCase(), percent: r.percent || null, amount_cents: r.amount_cents || null }),
+      columns: [
+        { key: "code", label: "Code" },
+        { key: "percent", label: "%", render: (r) => (r.percent ? `${r.percent} %` : "—") },
+        { key: "amount_cents", label: "Amount", render: (r) => (r.amount_cents ? eur(r.amount_cents) : "—") },
+        { key: "valid_until", label: "Valid until", render: (r) => date(r.valid_until) },
+        { key: "active", label: "Active", render: (r) => pill(r.active ? "yes" : "no", r.active ? "ok" : "muted") },
+      ],
+      fields: [
+        { key: "code", label: "Code", type: "text", required: true },
+        { key: "active", label: "Active", type: "checkbox" },
+        { key: "percent", label: "Percent off", type: "number" },
+        { key: "amount_cents", label: "Amount off", type: "money" },
+        { key: "valid_until", label: "Valid until", type: "datetime" },
+      ],
+    },
+    shipping: {
+      icon: LuTruck,
+      table: "shipping_rates",
+      title: "Shipping rates",
+      order: { column: "sort", ascending: true },
+      defaults: { active: true, countries: ["LU"], sort: 9 },
+      note: "A rate with price 0 is only offered when the order reaches the free-shipping amount (see Settings).",
+      columns: [
+        { key: "name_de", label: "Name" },
+        { key: "price_cents", label: "Price", render: (r) => eur(r.price_cents) },
+        { key: "days", label: "Days" },
+        { key: "countries", label: "Countries", render: (r) => (r.countries as string[]).join(", ") },
+        { key: "active", label: "Active", render: (r) => pill(r.active ? "yes" : "no", r.active ? "ok" : "muted") },
+      ],
+      fields: [
+        { key: "code", label: "Code", type: "text", required: true },
+        { key: "active", label: "Active", type: "checkbox" },
+        { key: "name_de", label: "Name (DE)", type: "text", required: true },
+        { key: "name_fr", label: "Name (FR)", type: "text" },
+        { key: "name_en", label: "Name (EN)", type: "text" },
+        { key: "price_cents", label: "Price", type: "money", required: true },
+        { key: "days", label: "Delivery days", type: "text", required: true, help: "e.g. 1–3" },
+        { key: "sort", label: "Order", type: "number" },
+        { key: "countries", label: "Countries (ISO codes)", type: "tags", wide: true, help: "e.g. LU, DE, FR, BE" },
+      ],
+    },
+    settings: {
+      icon: LuSettings,
+      table: "shop_settings",
+      title: "Shop settings",
+      order: { column: "id", ascending: true },
+      canCreate: false,
+      canDelete: false,
+      columns: [
+        { key: "free_shipping_from_cents", label: "Free shipping from", render: (r) => eur(r.free_shipping_from_cents) },
+        { key: "free_shipping_label", label: "Shown as" },
+        { key: "return_days", label: "Return days" },
+      ],
+      fields: [
+        { key: "free_shipping_from_cents", label: "Free shipping from", type: "money", required: true },
+        { key: "free_shipping_label", label: "Free shipping countries (label)", type: "text", required: true, help: "Shown in the top bar, e.g. LU/DE" },
+        { key: "return_days", label: "Return period (days)", type: "number", required: true },
+      ],
+    },
+    pages: {
+      icon: LuFileText,
+      table: "site_pages",
+      title: "Info & legal pages",
+      pk: "slug",
+      order: { column: "slug", ascending: true },
+      canCreate: false,
+      canDelete: false,
+      note: "Text format: blank line = new paragraph, '## ' = heading, '- ' = list item.",
+      columns: [
+        { key: "title_de", label: "Page" },
+        { key: "slug", label: "Address", render: (r) => <Link to={`/info/${r.slug}`} onClick={(e) => e.stopPropagation()} className="text-brand underline">/info/{String(r.slug)}</Link> },
+        { key: "body_de", label: "Text", render: (r) => pill(String(r.body_de ?? "").trim() ? "written" : "empty", String(r.body_de ?? "").trim() ? "ok" : "warn") },
+      ],
+      beforeSave: (r) => ({ ...r, updated_at: new Date().toISOString() }),
+      fields: [
+        { key: "title_de", label: "Title (DE)", type: "text", required: true },
+        { key: "title_fr", label: "Title (FR)", type: "text" },
+        { key: "title_en", label: "Title (EN)", type: "text" },
+        { key: "body_de", label: "Text (DE)", type: "textarea" },
+        { key: "body_fr", label: "Text (FR)", type: "textarea" },
+        { key: "body_en", label: "Text (EN)", type: "textarea" },
+      ],
+    },
+    reviews: {
+      icon: LuStar,
+      table: "reviews",
+      title: "Reviews",
+      select: "*, products(name_de)",
+      order: { column: "created_at" },
+      canCreate: false,
+      note: "Only buyers can write reviews. They appear on the site after you approve them.",
+      columns: [
+        { key: "created_at", label: "Date", render: (r) => date(r.created_at) },
+        { key: "products", label: "Product", render: (r) => String((r.products as { name_de: string } | null)?.name_de ?? "—") },
+        { key: "rating", label: "Stars", render: (r) => "★".repeat(Number(r.rating)) },
+        { key: "author_name", label: "Name" },
+        { key: "approved", label: "Approved", render: (r) => pill(r.approved ? "yes" : "waiting", r.approved ? "ok" : "warn") },
+      ],
+      fields: [
+        { key: "approved", label: "Approved (visible)", type: "checkbox" },
+        { key: "author_name", label: "Name", type: "readonly" },
+        { key: "rating", label: "Stars", type: "readonly" },
+        { key: "title", label: "Title", type: "readonly" },
+        { key: "body", label: "Text", type: "readonly" },
+      ],
+    },
+    messages: {
+      icon: LuMail,
+      table: "contact_messages",
+      title: "Contact messages",
+      order: { column: "created_at" },
+      canCreate: false,
+      columns: [
+        { key: "created_at", label: "Date", render: (r) => date(r.created_at) },
+        { key: "name", label: "Name" },
+        { key: "email", label: "Email" },
+        { key: "handled", label: "Done", render: (r) => pill(r.handled ? "done" : "open", r.handled ? "ok" : "warn") },
+      ],
+      fields: [
+        { key: "handled", label: "Handled", type: "checkbox" },
+        { key: "name", label: "Name", type: "readonly" },
+        { key: "email", label: "Email", type: "readonly" },
+        { key: "message", label: "Message", type: "readonly" },
+      ],
+    },
+    newsletter: {
+      icon: LuNewspaper,
+      table: "newsletter",
+      title: "Newsletter sign-ups",
+      pk: "email",
+      order: { column: "created_at" },
+      canCreate: false,
+      canDelete: false,
+      note: "Emails are collected here. Sending newsletters needs a mail service (not set up).",
+      columns: [{ key: "email", label: "Email" }, { key: "lang", label: "Language" }, { key: "created_at", label: "Date", render: (r) => date(r.created_at) }],
+      fields: [{ key: "email", label: "Email", type: "readonly" }, { key: "lang", label: "Language", type: "readonly" }],
+    },
+  };
+}
+
+export function Admin() {
+  const { user, ready } = useAuth();
+  const { query } = useLocation();
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [locations, setLocations] = useState<{ value: string; label: string }[]>([]);
+
+  useEffect(() => {
+    if (!user || !supabase) return setIsAdmin(false);
+    supabase.from("profiles").select("is_admin").eq("id", user.id).maybeSingle().then(({ data }) => setIsAdmin(!!data?.is_admin));
+    supabase.from("locations").select("id,name,city").order("sort").then(({ data }) => setLocations((data ?? []).map((l) => ({ value: l.id, label: `${l.name}, ${l.city}` }))));
+  }, [user]);
+
+  const resources = useResources(locations);
+  const tab = query.get("tab") && resources[query.get("tab")!] ? query.get("tab")! : "products";
+
+  if (!ready || (user && isAdmin === null)) return <div className="container-x py-10"><div className="h-40 animate-pulse rounded-tile bg-sunken" /></div>;
+  if (!user) return <div className="container-x py-12"><StateNotice kind="empty" title="Admin" text="Please sign in first." action={<ButtonLink to="/konto">Sign in</ButtonLink>} /></div>;
+  if (!isAdmin) {
+    return (
+      <div className="container-x py-12">
+        <StateNotice
+          kind="error"
+          title="No admin rights"
+          text={`This account (${user.email}) is not an admin. In Supabase → Table Editor → profiles, set is_admin = true for this account, then reload.`}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="container-x grid gap-6 py-6 lg:grid-cols-[220px_1fr]">
+      <nav aria-label="Admin" className="self-start rounded-tile border border-line bg-surface p-2 shadow-tile lg:sticky lg:top-4">
+        <p className="flex items-center gap-2 px-3 py-2 text-[12px] font-bold uppercase tracking-wide text-faint"><LuShieldAlert className="size-4" /> Admin</p>
+        <ul className="no-scrollbar flex gap-1 overflow-x-auto lg:block lg:space-y-0.5">
+          {Object.entries(resources).map(([key, r]) => {
+            const Icon = r.icon;
+            return (
+              <li key={key} className="shrink-0">
+                <button onClick={() => navigate(`/admin?tab=${key}`)} aria-current={tab === key ? "page" : undefined} className={cn("flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2 text-left text-[14px] font-semibold", tab === key ? "bg-tint text-tint-ink" : "text-muted hover:bg-sunken hover:text-ink")}>
+                  <Icon className="size-[18px]" /> {r.title}
+                </button>
+              </li>
+            );
+          })}
+          <li className="shrink-0 border-t border-line pt-1 lg:mt-1">
+            <Link to="/sammlung" className="flex items-center gap-2.5 rounded-[8px] px-3 py-2 text-[14px] font-semibold text-muted hover:bg-sunken"><LuUsers className="size-[18px]" /> My collection</Link>
+          </li>
+        </ul>
+      </nav>
+      <div className="min-w-0"><AdminTable key={tab} res={resources[tab]} /></div>
+    </div>
+  );
+}

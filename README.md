@@ -3,13 +3,11 @@
 React + TypeScript + Vite + Tailwind. Data in Supabase (free plan). Hosted on GitHub Pages (free). Payments via Stripe (fee per sale only).
 
 ## Status
-- ✅ Design system (light + dark), DE/FR/EN, header, menu, footer, mobile menu
-- ✅ Homepage
-- ✅ Database schema with security rules (`supabase/schema.sql`)
-- ✅ Kartendatenbank + collection tracker (see below)
-- ⏳ Next: category page, Einzelkarten, product page, cart & Stripe checkout, events, conventions, account, admin
-
-Pages not built yet show a "being built" page – no dead links.
+- ✅ Homepage, category pages (Pokémon/One Piece/Magic/Yu-Gi-Oh! sealed, accessories, new, deals, pre-orders, graded, search)
+- ✅ Product page, wishlist, Einzelkarten, cart & checkout (Stripe), order confirmation
+- ✅ Events calendar + sign-up, conventions (list + map), info/legal pages + contact form
+- ✅ Kartendatenbank + collection tracker
+- ✅ Admin area (/#/admin): products, orders, events, conventions, locations, discount codes, shipping, settings, pages, reviews, messages, newsletter
 
 ## Run locally
 ```bash
@@ -19,10 +17,23 @@ npm run dev   # uses the Supabase project in .env.development
 Without Supabase keys the site still runs and shows "shop not connected" instead of products.
 
 ## Set up Supabase (free)
-1. Create a project at supabase.com.
-2. SQL Editor → paste `supabase/schema.sql` → Run.
-3. URL + publishable key are already in `.env.production` / `.env.development`.
-4. To make yourself admin: sign up on the site, then in Table Editor → `profiles` set `is_admin = true`.
+1. SQL Editor → run these files in this order (each once): `schema.sql`, `catalog.sql`, `grants.sql`, `shop2.sql`.
+2. URL + publishable key are already in `.env.production` / `.env.development`.
+3. Make yourself admin: create an account on the site, then Table Editor → `profiles` → set `is_admin = true` for it. Then open `/#/admin`.
+
+## Payments with Stripe (fee per sale, no monthly cost)
+1. Create a Stripe account; stay in **test mode** first.
+2. Supabase → Edge Functions → Deploy a new function → via editor:
+   - `create-checkout` → paste `supabase/functions/create-checkout/index.ts`
+   - `stripe-webhook` → paste `supabase/functions/stripe-webhook/index.ts`
+   - For both: turn OFF "Verify JWT" (the new publishable keys are not JWTs).
+3. Supabase → Edge Functions → Secrets: `STRIPE_SECRET_KEY` = Stripe secret key (`sk_test_…`).
+4. Stripe → Developers → Webhooks → Add endpoint:
+   `https://ioyqmtuctdzzpjonpyfw.supabase.co/functions/v1/stripe-webhook`
+   Events: checkout.session.completed, checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed.
+   Copy the signing secret (`whsec_…`) → Supabase secret `STRIPE_WEBHOOK_SECRET`.
+5. Stripe → Settings → Payment methods: switch on cards, Apple Pay, Google Pay, Klarna. Settings → Emails: turn on receipts.
+6. Test with card 4242 4242 4242 4242. When everything works, switch Stripe to live mode and replace both secrets with the live ones.
 
 Free plan limits: 500 MB database, 1 GB images, 5 GB traffic per month, 2 active projects. A project pauses after 7 days without any activity.
 

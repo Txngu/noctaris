@@ -1,0 +1,350 @@
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { LuPlus, LuSearch, LuX, LuTrash2, LuLoaderCircle, LuUpload, LuArrowLeft, LuArrowRight, LuDatabase, LuTriangleAlert } from "react-icons/lu";
+import { supabase } from "../../lib/supabase";
+import { CardImage } from "../../components/ui/CardImage";
+import { button } from "../../components/ui/Button";
+import { cn } from "../../lib/cn";
+
+export type Row = Record<string, unknown>;
+export type FieldType = "text" | "textarea" | "number" | "money" | "select" | "checkbox" | "date" | "datetime" | "list" | "tags" | "images" | "image" | "readonly" | "custom";
+
+export type Field = {
+  key: string;
+  label: string;
+  type: FieldType;
+  required?: boolean;
+  help?: string;
+  options?: { value: string; label: string }[];
+  wide?: boolean;
+  /** For type "custom": renders its own editor. */
+  render?: (row: Row, set: (patch: Row) => void) => ReactNode;
+  showIf?: (row: Row) => boolean;
+};
+
+export type Resource = {
+  table: string;
+  title: string;
+  pk?: string;
+  select?: string;
+  order: { column: string; ascending?: boolean };
+  searchColumns?: string[];
+  columns: { key: string; label: string; render?: (r: Row) => ReactNode }[];
+  fields: Field[];
+  defaults?: Row;
+  beforeSave?: (r: Row) => Row;
+  canCreate?: boolean;
+  canDelete?: boolean;
+  note?: string;
+};
+
+const input = "h-10 w-full rounded-[8px] border border-line bg-surface px-3 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10";
+
+export const slugify = (s: string) =>
+  s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
+
+/** Upload images to the public "product-images" bucket; returns public URLs. */
+async function upload(files: FileList) {
+  const urls: string[] = [];
+  for (const f of Array.from(files)) {
+    if (!f.type.startsWith("image/") || f.size > 5 * 1024 * 1024) continue;
+    const path = `${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${f.name.split(".").pop()?.toLowerCase() ?? "jpg"}`;
+    const { error } = await supabase!.storage.from("product-images").upload(path, f, { cacheControl: "31536000", contentType: f.type });
+    if (error) throw error;
+    urls.push(supabase!.storage.from("product-images").getPublicUrl(path).data.publicUrl);
+  }
+  return urls;
+}
+
+function ImagesEditor({ value, onChange, single }: { value: string[]; onChange: (v: string[]) => void; single?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [url, setUrl] = useState("");
+  const move = (i: number, d: number) => {
+    const n = [...value];
+    [n[i], n[i + d]] = [n[i + d], n[i]];
+    onChange(n);
+  };
+  return (
+    <div>
+      <ul className="flex flex-wrap gap-2">
+        {value.map((src, i) => (
+          <li key={src + i} className="relative w-24 rounded-[8px] border border-line bg-sunken p-1">
+            <CardImage src={src} alt="" className="aspect-square w-full" />
+            <div className="mt-1 flex justify-between">
+              <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="grid size-6 place-items-center rounded hover:bg-surface disabled:opacity-30" aria-label="Move left"><LuArrowLeft className="size-3.5" /></button>
+              <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} className="grid size-6 place-items-center rounded text-sale hover:bg-surface" aria-label="Remove"><LuX className="size-3.5" /></button>
+              <button type="button" disabled={i === value.length - 1} onClick={() => move(i, 1)} className="grid size-6 place-items-center rounded hover:bg-surface disabled:opacity-30" aria-label="Move right"><LuArrowRight className="size-3.5" /></button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {(!single || value.length === 0) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <label className={cn(button({ variant: "outline", size: "sm" }), "cursor-pointer")}>
+            {busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuUpload className="size-4" />} Upload
+            <input
+              type="file"
+              accept="image/*"
+              multiple={!single}
+              className="sr-only"
+              onChange={async (e) => {
+                if (!e.target.files?.length) return;
+                setBusy(true);
+                setErr("");
+                try {
+                  const urls = await upload(e.target.files);
+                  onChange(single ? urls.slice(0, 1) : [...value, ...urls]);
+                } catch (x) {
+                  setErr((x as Error).message);
+                }
+                setBusy(false);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="…or paste an image URL" className={cn(input, "h-9 w-64")} />
+          <button type="button" disabled={!/^https?:\/\//.test(url)} onClick={() => { onChange(single ? [url] : [...value, url]); setUrl(""); }} className={button({ variant: "outline", size: "sm" })}>Add</button>
+        </div>
+      )}
+      <p className="mt-1 text-[12px] text-faint">JPG/PNG/WebP, max. 5 MB. First image = main image.</p>
+      {err && <p className="text-[12px] text-sale">{err}</p>}
+    </div>
+  );
+}
+
+function FieldEditor({ f, row, set }: { f: Field; row: Row; set: (patch: Row) => void }) {
+  const v = row[f.key];
+  switch (f.type) {
+    case "textarea":
+      return <textarea rows={5} value={(v as string) ?? ""} onChange={(e) => set({ [f.key]: e.target.value })} className={cn(input, "h-auto py-2")} />;
+    case "number":
+      return <input type="number" value={v == null ? "" : String(v)} onChange={(e) => set({ [f.key]: e.target.value === "" ? null : Number(e.target.value) })} className={input} />;
+    case "money":
+      return (
+        <div className="relative">
+          <input type="number" step="0.01" min="0" value={v == null ? "" : (Number(v) / 100).toFixed(2)} onChange={(e) => set({ [f.key]: e.target.value === "" ? null : Math.round(Number(e.target.value) * 100) })} className={cn(input, "pr-8")} />
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-faint">€</span>
+        </div>
+      );
+    case "select":
+      return (
+        <select value={(v as string) ?? ""} onChange={(e) => set({ [f.key]: e.target.value || null })} className={input}>
+          {!f.required && <option value="">—</option>}
+          {f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      );
+    case "checkbox":
+      return <input type="checkbox" checked={!!v} onChange={(e) => set({ [f.key]: e.target.checked })} className="size-5 accent-[#6d3bf5]" />;
+    case "date":
+      return <input type="date" value={(v as string)?.slice(0, 10) ?? ""} onChange={(e) => set({ [f.key]: e.target.value || null })} className={input} />;
+    case "datetime": {
+      const local = v ? new Date(v as string) : null;
+      const str = local ? new Date(local.getTime() - local.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+      return <input type="datetime-local" value={str} onChange={(e) => set({ [f.key]: e.target.value ? new Date(e.target.value).toISOString() : null })} className={input} />;
+    }
+    case "list":
+      return <textarea rows={4} value={((v as string[]) ?? []).join("\n")} onChange={(e) => set({ [f.key]: e.target.value.split("\n").map((s) => s.trim()).filter(Boolean) })} placeholder="One per line" className={cn(input, "h-auto py-2")} />;
+    case "tags":
+      return <input value={((v as string[]) ?? []).join(", ")} onChange={(e) => set({ [f.key]: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} placeholder="comma, separated" className={input} />;
+    case "images":
+      return <ImagesEditor value={(v as string[]) ?? []} onChange={(n) => set({ [f.key]: n })} />;
+    case "image":
+      return <ImagesEditor single value={v ? [v as string] : []} onChange={(n) => set({ [f.key]: n[0] ?? null })} />;
+    case "readonly":
+      return <div className="rounded-[8px] bg-sunken px-3 py-2 text-[13.5px]">{typeof v === "object" && v ? <pre className="whitespace-pre-wrap font-sans">{JSON.stringify(v, null, 2)}</pre> : String(v ?? "—")}</div>;
+    case "custom":
+      return <>{f.render?.(row, set)}</>;
+    default:
+      return <input value={(v as string) ?? ""} onChange={(e) => set({ [f.key]: e.target.value })} className={input} />;
+  }
+}
+
+export function AdminTable({ res }: { res: Resource }) {
+  const pk = res.pk ?? "id";
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [err, setErr] = useState("");
+  const [q, setQ] = useState("");
+  const [edit, setEdit] = useState<Row | null>(null);
+  const [isNew, setIsNew] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState("");
+  const [confirmDel, setConfirmDel] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!supabase) return;
+    setErr("");
+    const { data, error } = await supabase.from(res.table).select(res.select ?? "*").order(res.order.column, { ascending: res.order.ascending ?? false }).limit(1000);
+    if (error) setErr(error.message);
+    else setRows(data as unknown as Row[]);
+  }, [res]);
+  useEffect(() => {
+    setRows(null);
+    setEdit(null);
+    load();
+  }, [load]);
+
+  const shown = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!rows || !s) return rows ?? [];
+    return rows.filter((r) => (res.searchColumns ?? res.columns.map((c) => c.key)).some((k) => String(r[k] ?? "").toLowerCase().includes(s)));
+  }, [rows, q, res]);
+
+  const save = async () => {
+    if (!supabase || !edit) return;
+    const missing = res.fields.filter((f) => f.required && (f.showIf?.(edit) ?? true) && (edit[f.key] == null || edit[f.key] === ""));
+    if (missing.length) return setSaveErr(`Please fill in: ${missing.map((f) => f.label).join(", ")}`);
+    setSaving(true);
+    setSaveErr("");
+    const payload = res.beforeSave ? res.beforeSave({ ...edit }) : { ...edit };
+    // Only send real columns of this table (embedded/joined values stay out).
+    const allowed = new Set([pk, ...res.fields.filter((f) => f.type !== "readonly" && f.type !== "custom").map((f) => f.key), ...Object.keys(res.defaults ?? {}), ...Object.keys(res.beforeSave ? res.beforeSave({ ...edit }) : {})]);
+    const clean = Object.fromEntries(Object.entries(payload).filter(([k, v]) => allowed.has(k) && !(isNew && k === pk && (v == null || v === ""))));
+    const { error } = isNew
+      ? await supabase.from(res.table).insert(clean)
+      : await supabase.from(res.table).update(clean).eq(pk, edit[pk] as string);
+    setSaving(false);
+    if (error) return setSaveErr(error.code === "23505" ? "This already exists (duplicate slug/code)." : error.message);
+    setEdit(null);
+    load();
+  };
+
+  const remove = async () => {
+    if (!supabase || !edit) return;
+    const { error } = await supabase.from(res.table).delete().eq(pk, edit[pk] as string);
+    setConfirmDel(false);
+    if (error) return setSaveErr(error.message);
+    setEdit(null);
+    load();
+  };
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[24px] font-extrabold tracking-tight">{res.title}</h1>
+        <div className="flex gap-2">
+          <label className="relative">
+            <span className="sr-only">Search</span>
+            <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className={cn(input, "w-56 pl-9")} />
+          </label>
+          {res.canCreate !== false && (
+            <button onClick={() => { setEdit({ ...(res.defaults ?? {}) }); setIsNew(true); setSaveErr(""); }} className={button({ size: "sm" })}>
+              <LuPlus className="size-4" /> New
+            </button>
+          )}
+        </div>
+      </div>
+      {res.note && <p className="mt-2 text-[13px] text-muted">{res.note}</p>}
+
+      {err && <p className="mt-4 flex items-center gap-2 rounded-[8px] bg-sale/10 px-3 py-2 text-[13px] text-sale"><LuTriangleAlert className="size-4" /> {err}</p>}
+      {!rows && !err && <div className="mt-4 h-40 animate-pulse rounded-tile bg-sunken" />}
+      {rows && (
+        <div className="mt-4 overflow-x-auto rounded-tile border border-line bg-surface">
+          <table className="w-full text-left text-[13.5px]">
+            <thead className="bg-sunken text-[12px] uppercase tracking-wide text-muted">
+              <tr>{res.columns.map((c) => <th key={c.key} className="px-3 py-2.5 font-semibold">{c.label}</th>)}</tr>
+            </thead>
+            <tbody>
+              {shown.map((r) => (
+                <tr key={String(r[pk])} onClick={() => { setEdit({ ...r }); setIsNew(false); setSaveErr(""); }} className="cursor-pointer border-t border-line hover:bg-tint/40">
+                  {res.columns.map((c) => <td key={c.key} className="px-3 py-2.5 align-middle">{c.render ? c.render(r) : String(r[c.key] ?? "—")}</td>)}
+                </tr>
+              ))}
+              {shown.length === 0 && <tr><td colSpan={res.columns.length} className="px-3 py-10 text-center text-muted">No entries yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {edit && (
+        <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={res.title}>
+          <div className="absolute inset-0 bg-[#0b0a16]/50" onClick={() => setEdit(null)} />
+          <div className="absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col bg-surface shadow-pop">
+            <div className="flex items-center justify-between border-b border-line px-5 py-3">
+              <h2 className="text-[18px] font-bold">{isNew ? `New – ${res.title}` : `Edit – ${res.title}`}</h2>
+              <button onClick={() => setEdit(null)} aria-label="Close" className="grid size-9 place-items-center rounded-lg hover:bg-sunken"><LuX className="size-5" /></button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-5 py-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {res.fields.filter((f) => f.showIf?.(edit) ?? true).map((f) => (
+                  <label key={f.key} className={cn("block", (f.wide || ["textarea", "list", "images", "custom", "readonly"].includes(f.type)) && "sm:col-span-2", f.type === "checkbox" && "flex items-center gap-2.5 self-end")}>
+                    <span className={cn("block text-[13px] font-semibold", f.type !== "checkbox" && "mb-1")}>{f.label}{f.required && <span className="text-brand"> *</span>}</span>
+                    <FieldEditor f={f} row={edit} set={(patch) => setEdit((e) => ({ ...e!, ...patch }))} />
+                    {f.help && <span className="mt-1 block text-[12px] text-faint">{f.help}</span>}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 border-t border-line px-5 py-3">
+              {saveErr && <p className="mr-auto text-[13px] text-sale">{saveErr}</p>}
+              {!isNew && res.canDelete !== false && (
+                confirmDel ? (
+                  <span className="mr-auto flex items-center gap-2 text-[13px]">
+                    Delete permanently?
+                    <button onClick={remove} className={cn(button({ size: "sm" }), "bg-sale hover:bg-sale")}>Yes, delete</button>
+                    <button onClick={() => setConfirmDel(false)} className={button({ variant: "outline", size: "sm" })}>Cancel</button>
+                  </span>
+                ) : (
+                  <button onClick={() => setConfirmDel(true)} className={cn(button({ variant: "ghost", size: "sm" }), "mr-auto text-sale")}><LuTrash2 className="size-4" /> Delete</button>
+                )
+              )}
+              <button onClick={() => setEdit(null)} className={button({ variant: "outline", size: "sm" })}>Cancel</button>
+              <button onClick={save} disabled={saving} className={button({ size: "sm" })}>{saving && <LuLoaderCircle className="size-4 animate-spin" />} Save</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Product helper: pick a card from the Kartendatenbank and copy its data. */
+export function CardLookup({ onPick }: { onPick: (c: Row) => void }) {
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState<Row[]>([]);
+  const [busy, setBusy] = useState(false);
+  const search = async () => {
+    if (!supabase || q.trim().length < 2) return;
+    setBusy(true);
+    const { data } = await supabase
+      .from("tcg_card_list")
+      .select("id,game,name,number,rarity,image_large,image_small,set_id,eur_market")
+      .ilike("name", `%${q.trim()}%`)
+      .in("game", ["pokemon", "onepiece", "magic", "yugioh"])
+      .limit(30);
+    const rows = (data ?? []) as Row[];
+    const setIds = [...new Set(rows.map((r) => r.set_id))];
+    const { data: sets } = setIds.length ? await supabase.from("tcg_sets").select("id,name,lang,region").in("id", setIds) : { data: [] };
+    const setMap = new Map((sets ?? []).map((s) => [s.id, s]));
+    setResults(rows.map((r) => ({ ...r, set: setMap.get(r.set_id as number) })));
+    setBusy(false);
+  };
+  return (
+    <div className="rounded-[10px] border border-dashed border-brand/40 bg-tint/40 p-3">
+      <p className="flex items-center gap-1.5 text-[13px] font-semibold"><LuDatabase className="size-4 text-brand" /> Fill from Kartendatenbank (single cards)</p>
+      <div className="mt-2 flex gap-2">
+        <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), search())} placeholder="Card name, e.g. Charizard ex" className={input} />
+        <button type="button" onClick={search} className={button({ variant: "outline", size: "sm" })}>{busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuSearch className="size-4" />}</button>
+      </div>
+      {results.length > 0 && (
+        <ul className="mt-2 max-h-72 space-y-1 overflow-y-auto">
+          {results.map((r) => {
+            const set = r.set as { name: string; lang: string; region: string } | undefined;
+            return (
+              <li key={String(r.id)}>
+                <button type="button" onClick={() => { onPick(r); setResults([]); }} className="flex w-full items-center gap-3 rounded-[8px] bg-surface p-1.5 text-left hover:ring-2 hover:ring-brand/30">
+                  <CardImage src={r.image_small as string} alt="" fit="cover" className="aspect-[63/88] w-10 rounded" />
+                  <span className="min-w-0 text-[12.5px]">
+                    <b className="block truncate">{String(r.name)} #{String(r.number ?? "")}</b>
+                    <span className="text-muted">{set?.name} · {String(r.game)}{set?.region === "as" ? ` · ${set.lang}` : ""} · {String(r.rarity ?? "")}</span>
+                  </span>
+                  {r.eur_market != null && <span className="ml-auto pr-1 text-[12px] text-muted">ref. {Number(r.eur_market).toFixed(2)} €</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

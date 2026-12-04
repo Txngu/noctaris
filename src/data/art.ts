@@ -16,3 +16,11 @@ export const ART = {
   blackLotus: { src: scryfall("Black Lotus"), alt: "Magic: The Gathering – Black Lotus" },
   theOneRing: { src: scryfall("The One Ring"), alt: "Magic: The Gathering – The One Ring" },
 };
+
+/** Placeholder banner art per page (only sources that allow hotlinking). */
+export const GAME_ART: Record<string, { src: string; alt: string }[]> = {
+  pokemon: [ART.mew, ART.charizard, ART.pikachu],
+  magic: [ART.theOneRing, ART.blackLotus],
+  singles: [ART.blackLotus, ART.charizard, ART.pikachu],
+  events: [ART.pikachu, ART.theOneRing, ART.charizard],
+};
