@@ -70,6 +70,7 @@ export function ImportWizard() {
   const [cardChoice, setCardChoice] = useState<Record<string, number | null>>({});
   const [productChoice, setProductChoice] = useState<Record<string, string | null>>({});
   const [rules, setRules] = useState<Map<string, string>>(new Map());
+  const [showRarity, setShowRarity] = useState(false);
 
   const [filter, setFilter] = useState<string>("changes");
   const [page, setPage] = useState(0);
@@ -166,8 +167,10 @@ export function ImportWizard() {
       let priceCents = it.priceCents;
       if (it.category === "bulk" && priceCents == null) {
         const rarity = it.rarity ?? card?.rarity ?? null;
-        const v = (rarity && rules.get(`rarity:${rarity}`)) || (it.variant && rules.get(`variant:${it.variant}`)) || "";
-        priceCents = v ? Number(v) : null;
+        // Variant price from the Excel column; a rarity price (optional) overrides it. 0 / empty = no price.
+        const r = rarity ? Number(rules.get(`rarity:${rarity}`) || 0) : 0;
+        const v = it.variant ? Number(rules.get(`variant:${it.variant}`) || 0) : 0;
+        priceCents = r > 0 ? r : v > 0 ? v : null;
       }
       const status: Decision["status"] = noteHides(it.notes) || priceCents == null ? "draft" : "active";
       const qty = it.qty;
@@ -437,9 +440,9 @@ export function ImportWizard() {
       {prep && hasBulk && (
         <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
           <h2 className="text-[16px] font-bold">Bulk prices</h2>
-          <p className="mt-1 text-[13px] text-muted">Your bulk file has no sale price. Set a price per rarity (from the card database) or per variant. Cards without a price stay admin-only. Saved for the next import.</p>
+          <p className="mt-1 text-[13px] text-muted">Your bulk file has no sale price. Set a price per <b>Variant</b> (the column in your Excel). Cards without a price stay admin-only. Saved for the next import.</p>
           <div className="mt-3 grid gap-4 lg:grid-cols-3">
-            {[["Rarity", bulkKeys.rar, "rarity"], ["Variant", bulkKeys.vari, "variant"]].map(([title, list, prefix]) => (
+            {([["Variant (from your Excel)", bulkKeys.vari, "variant"], ...(showRarity ? [["Optional: price by rarity (overrides the variant price)", bulkKeys.rar, "rarity"]] : [])] as [string, [string, number][], string][]).map(([title, list, prefix]) => (
               <div key={prefix as string}>
                 <p className="mb-1.5 text-[12.5px] font-bold uppercase tracking-wide text-faint">{title as string}</p>
                 <ul className="space-y-1.5">
@@ -453,7 +456,7 @@ export function ImportWizard() {
                           <input
                             type="number" min="0" step="0.01" inputMode="decimal"
                             value={v === "" ? "" : Number(v) / 100}
-                            onChange={(e) => setRules((m) => new Map(m).set(key, e.target.value === "" ? "" : String(Math.round(Number(e.target.value) * 100))))}
+                            onChange={(e) => setRules((m) => new Map(m).set(key, e.target.value === "" || Number(e.target.value) <= 0 ? "" : String(Math.round(Number(e.target.value) * 100))))}
                             aria-label={`Price for ${k}`}
                             className="h-8 w-20 rounded-[6px] border border-line bg-surface px-2 text-right text-[13px]"
                           /> €
@@ -473,6 +476,9 @@ export function ImportWizard() {
               </select>
             </div>
           </div>
+          <button onClick={() => setShowRarity((s) => !s)} className="mt-3 text-[13px] font-semibold text-brand hover:underline">
+            {showRarity ? "Hide rarity prices" : "Optional: different price for certain rarities (e.g. Rare) …"}
+          </button>
         </section>
       )}
 
