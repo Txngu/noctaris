@@ -1,1 +1,31 @@
 
+name: Card database sync
+
+# Weekly full sync (Monday night) – matches the weekly price history.
+# Can also be started by hand: Actions → Card database sync → Run workflow.
+on:
+  schedule:
+    - cron: "17 2 * * 1"
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: "Sources (empty = all): pokemon yugioh onepiece magic lorcana digimon riftbound"
+        required: false
+        default: ""
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save @supabase/supabase-js@2
+      - run: node sync/run.mjs ${{ github.event.inputs.sources }}
+        env:
+          SUPABASE_URL: https://ioyqmtuctdzzpjonpyfw.supabase.co
+          # Settings → Secrets and variables → Actions → New repository secret
+          # Name: SUPABASE_SECRET_KEY   Value: your sb_secret_… key (never put it in code)
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
