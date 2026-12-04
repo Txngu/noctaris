@@ -2,11 +2,15 @@
 //   EU: English data + localized names (de, fr, it, es) on the same set/cards.
 //   AS: one set list per language (ja, zh-tw, zh-cn, ko, id, th) – own set ids.
 import { getJson, pool, numberSort, upsertSet, upsertCards, upsertPrices, existingCards } from "../lib.mjs";
+import { loadSpecies, translateCardName } from "../species.mjs";
 
 const API = "https://api.tcgdex.net/v2";
 const EU_EXTRA_LANGS = ["de", "fr", "it", "es"];
 const AS_LANGS = ["ja", "zh-tw", "zh-cn", "ko", "id", "th"];
 const PRICED_LANGS = new Set(["en", "ja"]); // languages where TCGdex returns Cardmarket prices
+
+/** True for Pokémon TCG Pocket sets (series id from TCGdex metadata, not the name). */
+export const isPocket = (set) => String(set?.serie?.id ?? "").toLowerCase() === "tcgp";
 
 const img = (base, q) => (base ? `${base}/${q}.webp` : null);
 
@@ -44,6 +48,7 @@ export function mapCard(brief, detail) {
           stage: detail.stage ?? null,
           illustrator: detail.illustrator ?? null,
           variants: detail.variants ?? null,
+          dex_id: detail.dexId ?? null,
         }
       : undefined,
   };
@@ -72,6 +77,11 @@ async function syncLanguage(region, lang, log) {
   for (const s of sets) {
     const set = await getJson(`${API}/${lang}/sets/${encodeURIComponent(s.id)}`);
     if (!set) continue;
+    // Pokémon TCG Pocket is digital-only: TCGdex files all its sets under the series id "tcgp".
+    if (isPocket(set)) {
+      log(`${region}/${lang}: skipped Pocket set ${s.id}`);
+      continue;
+    }
     const setRow = mapSet({ ...s, ...set }, region, lang);
 
     // EU: add localized set + card names from the other European languages.
@@ -102,7 +112,20 @@ async function syncLanguage(region, lang, log) {
       if (d) details.set(b.id, d);
     });
 
-    const rows = briefs.map((b) => ({ ...mapCard(b, details.get(b.id)), names: cardNames.get(b.id) }));
+    // AS: keep the original name; add the official species name in en/de/fr where it matches exactly.
+    const species = region === "as" ? await loadSpecies() : null;
+    const rows = briefs.map((b) => {
+      const row = { ...mapCard(b, details.get(b.id)), names: cardNames.get(b.id) };
+      if (region === "as") {
+        const k = known.get(b.id);
+        const category = row.category ?? k?.category ?? null;
+        const dex = details.get(b.id)?.dexId ?? k?.details?.dex_id ?? null;
+        const tr = translateCardName(species, lang, b.name, category, dex);
+        if (tr) row.names = tr;
+        row.details = { ...(row.details ?? {}), orig_lang: lang };
+      }
+      return row;
+    });
     const ids = await upsertCards(setId, rows);
     cardsTotal += rows.length;
 

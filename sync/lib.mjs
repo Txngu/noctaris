@@ -38,6 +38,22 @@ export async function getJson(url, { delay = 0, tries = 4 } = {}) {
   throw new Error(`Gave up on ${url}`);
 }
 
+/** Plain-text download (CSV). Returns null if it fails, so callers can skip instead of guessing. */
+export async function getText(url) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(url, { headers: { "User-Agent": UA } });
+      if (res.ok) return res.text();
+      if (res.status === 404) return null;
+    } catch {
+      /* retry */
+    }
+    await sleep(1500 * attempt);
+  }
+  console.warn(`  could not download ${url}`);
+  return null;
+}
+
 /** Run fn over items with at most `n` in flight. */
 export async function pool(items, n, fn) {
   const out = new Array(items.length);
@@ -109,7 +125,7 @@ export async function upsertPrices(input) {
 export async function existingCards(setId) {
   const known = new Map();
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from("tcg_cards").select("external_id,rarity").eq("set_id", setId).range(from, from + 999);
+    const { data, error } = await db.from("tcg_cards").select("external_id,rarity,category,details").eq("set_id", setId).range(from, from + 999);
     if (error) throw error;
     for (const r of data) known.set(r.external_id, r);
     if (data.length < 1000) break;

@@ -4,11 +4,13 @@ import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
 import { formatPrice } from "../../lib/format";
 import { useQuery } from "../../data/useQuery";
-import { CONDITIONS, fetchCard, localName, type Condition, type PriceRow } from "../../data/catalog";
+import { CONDITIONS, asNameInfo, fetchCard, localName, type Condition, type PriceRow } from "../../data/catalog";
 import { DbHeader } from "../../components/db/DbHeader";
 import { formatDate } from "../../components/db/Price";
 import { useMyCards } from "../../components/db/useMyCards";
-import { AS_LANG_LABEL } from "../../components/db/games";
+import { langLabel } from "../../components/db/games";
+import { NoTranslation } from "../../components/db/NoTranslation";
+import { CardOffers } from "../../components/shop/CardOffers";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { CardImage } from "../../components/ui/CardImage";
 import { Select } from "../../components/ui/Field";
@@ -220,6 +222,7 @@ export function CardPage({ id }: { id: number }) {
 
   const { card, set, price, history } = q.data;
   const name = localName(card, lang);
+  const as = asNameInfo(card, lang);
   const details = Object.entries(card.details ?? {}).filter(([k, v]) => DETAIL_LABELS[k] && v != null && v !== "" && !(Array.isArray(v) && !v.length));
   const browseUrl = set ? (set.game === "pokemon" ? `/karten/pokemon?region=${set.region}${set.region === "as" ? `&lang=${set.lang}` : ""}` : `/karten/${set.game}`) : "/karten";
   const scryfall = typeof card.details?.scryfall_uri === "string" ? (card.details.scryfall_uri as string) : null;
@@ -240,8 +243,17 @@ export function CardPage({ id }: { id: number }) {
           {card.number && <span>#{card.number}</span>}
           {card.rarity && <span>{card.rarity}</span>}
           {card.category && <span>{card.category}</span>}
-          {set?.region === "as" && <span>{AS_LANG_LABEL[set.lang] ?? set.lang}</span>}
+          {set?.region === "as" && <span>{langLabel(set.lang, lang)}</span>}
         </p>
+        {as && (
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-[13.5px] text-muted">
+            {as.translated ? (
+              <span>{t("db.originalName")}: <b className="text-ink" lang={as.origLang}>{as.original}</b> <span className="text-faint">· {t("db.nameSource")}</span></span>
+            ) : (
+              <NoTranslation />
+            )}
+          </p>
+        )}
       </DbHeader>
 
       <div className="container-x grid gap-8 py-8 md:grid-cols-[340px_1fr] lg:grid-cols-[400px_1fr] lg:gap-10">
@@ -255,6 +267,7 @@ export function CardPage({ id }: { id: number }) {
         </div>
         <div className="space-y-4">
           <PricePanel price={price} game={card.game} />
+          <CardOffers cardId={card.id} region={set?.region ?? null} game={card.game} />
           <CollectionBox cardId={card.id} />
           <History points={history} />
           {details.length > 0 && (

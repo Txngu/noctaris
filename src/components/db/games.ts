@@ -11,6 +11,19 @@ export const GAME_STYLE: Record<TcgGame, { bg: string; mark: string; markClass: 
   riftbound: { bg: "linear-gradient(150deg,#3fd1c4 0%,#1c5f7a 55%,#0a1b2e 100%)", mark: "RIFTBOUND", markClass: "font-bold tracking-[0.14em]" },
 };
 
+/** Card language in the website language, with the native name, e.g. "Japanisch (日本語)". */
+export function langLabel(code: string, siteLang: string) {
+  const tag = code === "zh-tw" ? "zh-Hant" : code === "zh-cn" ? "zh-Hans" : code.toLowerCase() === "jp" ? "ja" : code.toLowerCase();
+  let local = code.toUpperCase();
+  try {
+    local = new Intl.DisplayNames([siteLang], { type: "language" }).of(tag) ?? local;
+  } catch {
+    /* unknown code → show it as is */
+  }
+  const native = AS_LANG_LABEL[code];
+  return native && native !== local ? `${local} (${native})` : local;
+}
+
 export const AS_LANG_LABEL: Record<string, string> = {
   ja: "日本語",
   "zh-tw": "繁體中文",

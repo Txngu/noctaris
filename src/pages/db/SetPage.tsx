@@ -7,7 +7,8 @@ import { DbHeader } from "../../components/db/DbHeader";
 import { CardTile } from "../../components/db/CardTile";
 import { formatDate } from "../../components/db/Price";
 import { useMyCards } from "../../components/db/useMyCards";
-import { AS_LANG_LABEL } from "../../components/db/games";
+import { langLabel } from "../../components/db/games";
+import { NoTranslation } from "../../components/db/NoTranslation";
 import { SearchInput, Select, Segmented } from "../../components/ui/Field";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { CardImage } from "../../components/ui/CardImage";
@@ -68,7 +69,7 @@ export function SetPage({ id }: { id: number }) {
   const owned = cards.filter((c) => my.ownedQty(c.id) > 0).length;
   const expected = set ? set.card_count_total ?? set.card_count_official : null;
   const completeness = set ? setCompleteness(set) : "unknown";
-  const regionLabel = set?.region === "eu" ? t("db.regionEuShort") : set?.region === "as" ? `${t("db.regionAsShort")} · ${AS_LANG_LABEL[set.lang] ?? set.lang}` : null;
+  const regionLabel = set?.region === "eu" ? t("db.regionEuShort") : set?.region === "as" ? `${t("db.regionAsShort")} · ${langLabel(set.lang, lang)}` : null;
   const browseUrl = set ? (set.game === "pokemon" ? `/karten/pokemon?region=${set.region}${set.region === "as" ? `&lang=${set.lang}` : ""}` : `/karten/${set.game}`) : "/karten";
 
   return (
@@ -90,7 +91,8 @@ export function SetPage({ id }: { id: number }) {
             {regionLabel && (
               <div className="flex gap-1.5"><dt className="text-muted">{t("db.region")}</dt><dd className="font-semibold">{regionLabel}</dd></div>
             )}
-            {set.code && <div className="flex gap-1.5"><dt className="text-muted">{t("db.code")}</dt><dd className="font-semibold">{set.code}</dd></div>}
+            {(set.code || set.region === "as") && <div className="flex gap-1.5"><dt className="text-muted">{t("db.code")}</dt><dd className="font-semibold">{set.code ?? set.external_id}</dd></div>}
+            {set.region === "as" && !set.names?.[lang] && <div><NoTranslation /></div>}
             <div className="flex gap-1.5"><dt className="text-muted">{t("db.released")}</dt><dd className="font-semibold">{formatDate(set.release_date, lang) ?? t("db.unknownDate")}</dd></div>
             {set.series && <div className="flex gap-1.5"><dt className="text-muted">{t("db.series")}</dt><dd className="font-semibold">{set.series}</dd></div>}
             <div className="flex gap-1.5">

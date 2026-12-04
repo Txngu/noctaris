@@ -1,0 +1,207 @@
+import { useEffect, useState } from "react";
+import { LuCamera, LuCheck, LuShoppingCart, LuX, LuCameraOff } from "react-icons/lu";
+import { useI18n } from "../../lib/i18n";
+import { Link } from "../../lib/router";
+import { useStore } from "../../lib/store";
+import { formatPrice } from "../../lib/format";
+import { cn } from "../../lib/cn";
+import { useQuery } from "../../data/useQuery";
+import { fetchCardOffers } from "../../data/shop";
+import { availability, canBuy, type Product } from "../../data/types";
+import { langLabel } from "../db/games";
+
+const COND_ORDER = ["NM", "LP", "MP", "HP", "DMG"];
+/** Pokémon EU cards exist in these three printings at Noctaris. */
+const EU_LANGS = ["EN", "DE", "FR"];
+
+const norm = (l: string | null | undefined) => (l ? l.trim().toUpperCase() : "");
+
+/** Photo of the real copy: preview on hover, full size on click. */
+function PhotoButton({ offer, label }: { offer: Product; label: string }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const src = offer.images?.[0];
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [open]);
+
+  if (!src) {
+    return (
+      <span title={t("pdp.noPhoto")} aria-label={t("pdp.noPhoto")} className="grid size-9 place-items-center rounded-[8px] text-faint">
+        <LuCameraOff className="size-[18px]" />
+      </span>
+    );
+  }
+  return (
+    <span className="group/photo relative inline-block">
+      <button
+        onClick={() => setOpen(true)}
+        aria-label={`${t("pdp.photo")}: ${label}`}
+        className="grid size-9 place-items-center rounded-[8px] border border-line bg-surface text-brand transition hover:border-brand/50 hover:bg-tint"
+      >
+        <LuCamera className="size-[18px]" />
+      </button>
+      {/* Hover preview (pointer devices only) */}
+      <span className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden w-40 -translate-x-1/2 overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 opacity-0 shadow-pop transition-opacity [@media(hover:hover)]:block group-hover/photo:opacity-100">
+        <img src={src} alt="" loading="lazy" className="aspect-[63/88] w-full rounded-[6px] object-cover" />
+      </span>
+      {open && (
+        <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-[70] grid place-items-center bg-[#0b0a16]/90 p-4" onClick={() => setOpen(false)}>
+          <button aria-label={t("header.close")} className="absolute right-4 top-4 grid size-11 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20">
+            <LuX className="size-6" />
+          </button>
+          <figure onClick={(e) => e.stopPropagation()} className="flex max-h-full flex-col items-center gap-3">
+            <img src={src} alt={label} className="max-h-[80dvh] max-w-full rounded-[10px] object-contain" />
+            <figcaption className="text-[13.5px] text-white/80">{label} · {t("pdp.realPhoto")}</figcaption>
+          </figure>
+        </div>
+      )}
+    </span>
+  );
+}
+
+function AddButton({ offer }: { offer: Product }) {
+  const { t } = useI18n();
+  const { addToCart, cart } = useStore();
+  const [added, setAdded] = useState(false);
+  const inCart = cart.find((l) => l.productId === offer.id)?.qty ?? 0;
+  const left = Math.max(0, offer.stock - inCart);
+  const ok = canBuy(offer) && left > 0;
+  return (
+    <button
+      disabled={!ok}
+      onClick={() => {
+        addToCart(offer.id, 1);
+        setAdded(true);
+        window.setTimeout(() => setAdded(false), 2000);
+      }}
+      aria-label={t("product.addToCart")}
+      title={!ok && inCart > 0 ? t("pdp.maxQty", { n: offer.stock }) : t("product.addToCart")}
+      className={cn(
+        "grid size-9 place-items-center rounded-[8px] text-white transition disabled:cursor-not-allowed disabled:bg-sunken disabled:text-faint",
+        added ? "bg-ok" : "bg-brand hover:bg-brand-hover active:bg-brand-press",
+      )}
+    >
+      {added ? <LuCheck className="size-[18px]" /> : <LuShoppingCart className="size-[18px]" />}
+    </button>
+  );
+}
+
+/**
+ * Table of every copy of a card we sell: language, condition, real photo, price, stock.
+ * Used on the shop's single-card page and in the card database.
+ */
+export function CardOffers({ cardId, region, game, currentId, title = true }: { cardId: number; region: string | null; game: string; currentId?: string; title?: boolean }) {
+  const { t, lang } = useI18n();
+  const { cart } = useStore();
+  const q = useQuery(`offers-${cardId}`, (db) => fetchCardOffers(db, cardId), { cache: false });
+
+  if (q.status === "offline") return null;
+  if (q.status === "loading") return <div className="h-40 animate-pulse rounded-tile bg-sunken" aria-busy="true" />;
+  if (q.status === "error") {
+    return (
+      <div className="rounded-tile border border-line bg-surface p-5 text-[13.5px] text-muted">
+        {t("state.error")} <button onClick={q.retry} className="font-semibold text-brand hover:underline">{t("state.retry")}</button>
+      </div>
+    );
+  }
+
+  const offers = [...q.data].sort((a, b) => {
+    const la = EU_LANGS.indexOf(norm(a.card_language)), lb = EU_LANGS.indexOf(norm(b.card_language));
+    if (la !== lb) return (la < 0 ? 99 : la) - (lb < 0 ? 99 : lb) || norm(a.card_language).localeCompare(norm(b.card_language));
+    const ca = COND_ORDER.indexOf(a.condition ?? ""), cb = COND_ORDER.indexOf(b.condition ?? "");
+    if (ca !== cb) return (ca < 0 ? 99 : ca) - (cb < 0 ? 99 : cb);
+    return a.price_cents - b.price_cents;
+  });
+
+  const isEuPokemon = game === "pokemon" && region === "eu";
+  const inStock = (l: string) => offers.some((o) => norm(o.card_language) === l && canBuy(o));
+  const langs = isEuPokemon ? EU_LANGS : [...new Set(offers.map((o) => norm(o.card_language)).filter(Boolean))];
+
+  return (
+    <section className="rounded-tile border border-line bg-surface p-5 shadow-tile" aria-labelledby={`offers-${cardId}`}>
+      {title && <h2 id={`offers-${cardId}`} className="text-[17px] font-extrabold tracking-tight">{t("pdp.offers")}</h2>}
+
+      {langs.length > 0 && (
+        <div className={cn("flex flex-wrap items-center gap-2", title && "mt-3")}>
+          <span className="text-[12.5px] font-semibold text-muted">{t("pdp.languages")}:</span>
+          {langs.map((l) => {
+            const has = inStock(l);
+            return (
+              <span
+                key={l}
+                title={`${langLabel(l, lang)} – ${has ? t("pdp.langHave") : t("pdp.langNone")}`}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-[7px] border px-2 py-1 text-[12px] font-bold",
+                  has ? "border-brand/30 bg-tint text-tint-ink" : "border-line text-faint line-through decoration-1",
+                )}
+              >
+                {has && <LuCheck className="size-3.5" />}
+                {l}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      {offers.length === 0 ? (
+        <p className="mt-3 text-[13.5px] text-muted">{t("pdp.noOffers")}</p>
+      ) : (
+        <div className="-mx-5 mt-4 overflow-x-auto px-5">
+          <table className="w-full border-separate sm:min-w-[480px] border-spacing-0 text-left text-[13.5px]">
+            <thead>
+              <tr className="text-[11.5px] uppercase tracking-wide text-faint">
+                <th className="border-b border-line pb-2 font-semibold">{t("pdp.colLang")}</th>
+                <th className="border-b border-line pb-2 font-semibold">{t("pdp.colCond")}</th>
+                <th className="border-b border-line pb-2 text-center font-semibold">{t("pdp.colPhoto")}</th>
+                <th className="border-b border-line pb-2 text-right font-semibold">{t("pdp.colPrice")}</th>
+                <th className="hidden border-b border-line pb-2 pl-4 font-semibold sm:table-cell">{t("pdp.colStock")}</th>
+                <th className="border-b border-line pb-2"><span className="sr-only">{t("product.addToCart")}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {offers.map((o) => {
+                const a = availability(o);
+                const l = norm(o.card_language);
+                const cond = o.grader ? `${o.grader} ${o.grade ?? ""}`.trim() : o.condition ?? "—";
+                const label = [l, cond].filter(Boolean).join(" · ");
+                const inCart = cart.find((c) => c.productId === o.id)?.qty ?? 0;
+                const current = o.id === currentId;
+                const stock = (
+                  <>
+                    <span className={cn("text-[12.5px] font-semibold", a === "sold_out" ? "text-sale" : a === "low" ? "text-[#b45309] dark:text-low" : "text-ok")}>
+                      {a === "sold_out" ? t("pdp.soldOut") : a === "preorder" ? t("pdp.preorder") : a === "coming_soon" ? t("pdp.comingSoon") : t("pdp.pieces", { n: o.stock })}
+                    </span>
+                    {inCart > 0 && <span className="block text-[11.5px] text-muted">{inCart} × {t("header.cart")}</span>}
+                  </>
+                );
+                return (
+                  <tr key={o.id} className={cn(current && "bg-tint/50")}>
+                    <td className="border-b border-line py-2.5 pr-3">
+                      <span className="inline-flex items-center gap-2">
+                        <span className="rounded-[6px] bg-sunken px-1.5 py-0.5 text-[11.5px] font-bold">{l || "—"}</span>
+                        <span className="hidden text-muted sm:inline">{l ? langLabel(l, lang) : ""}</span>
+                      </span>
+                    </td>
+                    <td className="border-b border-line py-2.5 pr-3 font-semibold" title={o.condition ? t(`pdp.cond${o.condition}`) : undefined}>{cond}</td>
+                    <td className="border-b border-line py-2.5 text-center"><PhotoButton offer={o} label={label} /></td>
+                    <td className="border-b border-line py-2.5 text-right">
+                      <Link to={`/produkt/${o.slug}`} className="font-extrabold hover:text-brand">{formatPrice(o.price_cents, lang)}</Link>
+                      <span className="block sm:hidden">{stock}</span>
+                    </td>
+                    <td className="hidden border-b border-line py-2.5 pl-4 sm:table-cell">{stock}</td>
+                    <td className="border-b border-line py-2.5 pl-2 text-right"><AddButton offer={o} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {offers.length > 0 && <p className="mt-3 text-[12px] text-faint">{t("pdp.photoNote")}</p>}
+    </section>
+  );
+}

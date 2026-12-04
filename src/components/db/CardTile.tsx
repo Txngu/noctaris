@@ -2,7 +2,8 @@ import { LuHeart, LuPlus } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
 import { cn } from "../../lib/cn";
-import { localName, type TcgCard } from "../../data/catalog";
+import { asNameInfo, localName, type TcgCard } from "../../data/catalog";
+import { NoTranslation } from "./NoTranslation";
 import { CardImage } from "../ui/CardImage";
 import { PriceTag } from "./Price";
 
@@ -23,6 +24,7 @@ export function CardTile({
 }) {
   const { t, lang } = useI18n();
   const name = localName(card, lang);
+  const as = asNameInfo(card, lang);
   return (
     <article className={cn("group relative flex flex-col rounded-tile border bg-surface p-2.5 shadow-tile transition hover:shadow-pop", owned ? "border-brand/40" : "border-line")}>
       <Link to={`/karten/karte/${card.id}`} className="relative block" aria-label={name}>
@@ -45,6 +47,7 @@ export function CardTile({
         <h3 className="mt-0.5 line-clamp-2 text-[13.5px] font-bold leading-snug">
           <Link to={`/karten/karte/${card.id}`} className="hover:text-brand">{name}</Link>
         </h3>
+        {as && (as.translated ? <p className="truncate text-[11.5px] text-faint" lang={as.origLang}>{as.original}</p> : <NoTranslation compact className="mt-1 self-start" />)}
         <div className="mt-auto flex items-end justify-between gap-1.5 pt-2">
           <PriceTag card={card} className="min-w-0" />
           {signedIn && (

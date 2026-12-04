@@ -5,7 +5,8 @@ import { Link, navigate, useLocation } from "../../lib/router";
 import { useQuery } from "../../data/useQuery";
 import { useAuth } from "../../lib/auth";
 import { AS_LANGS, fetchSets, localName, setCompleteness, TCG_GAMES, type Region, type TcgGame, type TcgSet } from "../../data/catalog";
-import { AS_LANG_LABEL, GAME_STYLE } from "../../components/db/games";
+import { langLabel, GAME_STYLE } from "../../components/db/games";
+import { NoTranslation } from "../../components/db/NoTranslation";
 import { DbHeader } from "../../components/db/DbHeader";
 import { formatDate } from "../../components/db/Price";
 import { SearchInput, Select, Segmented } from "../../components/ui/Field";
@@ -82,8 +83,9 @@ function SetTile({ set, owned }: { set: TcgSet; owned?: number }) {
         <SetArt set={set} />
       </span>
       <span className="mt-3 line-clamp-2 text-[15px] font-bold leading-snug">{localName(set, lang)}</span>
+      {set.region === "as" && !set.names?.[lang] && <NoTranslation className="mt-1.5 self-start" />}
       <span className="mt-1 text-[12.5px] text-muted">
-        {[set.code, date ?? t("db.unknownDate")].filter(Boolean).join(" · ")}
+        {[set.code ?? (set.region === "as" ? set.external_id : null), date ?? t("db.unknownDate")].filter(Boolean).join(" · ")}
       </span>
       {set.series && <span className="mt-0.5 line-clamp-1 text-[12.5px] text-faint">{set.series}</span>}
       <span className="mt-auto pt-3">
@@ -190,7 +192,7 @@ export function SetBrowser({ game }: { game: string }) {
                   reset();
                   navigate(`/karten/pokemon?region=as&lang=${l}`);
                 }}
-                options={AS_LANGS.map((l) => ({ value: l, label: AS_LANG_LABEL[l] }))}
+                options={AS_LANGS.map((l) => ({ value: l, label: langLabel(l, lang) }))}
                 className="w-fit max-w-full"
               />
             )}

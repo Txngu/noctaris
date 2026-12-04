@@ -22,8 +22,12 @@ import { GAME_STYLE } from "../../components/db/games";
 import { formatDate } from "../../components/db/Price";
 import { cn } from "../../lib/cn";
 import { Placeholder } from "../Placeholder";
+import { CardOffers } from "../../components/shop/CardOffers";
+import { fetchCard, localName } from "../../data/catalog";
 
-function Gallery({ images, alt }: { images: string[]; alt: string }) {
+type CardData = Awaited<ReturnType<typeof fetchCard>>;
+
+function Gallery({ images, alt, portrait }: { images: string[]; alt: string; portrait?: boolean }) {
   const { t } = useI18n();
   const [i, setI] = useState(0);
   const [zoom, setZoom] = useState(false);
@@ -41,7 +45,7 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
   });
 
   return (
-    <div className="flex flex-col-reverse gap-3 md:flex-row">
+    <div className="flex min-w-0 flex-col-reverse gap-3 md:flex-row">
       {list.length > 1 && (
         <ul className="no-scrollbar flex gap-2 overflow-x-auto md:w-[84px] md:flex-col md:overflow-visible">
           {list.map((src, n) => (
@@ -59,7 +63,7 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
         </ul>
       )}
       <div className="relative flex-1 overflow-hidden rounded-tile border border-line bg-surface">
-        <CardImage src={list[i] || null} alt={alt} eager className="aspect-[4/3] w-full" imgClassName="p-4" />
+        <CardImage src={list[i] || null} alt={alt} eager className={cn("w-full", portrait ? "aspect-[1/1] sm:aspect-[4/5]" : "aspect-[4/3]")} imgClassName={portrait ? "p-6" : "p-4"} />
         {list[i] && (
           <button onClick={() => setZoom(true)} aria-label="Zoom" className="absolute right-3 top-3 grid size-10 place-items-center rounded-full bg-surface/90 shadow-tile hover:bg-surface">
             <LuMaximize2 className="size-4" />
@@ -146,21 +150,70 @@ function BuyBox({ p }: { p: ProductFull }) {
         </p>
       )}
 
-      <ul className="mt-6 grid grid-cols-3 gap-3 border-t border-line pt-5">
-        {[
-          [LuShieldCheck, t("trust.original"), t("trust.originalSub")],
-          [LuTruck, t("trust.shipping"), t("trust.shippingSub")],
-          [LuPackage, t("trust.returns", { days: 30 }), t("trust.returnsSub")],
-        ].map(([Icon, a1, b], n) => {
-          const I = Icon as typeof LuTruck;
-          return (
-            <li key={n} className="flex items-start gap-2">
-              <I className="mt-0.5 size-6 shrink-0 stroke-[1.5]" />
-              <span className="text-[12px] leading-tight"><b className="block text-[12.5px]">{a1 as string}</b><span className="text-muted">{b as string}</span></span>
-            </li>
-          );
-        })}
-      </ul>
+      <Trust />
+    </div>
+  );
+}
+
+function Trust() {
+  const { t } = useI18n();
+  const s = useSettings();
+  return (
+    <ul className="mt-6 grid grid-cols-3 gap-3 border-t border-line pt-5">
+      {[
+        [LuShieldCheck, t("trust.original"), t("trust.originalSub")],
+        [LuTruck, t("trust.shipping"), t("trust.shippingSub")],
+        [LuPackage, t("trust.returns", { days: s.return_days }), t("trust.returnsSub")],
+      ].map(([Icon, a1, b], n) => {
+        const I = Icon as typeof LuTruck;
+        return (
+          <li key={n} className="flex items-start gap-2">
+            <I className="mt-0.5 size-6 shrink-0 stroke-[1.5]" />
+            <span className="text-[12px] leading-tight"><b className="block text-[12.5px]">{a1 as string}</b><span className="text-muted">{b as string}</span></span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Single card linked to the card database: official image, market price and every copy we sell. */
+function SingleCardSide({ p, card }: { p: ProductFull; card: CardData | null }) {
+  const { t, lang } = useI18n();
+  const name = pick(p, "name", lang);
+  const set = card?.set ?? null;
+  const market = card?.price?.eur_market ?? null;
+  const meta = [
+    set ? localName(set, lang) : p.set_name,
+    p.card_number || card?.card.number ? `#${p.card_number || card?.card.number}` : null,
+    p.rarity || card?.card.rarity,
+  ].filter(Boolean);
+  return (
+    <div className="min-w-0">
+      <p className="kicker">{t(`games.${p.game}`)} · {t(`kinds.${p.kind}`)}</p>
+      <h1 className="mt-1.5 text-[28px] font-extrabold leading-tight tracking-tight md:text-[32px]">{name}</h1>
+      {meta.length > 0 && <p className="mt-2 text-[14px] text-muted">{meta.join(" · ")}</p>}
+      {pick(p, "subtitle", lang) && <p className="mt-3 text-[15px] leading-relaxed text-muted">{pick(p, "subtitle", lang)}</p>}
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-sunken/70 px-4 py-3 text-[13.5px]">
+        <span>
+          <span className="text-muted">{t("db.marketPrice")}: </span>
+          {market != null ? (
+            <b>{card?.price?.converted && "≈ "}{formatPrice(Math.round(Number(market) * 100), lang)}</b>
+          ) : (
+            <span className="text-muted">{t("db.noPrice")}</span>
+          )}
+          {market != null && card?.price && (
+            <span className="text-faint"> · {card.price.source === "cardmarket" ? "Cardmarket" : card.price.source}, {formatDate(card.price.source_updated_at ?? card.price.fetched_at, lang)}</span>
+          )}
+        </span>
+        {p.card_id && <Link to={`/karten/karte/${p.card_id}`} className="font-semibold text-brand hover:underline">{t("pdp.toDatabase")}</Link>}
+      </div>
+
+      <div className="mt-4">
+        <CardOffers cardId={p.card_id!} region={set?.region ?? null} game={p.game} currentId={p.id} />
+      </div>
+      <Trust />
     </div>
   );
 }
@@ -266,7 +319,12 @@ function Reviews({ p, reviews }: { p: ProductFull; reviews: Review[] }) {
 export function ProductPage({ slug }: { slug: string }) {
   const { t, lang } = useI18n();
   const s = useSettings();
-  const q = useQuery(`product-${slug}`, (db) => fetchProduct(db, slug));
+  const q = useQuery(`product-${slug}`, async (db) => {
+    const r = await fetchProduct(db, slug);
+    // Single cards linked to the card database also load the card (image, set, market price).
+    const card = r?.product.card_id && (r.product.kind === "single" || r.product.kind === "graded") ? await fetchCard(db, r.product.card_id).catch(() => null) : null;
+    return r ? { ...r, card } : null;
+  });
   const [tab, setTab] = useState<"desc" | "details" | "shipping">("desc");
   const rail = useRef<HTMLUListElement>(null);
 
@@ -282,7 +340,10 @@ export function ProductPage({ slug }: { slug: string }) {
   }
   if (!q.data) return <Placeholder notFound />;
 
-  const { product: p, reviews, related } = q.data;
+  const { product: p, reviews, related, card } = q.data;
+  const isCard = !!p.card_id && (p.kind === "single" || p.kind === "graded");
+  const cardImage = card?.card.image_large ?? card?.card.image_small ?? null;
+  const galleryImages = isCard && cardImage ? [cardImage, ...p.images] : p.images;
   const name = pick(p, "name", lang);
   const desc = pick(p, "description", lang);
   const highlights = (p[`highlights_${lang}` as const] as string[] | null)?.length ? (p[`highlights_${lang}` as const] as string[]) : p.highlights_de ?? [];
@@ -314,8 +375,11 @@ export function ProductPage({ slug }: { slug: string }) {
         <span className="text-ink" aria-current="page">{name}</span>
       </nav>
 
-      <section className="container-x mt-4 grid gap-8 lg:grid-cols-[1.25fr_1fr] lg:gap-10">
-        <Gallery images={p.images} alt={name} />
+      <section className={cn("container-x mt-4 grid gap-8 lg:gap-10", isCard ? "lg:grid-cols-[0.85fr_1.15fr]" : "lg:grid-cols-[1.25fr_1fr]")}>
+        <Gallery images={galleryImages} alt={name} portrait={isCard} />
+        {isCard ? (
+          <SingleCardSide p={p} card={card} />
+        ) : (
         <div>
           <p className="kicker">{gameName}</p>
           <h1 className="mt-1.5 text-[28px] font-extrabold leading-tight tracking-tight md:text-[32px]">{name}</h1>
@@ -327,6 +391,7 @@ export function ProductPage({ slug }: { slug: string }) {
           {pick(p, "subtitle", lang) && <p className="mt-3 text-[15px] leading-relaxed text-muted">{pick(p, "subtitle", lang)}</p>}
           <div className="mt-5"><BuyBox p={p} /></div>
         </div>
+        )}
       </section>
 
       <section className="container-x mt-10 grid gap-5 lg:grid-cols-[1fr_340px]">

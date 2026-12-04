@@ -29,7 +29,7 @@ Without Supabase keys the site still runs and shows "shop not connected" instead
    - For both: turn OFF "Verify JWT" (the new publishable keys are not JWTs).
 3. Supabase → Edge Functions → Secrets: `STRIPE_SECRET_KEY` = Stripe secret key (`sk_test_…`).
 4. Stripe → Developers → Webhooks → Add endpoint:
-   `https://ioyqmtuctdzzpjonpyfw.supabase.co/functions/v1/stripe-webhook`
+   `https://ioyqmtuctdzzpjonpyfw.supabase.co/functions/v1/rapid-api`
    Events: checkout.session.completed, checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed.
    Copy the signing secret (`whsec_…`) → Supabase secret `STRIPE_WEBHOOK_SECRET`.
 5. Stripe → Settings → Payment methods: switch on cards, Apple Pay, Google Pay, Klarna. Settings → Emails: turn on receipts.

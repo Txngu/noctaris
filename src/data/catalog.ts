@@ -77,9 +77,19 @@ export type PriceRow = {
   fetched_at: string;
 };
 
-/** Localized name for Pokémon EU sets/cards, otherwise the source name. */
+/**
+ * Name in the website language where the data has one (Pokémon EU names from TCGdex,
+ * Pokémon AS species names from PokéAPI), otherwise the source name.
+ */
 export function localName(row: { name: string; names?: Record<string, string> }, lang: Lang) {
-  return (lang !== "en" && row.names?.[lang]) || row.name;
+  return row.names?.[lang] || row.name;
+}
+
+/** Pokémon AS card: original language, and whether a reliable translated name exists. */
+export function asNameInfo(card: { name: string; names?: Record<string, string>; details?: Record<string, unknown> }, lang: Lang) {
+  const orig = typeof card.details?.orig_lang === "string" ? (card.details.orig_lang as string) : null;
+  if (!orig) return null;
+  return { origLang: orig, original: card.name, translated: !!card.names?.[lang] };
 }
 
 /** A set is complete only if every card the source lists is in our database. */

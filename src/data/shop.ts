@@ -84,3 +84,16 @@ export async function canReview(db: SupabaseClient, productId: string) {
   if (error) return false;
   return !!data;
 }
+
+/** Every copy of one card we sell (one product per language/condition), sold-out ones included. */
+export async function fetchCardOffers(db: SupabaseClient, cardId: number): Promise<Product[]> {
+  const { data, error } = await db
+    .from("product_cards")
+    .select(CARD_FIELDS)
+    .eq("card_id", cardId)
+    .in("kind", ["single", "graded"])
+    .neq("status", "draft")
+    .order("price_cents");
+  if (error) throw error;
+  return data as Product[];
+}
