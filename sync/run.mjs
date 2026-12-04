@@ -1,0 +1,32 @@
+// Card sync runner.  Usage: node sync/run.mjs [pokemon magic yugioh onepiece lorcana digimon riftbound]
+// No arguments = all sources. One failing source never stops the others.
+import { db } from "./lib.mjs";
+
+const ALL = ["pokemon", "yugioh", "onepiece", "magic", "lorcana", "digimon", "riftbound"];
+const wanted = process.argv.slice(2).filter((s) => ALL.includes(s));
+const sources = wanted.length ? wanted : ALL;
+let failed = 0;
+
+for (const name of sources) {
+  const started = Date.now();
+  const { data: run } = await db.from("tcg_sync_runs").insert({ source: name }).select("id").single();
+  const log = (msg) => console.log(`[${name}] ${msg}`);
+  try {
+    const mod = await import(`./sources/${name}.mjs`);
+    const r = await mod.sync(log);
+    const msg = `${r.sets ?? "?"} sets, ${r.cards} cards, ${r.prices} prices in ${Math.round((Date.now() - started) / 1000)} s`;
+    log(`done – ${msg}`);
+    await db.from("tcg_sync_runs").update({ finished_at: new Date().toISOString(), ok: true, message: msg }).eq("id", run?.id);
+  } catch (e) {
+    failed++;
+    console.error(`[${name}] FAILED: ${e.stack || e}`);
+    await db
+      .from("tcg_sync_runs")
+      .update({ finished_at: new Date().toISOString(), ok: false, message: String(e.message || e).slice(0, 500) })
+      .eq("id", run?.id);
+  }
+}
+
+const { error } = await db.rpc("tcg_after_sync");
+if (error) console.error("after_sync failed:", error.message);
+process.exit(failed === sources.length ? 1 : 0);

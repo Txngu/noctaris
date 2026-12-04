@@ -11,16 +11,19 @@ import { RouterProvider } from "./lib/router";
 import { I18nProvider } from "./lib/i18n";
 import { ThemeProvider } from "./lib/theme";
 import { StoreProvider } from "./lib/store";
+import { AuthProvider } from "./lib/auth";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
       <I18nProvider>
-        <StoreProvider>
-          <RouterProvider>
-            <App />
-          </RouterProvider>
-        </StoreProvider>
+        <AuthProvider>
+          <StoreProvider>
+            <RouterProvider>
+              <App />
+            </RouterProvider>
+          </StoreProvider>
+        </AuthProvider>
       </I18nProvider>
     </ThemeProvider>
   </StrictMode>,

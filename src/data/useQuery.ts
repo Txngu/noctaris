@@ -15,10 +15,11 @@ const TTL = 60_000;
  * Minimal data hook with a 60 s in-memory cache.
  * `key` must change whenever the query inputs change.
  */
-export function useQuery<T>(key: string, fn: (db: SupabaseClient) => Promise<T>): QueryState<T> {
+export function useQuery<T>(key: string, fn: (db: SupabaseClient) => Promise<T>, opts: { cache?: boolean } = {}): QueryState<T> {
+  const useCache = opts.cache !== false;
   const [state, setState] = useState<QueryState<T>>(() => {
     if (!supabase) return { status: "offline" };
-    const hit = cache.get(key);
+    const hit = useCache ? cache.get(key) : undefined;
     return hit && Date.now() - hit.at < TTL ? { status: "ok", data: hit.data as T } : { status: "loading" };
   });
   const fnRef = useRef(fn);
@@ -26,14 +27,14 @@ export function useQuery<T>(key: string, fn: (db: SupabaseClient) => Promise<T>)
 
   const run = useCallback(() => {
     if (!supabase) return setState({ status: "offline" });
-    const hit = cache.get(key);
+    const hit = useCache ? cache.get(key) : undefined;
     if (hit && Date.now() - hit.at < TTL) return setState({ status: "ok", data: hit.data as T });
     let alive = true;
     setState({ status: "loading" });
     fnRef
       .current(supabase)
       .then((data) => {
-        cache.set(key, { at: Date.now(), data });
+        if (useCache) cache.set(key, { at: Date.now(), data });
         if (alive) setState({ status: "ok", data });
       })
       .catch((e: unknown) => {
@@ -42,7 +43,7 @@ export function useQuery<T>(key: string, fn: (db: SupabaseClient) => Promise<T>)
     return () => {
       alive = false;
     };
-  }, [key]);
+  }, [key, useCache]);
 
   useEffect(() => run(), [run]);
   return state;
