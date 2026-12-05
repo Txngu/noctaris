@@ -3,8 +3,10 @@
 import { db } from "./lib.mjs";
 
 const ALL = ["pokemon", "yugioh", "onepiece", "magic", "lorcana", "digimon", "riftbound"];
-const wanted = process.argv.slice(2).filter((s) => ALL.includes(s));
-const sources = wanted.length ? wanted : ALL;
+const wanted = process.argv.slice(2).filter((s) => ALL.includes(s) || s === "images");
+const sources = wanted.length ? wanted : [...ALL];
+// Second image sources for Pokémon cards without image – always right after a Pokémon sync.
+if (sources.includes("pokemon") && !sources.includes("images")) sources.push("images");
 let failed = 0;
 
 for (const name of sources) {

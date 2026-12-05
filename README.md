@@ -17,7 +17,7 @@ npm run dev   # uses the Supabase project in .env.development
 Without Supabase keys the site still runs and shows "shop not connected" instead of products.
 
 ## Set up Supabase (free)
-1. SQL Editor → run these files in this order (each once): `schema.sql`, `catalog.sql`, `grants.sql`, `shop2.sql`, `shop3.sql` (and once `remove-pocket.sql`).
+1. SQL Editor → run these files in this order (each once): `schema.sql`, `catalog.sql`, `grants.sql`, `shop2.sql`, `shop3.sql`, `shop4.sql`, `shop5.sql` (and once `remove-pocket.sql`).
 2. URL + publishable key are already in `.env.production` / `.env.development`.
 3. Make yourself admin: create an account on the site, then Table Editor → `profiles` → set `is_admin = true` for it. Then open `/#/admin`.
 
@@ -65,6 +65,15 @@ Weekly price history is kept for 1 year for cards that are in someone's collecti
 - Bulk files (one row per copy) are counted per card key; prices come from the bulk price list (rarity, then variant).
 - Rows with a note (except "Will be sold …") and rows without a price are saved as admin-only.
 - Purchase price, storage place, owner and notes are kept in `product_private` (admins only).
+
+## Restock e-mails
+- Wishlist item goes from "not available" to "in stock" → one e-mail per customer is queued (`restock_notifications`), never twice for the same restock.
+- Edge Function `send-restock` sends them via Resend (free plan) – secrets `RESEND_API_KEY`, `MAIL_FROM`, `SITE_URL`, `CRON_SECRET`; Verify JWT off. Without a key nothing is sent and admin shows "not set up".
+- Put the function's real slug in `src/config.ts` (`FUNCTIONS.restockMail`). GitHub Action `restock-mail.yml` runs every 30 min (secrets `RESTOCK_FUNCTION_URL`, `CRON_SECRET`).
+- Customers switch it off in their account, on the wishlist or via the link in the e-mail (`/#/abmelden?token=…`).
+
+## Prices shown to customers
+Only Noctaris' own selling prices (cheapest copy in stock). Cardmarket/market data is visible to admins only.
 
 ## Placeholders to replace
 - Logo: `src/components/layout/Logo.tsx`
