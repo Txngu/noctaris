@@ -6,7 +6,7 @@ import { formatPrice } from "../../lib/format";
 import { useQuery } from "../../data/useQuery";
 import { fetchMyCollection, localName, TCG_GAMES, type CollectionEntry } from "../../data/catalog";
 import { DbHeader } from "../../components/db/DbHeader";
-import { PriceTag } from "../../components/db/Price";
+import { useShopStock } from "../../components/db/useShopStock";
 import { CardImage } from "../../components/ui/CardImage";
 import { Select, Segmented } from "../../components/ui/Field";
 import { StateNotice } from "../../components/ui/StateNotice";
@@ -54,9 +54,10 @@ export function Collection() {
   const owned = rows.filter((r) => r.qty > 0);
   const totalCards = owned.reduce((n, r) => n + r.qty, 0);
   const dupes = owned.reduce((n, r) => n + Math.max(0, r.qty - 1), 0);
-  const priced = owned.filter((r) => (r.card.eur_market ?? r.card.eur_foil) != null);
-  const value = priced.reduce((sum, r) => sum + Number(r.card.eur_market ?? r.card.eur_foil) * r.qty, 0);
-  const unpriced = owned.length - priced.length;
+  // Only our own shop prices are shown (cheapest copy in stock) – never market prices.
+  const ids = useMemo(() => rows.map((r) => r.card.id), [rows]);
+  const { ready: stockReady, stock } = useShopStock(ids);
+  const inShop = owned.filter((r) => stock.has(r.card.id)).length;
 
   const sets = useMemo(() => {
     const m = new Map<number, { set: Row["card"]["set"]; owned: number }>();
@@ -110,11 +111,7 @@ export function Collection() {
               <Stat label={t("db.statsUnique")} value={String(owned.length)} />
               <Stat label={t("db.statsDupes")} value={String(dupes)} />
               <Stat label={t("db.statsWanted")} value={String(rows.filter((r) => r.wanted).length)} />
-              <Stat
-                label={t("db.statsValue")}
-                value={`≈ ${formatPrice(Math.round(value * 100), lang)}`}
-                note={t("db.statsValueNote", { n: unpriced })}
-              />
+              <Stat label={t("db.statsInShop")} value={stockReady ? String(inShop) : "…"} note={t("db.statsInShopNote")} />
             </section>
 
             {sets.length > 0 && (
@@ -179,12 +176,21 @@ export function Collection() {
                     <li key={r.card.id}>
                       <Link to={`/karten/karte/${r.card.id}`} className="group block rounded-tile border border-line bg-surface p-2.5 shadow-tile transition hover:shadow-pop">
                         <span className="relative block">
-                          <CardImage src={r.card.image_small} alt="" fit="cover" className="aspect-[63/88] rounded-[4.5%/3.2%]" />
+                          <CardImage src={r.card.image_small} alt="" label={`${localName(r.card, lang)} · #${r.card.number ?? "—"}`} fit="cover" className="aspect-[63/88] rounded-[4.5%/3.2%]" />
                           {r.qty > 0 && <span className="absolute left-1.5 top-1.5 rounded-[6px] bg-brand px-1.5 py-0.5 text-[11.5px] font-bold text-white">×{r.qty}</span>}
                         </span>
                         <span className="mt-2 block truncate text-[11.5px] text-faint">{localName(r.card.set, lang)} · #{r.card.number}</span>
                         <span className="block truncate text-[13.5px] font-bold group-hover:text-brand">{localName(r.card, lang)}</span>
-                        <PriceTag card={r.card} className="mt-1" />
+                        {!stockReady ? (
+                          <span className="mt-1 block h-4 w-14 animate-pulse rounded bg-sunken" />
+                        ) : stock.get(r.card.id) ? (
+                          <span className="mt-1 block">
+                            <span className="block text-[11px] font-semibold text-ok">{t("db.ourPrice")}</span>
+                            <span className="block text-[15px] font-extrabold tracking-tight">{t("db.fromPrice", { price: formatPrice(stock.get(r.card.id)!.minCents, lang) })}</span>
+                          </span>
+                        ) : (
+                          <span className="mt-1 block text-[12px] font-semibold text-faint">{t("db.notInStock")}</span>
+                        )}
                       </Link>
                     </li>
                   ))}

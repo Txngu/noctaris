@@ -1,3 +1,4 @@
+import { runRestockMails } from "../tools/restock";
 import { useEffect, useMemo, useState } from "react";
 import { LuBoxes, LuDownload, LuHistory, LuLoaderCircle, LuSearch, LuCheck } from "react-icons/lu";
 import { supabase } from "../../../lib/supabase";
@@ -111,6 +112,7 @@ export function InventoryDashboard() {
     setProducts((ps) => ps?.map((x) => (x.id === p.id ? { ...x, stock: v } : x)) ?? null);
     setEdit(({ [p.id]: _, ...rest }) => rest);
     setSaved(p.id);
+    if (p.stock <= 0 && v > 0) runRestockMails(); // back in stock → wishlist e-mails
     window.setTimeout(() => setSaved(null), 1800);
     loadMoves(true);
   };

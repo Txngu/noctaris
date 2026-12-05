@@ -1,3 +1,4 @@
+import { runRestockMails, type RestockRun } from "../tools/restock";
 import { useMemo, useState, type ChangeEvent } from "react";
 import {
   LuUpload, LuFileSpreadsheet, LuCircleAlert, LuCircleCheck, LuTriangleAlert, LuLink, LuUnlink, LuEyeOff, LuArrowRight, LuLoaderCircle, LuChevronDown,
@@ -77,6 +78,8 @@ export function ImportWizard() {
   const [running, setRunning] = useState<{ done: number; total: number } | null>(null);
   const [result, setResult] = useState<{ created: number; updated: number; stock_changes: number; skipped: number } | null>(null);
   const [runError, setRunError] = useState("");
+  const [mails, setMails] = useState<RestockRun | null>(null);
+  const [setNames, setSetNames] = useState<{ saved: number; error?: string } | null>(null);
 
   // ─── 1. Read the file ────────────────────────────────────────
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -290,6 +293,25 @@ export function ImportWizard() {
     return rows;
   };
 
+  const saveAsianSetNames = async () => {
+    if (!supabase || !prep) return null;
+    const bySet = new Map<number, Map<string, number>>();
+    for (const d of decisions) {
+      const name = d.item.setName?.trim();
+      if (!d.card || !name) continue;
+      const set = prep.sets.find((s) => s.id === d.card!.set_id);
+      if (!set || set.region !== "as" || /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(name)) continue; // only Latin-script names
+      const m = bySet.get(set.id) ?? new Map<string, number>();
+      m.set(name, (m.get(name) ?? 0) + 1);
+      bySet.set(set.id, m);
+    }
+    // Most frequent name per set (scanner typos on single rows don't win).
+    const payload = [...bySet].map(([set_id, m]) => ({ set_id, name: [...m].sort((a, b) => b[1] - a[1])[0][0] }));
+    if (!payload.length) return null;
+    const { data, error } = await supabase.rpc("admin_set_noctaris_names", { p: payload });
+    return error ? { saved: 0, error: error.message } : { saved: Number(data ?? 0) };
+  };
+
   const apply = async () => {
     if (!supabase) return;
     const rows = buildRows();
@@ -299,6 +321,10 @@ export function ImportWizard() {
       if (hasBulk) await saveBulkRules(supabase, rules);
       const r = await runImport(supabase, { fileName, mode, stockMode }, rows, (done) => setRunning({ done, total: rows.length }));
       setResult(r);
+      // English names of Asian sets (from the Excel "Set name" column) – only for sets confirmed by a matched card.
+      setSetNames(await saveAsianSetNames());
+      // Items that just came back in stock → send the waiting wishlist e-mails.
+      setMails(await runRestockMails());
       setPrep(null);
     } catch (err) {
       setRunError(err instanceof Error ? err.message : String(err));
@@ -324,6 +350,16 @@ export function ImportWizard() {
             {result.created} new products · {result.updated} updated · {result.stock_changes} stock changes{result.skipped ? ` · ${result.skipped} skipped` : ""}.
             Every stock change is in <b>Inventory → Stock history</b>.
           </p>
+          {setNames && (
+            <p className="mt-1 text-[13px] text-muted">
+              Asian set names: {setNames.error ? `could not save (${setNames.error})` : `${setNames.saved} English set names from your Excel saved (shown as "Name von Noctaris")`}.
+            </p>
+          )}
+          {mails && (
+            <p className="mt-1 text-[13px] text-muted">
+              Restock e-mails: {mails.error ? `could not run (${mails.error})` : mails.not_configured ? `${mails.pending ?? 0} waiting – no mail service set up yet, nothing was sent` : `${mails.sent ?? 0} sent, ${mails.failed ?? 0} failed`}.
+            </p>
+          )}
         </div>
       )}
 

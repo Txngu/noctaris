@@ -1,3 +1,4 @@
+import { FUNCTIONS } from "../../config";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   LuTrash2, LuMinus, LuPlus, LuX, LuTruck, LuPercent, LuUser, LuClipboardList, LuCreditCard, LuLock, LuArrowRight,
@@ -192,7 +193,7 @@ export function Cart() {
     setBusy(true);
     const clean = (a: Address) => ({ ...a, company: asCompany ? a.company : "", vat_id: asCompany ? a.vat_id : "" });
     const base = `${window.location.origin}${window.location.pathname}`;
-    const { data, error } = await supabase.functions.invoke("smooth-responder", {
+    const { data, error } = await supabase.functions.invoke(FUNCTIONS.checkout, {
       body: {
         items: lines.map((l) => ({ id: l.productId, qty: l.qty })),
         email: email.trim(),

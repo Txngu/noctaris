@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useAuth } from "./auth";
+import { supabase } from "./supabase";
 
 /**
  * Cart and wishlist live in localStorage so guests keep them between visits.
@@ -46,6 +48,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => save("noctaris-cart", cart), [cart]);
   useEffect(() => save("noctaris-wishlist", wishlist), [wishlist]);
 
+  // Signed in: the wishlist is also kept in the account (needed for "back in stock" e-mails).
+  const { user } = useAuth();
+  useEffect(() => {
+    if (!user || !supabase) return;
+    let alive = true;
+    (async () => {
+      const { data } = await supabase!.from("wishlist").select("product_id");
+      const server = (data ?? []).map((r: { product_id: string }) => r.product_id);
+      const local = load<string[]>("noctaris-wishlist", []);
+      const missing = local.filter((id) => !server.includes(id));
+      // One by one: a product that no longer exists must not block the others.
+      await Promise.all(missing.map((product_id) => supabase!.from("wishlist").upsert({ user_id: user.id, product_id }, { onConflict: "user_id,product_id", ignoreDuplicates: true })));
+      if (alive) setWishlist([...new Set([...server, ...local])]);
+    })();
+    return () => { alive = false; };
+  }, [user]);
+
   const value: Store = {
     cart,
     cartCount: cart.reduce((n, l) => n + l.qty, 0),
@@ -61,8 +80,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     removeFromCart: (productId) => setCart((c) => c.filter((l) => l.productId !== productId)),
     clearCart: () => setCart([]),
     wishlist,
-    toggleWish: (productId) =>
-      setWishlist((w) => (w.includes(productId) ? w.filter((id) => id !== productId) : [...w, productId])),
+    toggleWish: (productId) => {
+      const on = !wishlist.includes(productId);
+      setWishlist((w) => (on ? [...w, productId] : w.filter((id) => id !== productId)));
+      if (user && supabase) {
+        if (on) supabase.from("wishlist").upsert({ user_id: user.id, product_id: productId }, { onConflict: "user_id,product_id", ignoreDuplicates: true }).then(() => undefined);
+        else supabase.from("wishlist").delete().match({ user_id: user.id, product_id: productId }).then(() => undefined);
+      }
+    },
     isWished: (productId) => wishlist.includes(productId),
   };
 

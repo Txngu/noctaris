@@ -12,7 +12,8 @@ export type Kind = (typeof KINDS)[number];
 export const ACCESSORY_KINDS: Kind[] = ["sleeves", "toploader", "binder", "binder_pages", "deckbox", "playmat", "storage_box", "card_protection"];
 /** Everything that is neither a single card nor an accessory. */
 export const NOT_SEALED: string[] = ["single", "graded", ...ACCESSORY_KINDS];
-export const CONDITIONS = ["NM", "LP", "MP", "HP", "DMG"] as const;
+/** Noctaris' own condition scale, best first (see the condition guide). */
+export const CONDITIONS = ["NM", "EX", "GD", "LP", "PO"] as const;
 
 /** Row from the `product_cards` view (products + real review/sales numbers). */
 export type Product = {

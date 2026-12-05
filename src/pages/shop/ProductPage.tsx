@@ -182,7 +182,6 @@ function SingleCardSide({ p, card }: { p: ProductFull; card: CardData | null }) 
   const { t, lang } = useI18n();
   const name = pick(p, "name", lang);
   const set = card?.set ?? null;
-  const market = card?.price?.eur_market ?? null;
   const meta = [
     set ? localName(set, lang) : p.set_name,
     p.card_number || card?.card.number ? `#${p.card_number || card?.card.number}` : null,
@@ -196,17 +195,7 @@ function SingleCardSide({ p, card }: { p: ProductFull; card: CardData | null }) 
       {pick(p, "subtitle", lang) && <p className="mt-3 text-[15px] leading-relaxed text-muted">{pick(p, "subtitle", lang)}</p>}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-sunken/70 px-4 py-3 text-[13.5px]">
-        <span>
-          <span className="text-muted">{t("db.marketPrice")}: </span>
-          {market != null ? (
-            <b>{card?.price?.converted && "≈ "}{formatPrice(Math.round(Number(market) * 100), lang)}</b>
-          ) : (
-            <span className="text-muted">{t("db.noPrice")}</span>
-          )}
-          {market != null && card?.price && (
-            <span className="text-faint"> · {card.price.source === "cardmarket" ? "Cardmarket" : card.price.source}, {formatDate(card.price.source_updated_at ?? card.price.fetched_at, lang)}</span>
-          )}
-        </span>
+        <Link to="/zustaende" className="font-semibold text-brand hover:underline">{t("cond.howWeGrade")}</Link>
         {p.card_id && <Link to={`/karten/karte/${p.card_id}`} className="font-semibold text-brand hover:underline">{t("pdp.toDatabase")}</Link>}
       </div>
 

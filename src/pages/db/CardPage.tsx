@@ -12,6 +12,9 @@ import { langLabel } from "../../components/db/games";
 import { NoTranslation } from "../../components/db/NoTranslation";
 import { CardOffers } from "../../components/shop/CardOffers";
 import { AddToBinder } from "../../components/db/AddToBinder";
+import { useIsAdmin } from "../../lib/useIsAdmin";
+import { term } from "../../data/terms";
+import { FinishBadge, FinishSheen, printingsOf } from "../../components/ui/Finish";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { CardImage } from "../../components/ui/CardImage";
 import { Select } from "../../components/ui/Field";
@@ -28,7 +31,7 @@ function PricePanel({ price, game }: { price: PriceRow | null; game: string }) {
   if (!price) {
     return (
       <div className="rounded-tile border border-line bg-surface p-5">
-        <p className="text-[13px] font-semibold uppercase tracking-wide text-faint">{t("db.marketPrice")}</p>
+        <p className="flex items-center justify-between gap-2 text-[13px] font-semibold uppercase tracking-wide text-faint">{t("db.marketPrice")} <span className="rounded bg-low/20 px-1.5 py-0.5 text-[10.5px] normal-case text-[#a16207]">{t("db.internalOnly")}</span></p>
         <p className="mt-1 text-[18px] font-bold text-muted">{t("db.noPrice")}</p>
       </div>
     );
@@ -41,7 +44,7 @@ function PricePanel({ price, game }: { price: PriceRow | null; game: string }) {
   const source = price.source === "cardmarket" ? "Cardmarket" : price.source === "tcgplayer" ? "TCGplayer" : price.source === "lorcast" ? "Lorcast" : price.source;
   return (
     <div className="rounded-tile border border-line bg-surface p-5">
-      <p className="text-[13px] font-semibold uppercase tracking-wide text-faint">{t("db.marketPrice")}</p>
+      <p className="flex items-center justify-between gap-2 text-[13px] font-semibold uppercase tracking-wide text-faint">{t("db.marketPrice")} <span className="rounded bg-low/20 px-1.5 py-0.5 text-[10.5px] normal-case text-[#a16207]">{t("db.internalOnly")}</span></p>
       <p className="mt-1 text-[32px] font-extrabold leading-none tracking-tight">
         {price.eur_market != null ? (
           <>
@@ -192,6 +195,7 @@ function CollectionBox({ cardId }: { cardId: number }) {
           <LuPlus className="size-4" /> {t("db.add")}
         </button>
       </div>
+      <Link to="/zustaende" className="mt-2 inline-block text-[12.5px] font-semibold text-brand hover:underline">{t("cond.whichMine")}</Link>
       {my.error && <p className="mt-2 text-[12.5px] text-sale">{t("db.saveError")}</p>}
       <div className="mt-4 border-t border-line pt-4"><AddToBinder cardId={cardId} /></div>
     </div>
@@ -208,6 +212,7 @@ const DETAIL_LABELS: Record<string, string> = {
 
 export function CardPage({ id }: { id: number }) {
   const { t, lang } = useI18n();
+  const isAdmin = useIsAdmin();
   const q = useQuery(`card-${id}`, (db) => fetchCard(db, id));
 
   if (q.status === "ok" && !q.data) return <Placeholder notFound />;
@@ -243,8 +248,8 @@ export function CardPage({ id }: { id: number }) {
         <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-muted">
           {set && <Link to={`/karten/set/${set.id}`} className="font-semibold text-brand hover:underline">{localName(set, lang)}</Link>}
           {card.number && <span>#{card.number}</span>}
-          {card.rarity && <span>{card.rarity}</span>}
-          {card.category && <span>{card.category}</span>}
+          {card.rarity && <span>{term("rarity", card.rarity, lang, card.game)}</span>}
+          {card.category && <span>{term("category", card.category, lang, card.game)}</span>}
           {set?.region === "as" && <span>{langLabel(set.lang, lang)}</span>}
         </p>
         {as && (
@@ -260,7 +265,19 @@ export function CardPage({ id }: { id: number }) {
 
       <div className="container-x grid gap-8 py-8 md:grid-cols-[340px_1fr] lg:grid-cols-[400px_1fr] lg:gap-10">
         <div>
-          <CardImage src={card.image_large ?? card.image_small} alt={name} eager fit="cover" className="aspect-[63/88] rounded-[4.5%/3.2%] shadow-[0_30px_60px_-20px_rgb(30_20_80/0.45)]" />
+          <div className="relative overflow-hidden rounded-[4.5%/3.2%] shadow-[0_30px_60px_-20px_rgb(30_20_80/0.45)]">
+            <CardImage src={card.image_large ?? card.image_small} alt={name} label={`${name} · #${card.number ?? "—"}`} eager fit="cover" className="aspect-[63/88]" />
+            {printingsOf(card.details).length === 1 && <FinishSheen finish={printingsOf(card.details)[0]} />}
+          </div>
+          {card.image_note?.startsWith("lang:") && (
+            <p className="mt-2 flex items-start gap-1.5 rounded-[8px] bg-tint px-2.5 py-1.5 text-[12.5px] font-semibold text-tint-ink">
+              <LuInfo className="mt-0.5 size-3.5 shrink-0" /> {t("db.imageOtherLang", { lang: langLabel(card.image_note.slice(5), lang) })}
+            </p>
+          )}
+          {card.image_note === "pokemontcg" && <p className="mt-2 text-[11.5px] text-faint">{t("db.imageSourcePtcg")}</p>}
+          {printingsOf(card.details).length > 0 && (
+            <p className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px] text-muted">{t("finish.exists")}: {printingsOf(card.details).map((f) => <FinishBadge key={f} finish={f} />)}</p>
+          )}
           {scryfall && (
             <a href={scryfall} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-brand">
               Scryfall <LuExternalLink className="size-3.5" />
@@ -268,18 +285,19 @@ export function CardPage({ id }: { id: number }) {
           )}
         </div>
         <div className="space-y-4">
-          <PricePanel price={price} game={card.game} />
           <CardOffers cardId={card.id} region={set?.region ?? null} game={card.game} />
+          {/* Market data is for the shop team only – customers only ever see our own prices. */}
+          {isAdmin && <PricePanel price={price} game={card.game} />}
           <CollectionBox cardId={card.id} />
-          <History points={history} />
+          {isAdmin && <History points={history} />}
           {details.length > 0 && (
             <div className="rounded-tile border border-line bg-surface p-5">
               <p className="text-[15px] font-bold">{t("db.details")}</p>
               <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-[13.5px] sm:grid-cols-3">
                 {details.map(([k, v]) => (
                   <div key={k}>
-                    <dt className="text-muted">{DETAIL_LABELS[k]}</dt>
-                    <dd className="font-semibold">{Array.isArray(v) ? v.join(", ") : typeof v === "object" ? "" : String(v)}</dd>
+                    <dt className="text-muted">{t(`detail.${k}`) === `detail.${k}` ? DETAIL_LABELS[k] : t(`detail.${k}`)}</dt>
+                    <dd className="font-semibold">{Array.isArray(v) ? v.map((x) => (k === "types" ? term("type", String(x), lang, card.game) : String(x))).join(", ") : typeof v === "object" ? "" : k === "stage" ? term("stage", String(v), lang, card.game) : String(v)}</dd>
                   </div>
                 ))}
               </dl>

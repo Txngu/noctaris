@@ -26,6 +26,8 @@ export type TcgSet = {
   code: string | null;
   name: string;
   names: Record<string, string>;
+  /** English name of an Asian set from the Noctaris Excel (labelled "Name von Noctaris"). */
+  name_noctaris?: string | null;
   series: string | null;
   release_date: string | null;
   card_count_official: number | null;
@@ -49,6 +51,8 @@ export type TcgCard = {
   category: string | null;
   image_small: string | null;
   image_large: string | null;
+  /** Where the image comes from when it is not the database's own image (e.g. "lang:ja", "pokemontcg", "admin"). */
+  image_note?: string | null;
   details: Record<string, unknown>;
   eur_market: number | null;
   eur_low: number | null;
@@ -81,8 +85,8 @@ export type PriceRow = {
  * Name in the website language where the data has one (Pokémon EU names from TCGdex,
  * Pokémon AS species names from PokéAPI), otherwise the source name.
  */
-export function localName(row: { name: string; names?: Record<string, string> }, lang: Lang) {
-  return row.names?.[lang] || row.name;
+export function localName(row: { name: string; names?: Record<string, string>; name_noctaris?: string | null }, lang: Lang) {
+  return row.names?.[lang] || row.name_noctaris || row.name;
 }
 
 /** Pokémon AS card: original language, and whether a reliable translated name exists. */
@@ -100,7 +104,7 @@ export function setCompleteness(s: TcgSet): "complete" | "partial" | "unknown" {
 }
 
 const SET_FIELDS =
-  "id,game,region,lang,external_id,code,name,names,series,release_date,card_count_official,card_count_total,cards_available,logo_url,symbol_url,synced_at";
+  "id,game,region,lang,external_id,code,name,names,name_noctaris,series,release_date,card_count_official,card_count_total,cards_available,logo_url,symbol_url,synced_at";
 
 export async function fetchGameStats(db: SupabaseClient): Promise<GameStats[]> {
   const { data, error } = await db.from("tcg_game_stats").select("*").order("sort");
@@ -168,8 +172,8 @@ export async function fetchCard(db: SupabaseClient, id: number) {
 }
 
 // ─── Collection ──────────────────────────────────────────────────
-export type Condition = "NM" | "LP" | "MP" | "HP" | "DMG";
-export const CONDITIONS: Condition[] = ["NM", "LP", "MP", "HP", "DMG"];
+export type Condition = "NM" | "EX" | "GD" | "LP" | "PO";
+export const CONDITIONS: Condition[] = ["NM", "EX", "GD", "LP", "PO"];
 
 export type CollectionItem = { card_id: number; condition: Condition; foil: boolean; quantity: number };
 
@@ -218,7 +222,7 @@ export async function setWanted(db: SupabaseClient, userId: string, cardId: numb
 export type CollectionEntry = CollectionItem & { card: TcgCard & { set: Pick<TcgSet, "id" | "name" | "names" | "game" | "region" | "lang" | "cards_available"> } };
 
 const EMBED =
-  "card:tcg_cards!inner(*,set:tcg_sets!inner(id,name,names,game,region,lang,cards_available),price:tcg_prices(eur_market,eur_low,eur_avg,eur_foil,converted,scope,original_currency,source,source_updated_at))";
+  "card:tcg_cards!inner(*,set:tcg_sets!inner(id,name,names,name_noctaris,game,region,lang,cards_available),price:tcg_prices(eur_market,eur_low,eur_avg,eur_foil,converted,scope,original_currency,source,source_updated_at))";
 
 type RawCard = Omit<TcgCard, "eur_market" | "eur_low" | "eur_avg" | "eur_foil" | "converted" | "price_scope" | "original_currency" | "price_source" | "price_updated_at"> & {
   set: CollectionEntry["card"]["set"];

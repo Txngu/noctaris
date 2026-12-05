@@ -9,8 +9,9 @@ import { useQuery } from "../../data/useQuery";
 import { fetchCardOffers } from "../../data/shop";
 import { availability, canBuy, type Product } from "../../data/types";
 import { langLabel } from "../db/games";
+import { FinishBadge, FinishSheen, finishOf } from "../ui/Finish";
 
-const COND_ORDER = ["NM", "LP", "MP", "HP", "DMG"];
+const COND_ORDER = ["NM", "EX", "GD", "LP", "PO", "MP", "HP", "DMG"];
 /** Pokémon EU cards exist in these three printings at Noctaris. */
 const EU_LANGS = ["EN", "DE", "FR"];
 
@@ -46,7 +47,10 @@ function PhotoButton({ offer, label }: { offer: Product; label: string }) {
       </button>
       {/* Hover preview (pointer devices only) */}
       <span className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden w-40 -translate-x-1/2 overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 opacity-0 shadow-pop transition-opacity [@media(hover:hover)]:block group-hover/photo:opacity-100">
-        <img src={src} alt="" loading="lazy" className="aspect-[63/88] w-full rounded-[6px] object-cover" />
+        <span className="relative block overflow-hidden rounded-[6px]">
+          <img src={src} alt="" loading="lazy" className="aspect-[63/88] w-full object-cover" />
+          <FinishSheen finish={finishOf(offer.variant)} />
+        </span>
       </span>
       {open && (
         <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-[70] grid place-items-center bg-[#0b0a16]/90 p-4" onClick={() => setOpen(false)}>
@@ -118,12 +122,26 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
   });
 
   const isEuPokemon = game === "pokemon" && region === "eu";
+  // Starting price = cheapest copy that can be bought right now (our own prices only).
+  const buyable = offers.filter((o) => canBuy(o));
+  const from = buyable.length ? Math.min(...buyable.map((o) => o.price_cents)) : null;
   const inStock = (l: string) => offers.some((o) => norm(o.card_language) === l && canBuy(o));
   const langs = isEuPokemon ? EU_LANGS : [...new Set(offers.map((o) => norm(o.card_language)).filter(Boolean))];
 
   return (
     <section className="rounded-tile border border-line bg-surface p-5 shadow-tile" aria-labelledby={`offers-${cardId}`}>
-      {title && <h2 id={`offers-${cardId}`} className="text-[17px] font-extrabold tracking-tight">{t("pdp.offers")}</h2>}
+      {title && (
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <h2 id={`offers-${cardId}`} className="text-[17px] font-extrabold tracking-tight">{t("pdp.offers")}</h2>
+          {offers.length > 0 && (
+            from != null ? (
+              <p className="text-[13px] text-muted">{t("pdp.ourPriceFrom")} <b className="text-[22px] font-extrabold tracking-tight text-ink">{formatPrice(from, lang)}</b></p>
+            ) : (
+              <p className="text-[14px] font-bold text-sale">{t("pdp.soldOut")}</p>
+            )
+          )}
+        </div>
+      )}
 
       {langs.length > 0 && (
         <div className={cn("flex flex-wrap items-center gap-2", title && "mt-3")}>
@@ -155,7 +173,8 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
             <thead>
               <tr className="text-[11.5px] uppercase tracking-wide text-faint">
                 <th className="border-b border-line pb-2 font-semibold">{t("pdp.colLang")}</th>
-                <th className="border-b border-line pb-2 font-semibold">{t("pdp.colCond")}</th>
+                <th className="border-b border-line pb-2 font-semibold"><Link to="/zustaende" className="underline decoration-dotted underline-offset-2 hover:text-brand">{t("pdp.colCond")}</Link></th>
+                <th className="hidden border-b border-line pb-2 font-semibold sm:table-cell">{t("finish.label")}</th>
                 <th className="border-b border-line pb-2 text-center font-semibold">{t("pdp.colPhoto")}</th>
                 <th className="border-b border-line pb-2 text-right font-semibold">{t("pdp.colPrice")}</th>
                 <th className="hidden border-b border-line pb-2 pl-4 font-semibold sm:table-cell">{t("pdp.colStock")}</th>
@@ -186,7 +205,11 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
                         <span className="hidden text-muted sm:inline">{l ? langLabel(l, lang) : ""}</span>
                       </span>
                     </td>
-                    <td className="border-b border-line py-2.5 pr-3 font-semibold" title={o.condition ? t(`pdp.cond${o.condition}`) : undefined}>{cond}</td>
+                    <td className="border-b border-line py-2.5 pr-3 font-semibold" title={o.condition ? t(`pdp.cond${o.condition}`) : undefined}>
+                      <Link to="/zustaende" className="hover:text-brand">{cond}</Link>
+                      <span className="mt-0.5 block sm:hidden"><FinishBadge finish={finishOf(o.variant)} label={o.variant} /></span>
+                    </td>
+                    <td className="hidden border-b border-line py-2.5 pr-3 sm:table-cell"><FinishBadge finish={finishOf(o.variant)} label={o.variant} /></td>
                     <td className="border-b border-line py-2.5 text-center"><PhotoButton offer={o} label={label} /></td>
                     <td className="border-b border-line py-2.5 text-right">
                       <Link to={`/produkt/${o.slug}`} className="font-extrabold hover:text-brand">{formatPrice(o.price_cents, lang)}</Link>
@@ -201,7 +224,7 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
           </table>
         </div>
       )}
-      {offers.length > 0 && <p className="mt-3 text-[12px] text-faint">{t("pdp.photoNote")}</p>}
+      {offers.length > 0 && <p className="mt-3 text-[12px] text-faint">{t("pdp.photoNote")} <Link to="/zustaende" className="font-semibold text-brand hover:underline">{t("cond.howWeGrade")}</Link></p>}
     </section>
   );
 }

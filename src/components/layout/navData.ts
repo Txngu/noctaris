@@ -108,6 +108,7 @@ export const NAV: NavItem[] = [
         links: [
           { label: "nav.about", to: "/info/ueber-uns" },
           { label: "nav.faq", to: "/info/faq" },
+          { label: "nav.conditions", to: "/zustaende" },
           { label: "nav.contact", to: "/info/kontakt" },
         ],
       },

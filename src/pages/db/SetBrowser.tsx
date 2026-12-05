@@ -1,3 +1,4 @@
+import { fetchStockedSets } from "../../data/shop";
 import { useMemo, useState } from "react";
 import { LuGlobe, LuMapPin } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
@@ -6,7 +7,7 @@ import { useQuery } from "../../data/useQuery";
 import { useAuth } from "../../lib/auth";
 import { AS_LANGS, fetchSets, localName, setCompleteness, TCG_GAMES, type Region, type TcgGame, type TcgSet } from "../../data/catalog";
 import { langLabel, GAME_STYLE } from "../../components/db/games";
-import { NoTranslation } from "../../components/db/NoTranslation";
+import { AsSetNameNote } from "../../components/db/NoTranslation";
 import { DbHeader } from "../../components/db/DbHeader";
 import { formatDate } from "../../components/db/Price";
 import { SearchInput, Select, Segmented } from "../../components/ui/Field";
@@ -67,7 +68,7 @@ function SetArt({ set }: { set: TcgSet }) {
   );
 }
 
-function SetTile({ set, owned }: { set: TcgSet; owned?: number }) {
+function SetTile({ set, owned, inStock }: { set: TcgSet; owned?: number; inStock?: number }) {
   const { t, lang } = useI18n();
   const completeness = setCompleteness(set);
   const expected = set.card_count_total ?? set.card_count_official;
@@ -83,11 +84,12 @@ function SetTile({ set, owned }: { set: TcgSet; owned?: number }) {
         <SetArt set={set} />
       </span>
       <span className="mt-3 line-clamp-2 text-[15px] font-bold leading-snug">{localName(set, lang)}</span>
-      {set.region === "as" && !set.names?.[lang] && <NoTranslation className="mt-1.5 self-start" />}
+      <AsSetNameNote set={set} lang={lang} className="mt-1.5 self-start" />
       <span className="mt-1 text-[12.5px] text-muted">
         {[set.code ?? (set.region === "as" ? set.external_id : null), date ?? t("db.unknownDate")].filter(Boolean).join(" · ")}
       </span>
       {set.series && <span className="mt-0.5 line-clamp-1 text-[12.5px] text-faint">{set.series}</span>}
+      {!!inStock && <span className="mt-1.5 self-start rounded-[6px] bg-ok/15 px-2 py-0.5 text-[11.5px] font-bold text-ok">{t("db.setInStock", { n: inStock })}</span>}
       <span className="mt-auto pt-3">
         {completeness === "partial" ? (
           <span className="inline-flex rounded-[6px] bg-low/15 px-2 py-1 text-[11.5px] font-bold text-[#a16207] dark:text-low">
@@ -137,6 +139,9 @@ export function SetBrowser({ game }: { game: string }) {
   const [series, setSeries] = useState("");
   const [sort, setSort] = useState<Sort>("newest");
   const [limit, setLimit] = useState(PAGE);
+  const [stockF, setStockF] = useState<"all" | "in" | "out">("all");
+  const stocked = useQuery(`stocked-sets-${g}`, (db) => fetchStockedSets(db, g), { cache: false });
+  const stockBySet = stocked.status === "ok" ? stocked.data : null;
 
   const q = useQuery(`sets-${g}-${region}-${dataLang}`, (db) => fetchSets(db, g, region, dataLang));
   const progress = useProgress(g);
@@ -149,12 +154,13 @@ export function SetBrowser({ game }: { game: string }) {
     let list = sets.filter(
       (s) =>
         (!series || s.series === series) &&
+        (stockF === "all" || !stockBySet || (stockF === "in" ? stockBySet.has(s.id) : !stockBySet.has(s.id))) &&
         (!needle || [s.name, localName(s, lang), s.code ?? "", s.external_id].some((v) => v.toLowerCase().includes(needle))),
     );
     if (sort === "name") list = [...list].sort((a, b) => localName(a, lang).localeCompare(localName(b, lang), lang));
     if (sort === "oldest") list = [...list].reverse();
     return list;
-  }, [sets, search, series, sort, lang]);
+  }, [sets, search, series, sort, lang, stockF, stockBySet]);
 
   if (!valid) return <Placeholder notFound />;
   const style = GAME_STYLE[g];
@@ -212,6 +218,16 @@ export function SetBrowser({ game }: { game: string }) {
             <option value="oldest">{t("db.sortOldest")}</option>
             <option value="name">{t("db.sortName")}</option>
           </Select>
+          <Segmented
+            label={t("db.stockFilter")}
+            value={stockF}
+            onChange={(v) => { setStockF(v as "all" | "in" | "out"); setLimit(PAGE); }}
+            options={[
+              { value: "all", label: t("db.stockAll") },
+              { value: "in", label: t("db.stockInSets") },
+              { value: "out", label: t("db.stockOut") },
+            ]}
+          />
           {q.status === "ok" && <p className="text-[13.5px] font-semibold text-muted md:ml-auto">{t("db.setsFound", { n: filtered.length })}</p>}
         </div>
 
@@ -230,7 +246,7 @@ export function SetBrowser({ game }: { game: string }) {
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
                 {filtered.slice(0, limit).map((s) => (
                   <li key={s.id}>
-                    <SetTile set={s} owned={ownedBySet?.get(s.id)} />
+                    <SetTile inStock={stockBySet?.get(s.id)} set={s} owned={ownedBySet?.get(s.id)} />
                   </li>
                 ))}
               </ul>

@@ -1,3 +1,5 @@
+import { NotifyToggle } from "../../components/NotifyToggle";
+import { term } from "../../data/terms";
 import { useMemo, useState } from "react";
 import { LuCheck, LuHeart, LuMinus, LuPlus, LuShoppingBag, LuSearch, LuTrash2 } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
@@ -11,7 +13,6 @@ import { fetchProductsByIds } from "../../data/shop";
 import { fetchMyWants, setWantQty, type WantRow } from "../../data/binders";
 import { localName, setQuantity, setWanted } from "../../data/catalog";
 import { ProductTile, ProductTileSkeleton } from "../../components/product/ProductTile";
-import { PriceTag } from "../../components/db/Price";
 import { CardImage } from "../../components/ui/CardImage";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink, button } from "../../components/ui/Button";
@@ -58,7 +59,6 @@ function CardWishes() {
     (!onlyStock || data?.offers.has(w.card_id)) &&
     (!needle || localName(w.card, lang).toLowerCase().includes(needle.toLowerCase())),
   );
-  const total = list.reduce((s, w) => s + (w.card.price?.eur_market ?? 0) * w.quantity, 0);
 
   if (!ready) return <div className="h-40 animate-pulse rounded-tile bg-sunken" />;
   if (!user) return <StateNotice kind="empty" title={t("wish.cardsLoginTitle")} text={t("wish.cardsLoginText")} action={<ButtonLink to="/konto">{t("db.login")}</ButtonLink>} />;
@@ -113,7 +113,7 @@ function CardWishes() {
           <input type="checkbox" checked={onlyStock} onChange={(e) => setOnlyStock(e.target.checked)} className="size-4 accent-[#6d3bf5]" /> {t("wish.onlyInShop")}
         </label>
       </div>
-      <p className="mt-3 text-[13.5px] text-muted">{t("wish.cardsCount", { n: list.length })}{total > 0 && <> · {t("wish.marketTotal")}: <b className="text-ink">{formatPrice(Math.round(total * 100), lang)}</b></>}</p>
+      <p className="mt-3 text-[13.5px] text-muted">{t("wish.cardsCount", { n: list.length })} · {t("wish.inShopCount", { n: list.filter((w) => data!.offers.has(w.card_id)).length })}</p>
 
       <ul className="mt-4 divide-y divide-line rounded-tile border border-line bg-surface shadow-tile">
         {list.map((w) => {
@@ -124,9 +124,8 @@ function CardWishes() {
               <Link to={`/karten/karte/${w.card_id}`} className="shrink-0"><CardImage src={w.card.image_small} alt="" fit="cover" className="h-[70px] w-[50px] rounded-[4px]" /></Link>
               <div className="min-w-0 flex-1">
                 <Link to={`/karten/karte/${w.card_id}`} className="block truncate text-[14.5px] font-bold hover:text-brand">{localName(w.card, lang)}</Link>
-                <p className="truncate text-[12.5px] text-muted">{t(`games.${w.card.game}`)} · {localName(w.card.set, lang)} · #{w.card.number}{w.card.rarity ? ` · ${w.card.rarity}` : ""}</p>
+                <p className="truncate text-[12.5px] text-muted">{t(`games.${w.card.game}`)} · {localName(w.card.set, lang)} · #{w.card.number}{w.card.rarity ? ` · ${term("rarity", w.card.rarity, lang, w.card.game)}` : ""}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <PriceTag card={{ eur_market: w.card.price?.eur_market ?? null, eur_foil: w.card.price?.eur_foil ?? null, converted: w.card.price?.converted ?? null, price_scope: (w.card.price?.scope as "printing" | "card_name" | null) ?? null, original_currency: w.card.price?.original_currency ?? null }} />
                   {cheapest ? (
                     <button onClick={() => navigate(`/produkt/${cheapest.slug}`)} className="inline-flex items-center gap-1 rounded-[6px] bg-ok/15 px-2 py-0.5 text-[12px] font-bold text-ok hover:bg-ok/25">
                       <LuShoppingBag className="size-3.5" /> {t("wish.inShop", { price: formatPrice(cheapest.price_cents, lang) })}
@@ -173,6 +172,7 @@ export function Wishlist() {
             </button>
           ))}
         </div>
+        <div className="mb-5"><NotifyToggle /></div>
         {tab === "cards" ? <CardWishes /> : <ProductWishes />}
       </div>
     </>

@@ -8,12 +8,19 @@ import { KINDS, CONDITIONS, ACCESSORY_KINDS } from "../../data/types";
 import { PrivateBox } from "./PrivateBox";
 import { InventoryDashboard } from "./inventory/InventoryDashboard";
 import { ImportWizard } from "./inventory/ImportWizard";
-import { LuBoxes, LuFileSpreadsheet } from "react-icons/lu";
+import { LuBoxes, LuFileSpreadsheet, LuImageOff, LuMailCheck, LuClipboardCheck, LuBellRing } from "react-icons/lu";
+import { MissingImages } from "./tools/MissingImages";
+import { RestockMails } from "./tools/RestockMails";
+import { Attention, AttentionBanner, LEGACY_CONDITIONS, useAttentionCount } from "./tools/Attention";
+import { LuTriangleAlert } from "react-icons/lu";
 
 /** Admin pages that are not simple tables. */
 const PAGES = {
-  inventory: { icon: LuBoxes, title: "Inventory", el: () => <InventoryDashboard /> },
+  inventory: { icon: LuBoxes, title: "Inventory", el: () => <div className="space-y-4"><AttentionBanner /><InventoryDashboard /></div> },
+  attention: { icon: LuTriangleAlert, title: "Needs attention", el: () => <Attention /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
+  images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },
+  restock: { icon: LuMailCheck, title: "Restock e-mails", el: () => <RestockMails /> },
 };
 import { useI18n } from "../../lib/i18n";
 import { CardImage } from "../../components/ui/CardImage";
@@ -94,6 +101,7 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "kind", label: "Type" },
         { key: "price_cents", label: "Price", render: (r) => eur(r.price_cents) },
         { key: "stock", label: "Stock", render: (r) => pill(String(r.stock), Number(r.stock) > 3 ? "ok" : Number(r.stock) > 0 ? "warn" : "muted") },
+        { key: "condition", label: "Cond.", render: (r) => (r.condition ? (LEGACY_CONDITIONS.includes(String(r.condition)) ? <span title="Old condition – please change">{pill(`${r.condition} ⚠ attention`, "warn")}</span> : pill(String(r.condition))) : "—") },
         { key: "status", label: "Status", render: (r) => pill(String(r.status), r.status === "active" ? "ok" : r.status === "draft" ? "muted" : "brand") },
       ],
       fields: [
@@ -133,7 +141,7 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "product_language", label: "Product language", type: "text", help: "DE, EN, FR, JP …", showIf: (r) => !isSingle(r) },
         { key: "card_number", label: "Card number", type: "text", showIf: isSingle },
         { key: "rarity", label: "Rarity", type: "text", showIf: isSingle },
-        { key: "condition", label: "Condition", type: "select", options: CONDITIONS.map((c) => ({ value: c, label: c })), showIf: (r) => r.kind === "single" },
+        { key: "condition", label: "Condition", type: "select", options: [...CONDITIONS.map((c) => ({ value: c, label: c })), ...LEGACY_CONDITIONS.map((c) => ({ value: c, label: `${c} (old – please change)` }))], showIf: (r) => r.kind === "single" },
         { key: "card_language", label: "Card language", type: "text", help: "DE, EN, JP …", showIf: isSingle },
         { key: "variant", label: "Variant", type: "text", help: "Normal, Holo, Reverse Holo …", showIf: isSingle },
         { key: "grader", label: "Grading company", type: "text", help: "PSA, BGS, CGC, PCA, ACE …", showIf: (r) => r.kind === "graded" },
@@ -149,6 +157,58 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "highlights_de", label: "Highlights (DE)", type: "list", help: "One per line – shown in the box next to the description." },
         { key: "highlights_fr", label: "Highlights (FR)", type: "list" },
         { key: "highlights_en", label: "Highlights (EN)", type: "list" },
+      ],
+    },
+    conditions: {
+      icon: LuClipboardCheck,
+      table: "condition_guide",
+      title: "Condition guide",
+      pk: "code",
+      order: { column: "sort", ascending: true },
+      canCreate: false,
+      canDelete: false,
+      note: "Your own grading scale (NM · EX · GD · LP · PO). Customers only see an entry after you tick “Confirmed”. The starting texts are drafts – please check every word.",
+      beforeSave: (r) => ({ ...r, updated_at: new Date().toISOString() }),
+      columns: [
+        { key: "code", label: "Code" },
+        { key: "name_de", label: "Name" },
+        { key: "confirmed", label: "Shown to customers", render: (r) => pill(r.confirmed ? "confirmed" : "draft – hidden", r.confirmed ? "ok" : "warn") },
+      ],
+      fields: [
+        { key: "confirmed", label: "Confirmed – show on the website", type: "checkbox" },
+        { key: "name_de", label: "Name (DE)", type: "text", required: true },
+        { key: "name_fr", label: "Name (FR)", type: "text" },
+        { key: "name_en", label: "Name (EN)", type: "text" },
+        { key: "summary_de", label: "What it means (DE)", type: "textarea" },
+        { key: "summary_fr", label: "What it means (FR)", type: "textarea" },
+        { key: "summary_en", label: "What it means (EN)", type: "textarea" },
+        { key: "wear_de", label: "Acceptable wear (DE)", type: "textarea" },
+        { key: "wear_fr", label: "Acceptable wear (FR)", type: "textarea" },
+        { key: "wear_en", label: "Acceptable wear (EN)", type: "textarea" },
+        { key: "defects_de", label: "Defects that lower the grade (DE)", type: "textarea" },
+        { key: "defects_fr", label: "Defects that lower the grade (FR)", type: "textarea" },
+        { key: "defects_en", label: "Defects that lower the grade (EN)", type: "textarea" },
+        { key: "images", label: "Example photos", type: "images" },
+      ],
+    },
+    customers: {
+      icon: LuBellRing,
+      table: "profiles",
+      title: "Customer e-mail settings",
+      order: { column: "created_at" },
+      searchColumns: ["full_name"],
+      canCreate: false,
+      canDelete: false,
+      note: "Only the restock e-mail setting can be changed here. E-mail addresses are shown in Restock e-mails.",
+      columns: [
+        { key: "full_name", label: "Name", render: (r) => String(r.full_name ?? "—") },
+        { key: "lang", label: "Language", render: (r) => String(r.lang ?? "—") },
+        { key: "notify_restock", label: "Restock e-mails", render: (r) => pill(r.notify_restock ? "on" : "off", r.notify_restock ? "ok" : "muted") },
+        { key: "created_at", label: "Since", render: (r) => date(r.created_at) },
+      ],
+      fields: [
+        { key: "notify_restock", label: "Send restock e-mails", type: "checkbox" },
+        { key: "full_name", label: "Name", type: "readonly" },
       ],
     },
     orders: {
@@ -419,6 +479,7 @@ export function Admin() {
   }, [user]);
 
   const resources = useResources(locations);
+  const attention = useAttentionCount();
   const q = query.get("tab") ?? "";
   const tab = q in PAGES || resources[q] ? q : "inventory";
   const page = PAGES[tab as keyof typeof PAGES];
@@ -448,6 +509,7 @@ export function Admin() {
               <li key={key} className="shrink-0">
                 <button onClick={() => navigate(`/admin?tab=${key}`)} aria-current={tab === key ? "page" : undefined} className={cn("flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2 text-left text-[14px] font-semibold", tab === key ? "bg-tint text-tint-ink" : "text-muted hover:bg-sunken hover:text-ink")}>
                   <Icon className="size-[18px]" /> {r.title}
+                  {key === "attention" && attention > 0 && <span className="ml-auto rounded-full bg-sale px-1.5 text-[11px] font-bold text-white">{attention}</span>}
                 </button>
               </li>
             );

@@ -97,3 +97,54 @@ export async function fetchCardOffers(db: SupabaseClient, cardId: number): Promi
   if (error) throw error;
   return data as Product[];
 }
+
+/** What Noctaris has in stock for each card: cheapest sellable copy and total units. Inventory only – never market data. */
+export type CardStock = { minCents: number; units: number; finishes: string[] };
+export async function fetchStockForCards(db: SupabaseClient, cardIds: number[]): Promise<Map<number, CardStock>> {
+  const out = new Map<number, CardStock>();
+  for (let i = 0; i < cardIds.length; i += 300) {
+    const { data, error } = await db
+      .from("product_cards")
+      .select("card_id,price_cents,stock,status,variant")
+      .in("card_id", cardIds.slice(i, i + 300))
+      .in("status", ["active", "preorder"])
+      .gt("stock", 0);
+    if (error) throw error;
+    for (const p of (data ?? []) as { card_id: number; price_cents: number; stock: number; variant: string | null }[]) {
+      if (p.stock <= 0) continue; // sold-out copies never count for the "from" price
+      const cur = out.get(p.card_id);
+      out.set(p.card_id, {
+        minCents: cur ? Math.min(cur.minCents, p.price_cents) : p.price_cents,
+        units: (cur?.units ?? 0) + p.stock,
+        finishes: [...new Set([...(cur?.finishes ?? []), ...(p.variant ? [p.variant] : [])])],
+      });
+    }
+  }
+  return out;
+}
+
+/** Sets that contain at least one card we have in stock → number of such cards per set. */
+export async function fetchStockedSets(db: SupabaseClient, game: string): Promise<Map<number, number>> {
+  const cardIds = new Set<number>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("product_cards")
+      .select("card_id")
+      .eq("game", game)
+      .not("card_id", "is", null)
+      .in("status", ["active", "preorder"])
+      .gt("stock", 0)
+      .range(from, from + 999);
+    if (error) throw error;
+    for (const r of data as { card_id: number }[]) cardIds.add(r.card_id);
+    if (data.length < 1000) break;
+  }
+  const ids = [...cardIds];
+  const out = new Map<number, number>();
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data, error } = await db.from("tcg_cards").select("set_id").in("id", ids.slice(i, i + 300));
+    if (error) throw error;
+    for (const r of data as { set_id: number }[]) out.set(r.set_id, (out.get(r.set_id) ?? 0) + 1);
+  }
+  return out;
+}

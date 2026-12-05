@@ -1,3 +1,5 @@
+import { FinishBadge, FinishSheen, finishOf } from "../../components/ui/Finish";
+import { term } from "../../data/terms";
 import { useEffect, useMemo, useState } from "react";
 import { LuLayoutGrid, LuList, LuShoppingCart, LuHeart, LuCheck, LuTrendingUp, LuArrowRight, LuSearch, LuDatabase } from "react-icons/lu";
 import { useI18n, pick } from "../../lib/i18n";
@@ -37,6 +39,7 @@ function Chips({ p }: { p: Product }) {
       {p.condition && <span className="rounded-[5px] bg-ok/12 px-1.5 py-0.5 text-[11px] font-bold text-ok">{p.condition}</span>}
       {p.card_language && <span className="rounded-[5px] bg-sunken px-1.5 py-0.5 text-[11px] font-bold text-muted">{p.card_language}</span>}
       {p.grader && <span className="rounded-[5px] bg-tint px-1.5 py-0.5 text-[11px] font-bold text-tint-ink">{p.grader} {p.grade}</span>}
+      {p.variant && <FinishBadge finish={finishOf(p.variant)} label={finishOf(p.variant) ? null : p.variant} />}
     </span>
   );
 }
@@ -51,12 +54,15 @@ function SingleTile({ p }: { p: Product }) {
         <LuHeart className={cn("size-[17px]", a.wished && "fill-brand text-brand")} />
       </button>
       <Link to={`/produkt/${p.slug}`} tabIndex={-1} aria-hidden="true">
-        <CardImage src={productImage(p)} alt="" fit="cover" className="aspect-[63/88] rounded-[4.5%/3.2%] transition-transform duration-300 group-hover:-translate-y-0.5" />
+        <span className="relative block overflow-hidden rounded-[4.5%/3.2%] transition-transform duration-300 group-hover:-translate-y-0.5">
+          <CardImage src={productImage(p)} alt="" fit="cover" className="aspect-[63/88]" />
+          <FinishSheen finish={finishOf(p.variant)} />
+        </span>
       </Link>
       <div className="mt-2.5 flex flex-1 flex-col px-0.5">
         <h3 className="line-clamp-1 text-[13.5px] font-bold"><Link to={`/produkt/${p.slug}`} className="after:absolute after:inset-0 hover:text-brand">{name}{p.card_number ? ` (${p.card_number})` : ""}</Link></h3>
         <p className="line-clamp-1 text-[12px] text-muted">{p.set_name ?? " "}</p>
-        <p className="line-clamp-1 text-[12px] text-faint">{p.rarity ?? " "}</p>
+        <p className="line-clamp-1 text-[12px] text-faint">{term("rarity", p.rarity, lang, p.game) ?? " "}</p>
         <div className="mt-1.5"><Chips p={p} /></div>
         <div className="mt-auto flex items-end justify-between pt-2">
           <span className="min-w-0 truncate text-[16px] font-extrabold tracking-tight">{formatPrice(p.price_cents, lang)}</span>
@@ -80,7 +86,7 @@ function SingleRow({ p }: { p: Product }) {
         <Link to={`/produkt/${p.slug}`} className="line-clamp-1 text-[14px] font-bold hover:text-brand">{name}{p.card_number ? ` (${p.card_number})` : ""}</Link>
         <p className="line-clamp-1 text-[12.5px] text-muted">{p.set_name}</p>
       </div>
-      <p className="hidden text-[13px] text-muted sm:block">{p.rarity}</p>
+      <p className="hidden text-[13px] text-muted sm:block">{term("rarity", p.rarity, lang, p.game)}</p>
       <div className="hidden sm:block"><Chips p={p} /></div>
       <span className="text-[15px] font-extrabold">{formatPrice(p.price_cents, lang)}</span>
       <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("hidden size-9 place-items-center rounded-[8px] text-white disabled:bg-line sm:grid", a.added ? "bg-ok" : "bg-brand hover:bg-brand-hover")}>
@@ -200,7 +206,7 @@ export function Singles() {
             </Select>
           </FilterGroup>
           {langCounts.size > 0 && <FilterGroup title={t("singles.language")}><CheckList options={[...langCounts].map(([v, n]) => ({ value: v, label: v, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} /></FilterGroup>}
-          {condCounts.size > 0 && <FilterGroup title={t("singles.condition")}><CheckList options={[...condCounts].sort(condOrder).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={conds} onToggle={toggle(conds, setConds)} /></FilterGroup>}
+          {condCounts.size > 0 && <FilterGroup title={t("singles.condition")}><Link to="/zustaende" className="mb-2 block text-[12.5px] font-semibold text-brand hover:underline">{t("cond.howWeGrade")}</Link><CheckList options={[...condCounts].sort(condOrder).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={conds} onToggle={toggle(conds, setConds)} /></FilterGroup>}
           {rarCounts.size > 0 && <FilterGroup title={t("singles.rarity")}><CheckList options={[...rarCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={rars} onToggle={toggle(rars, setRars)} initial={5} /></FilterGroup>}
           {inGame.length > 0 && <FilterGroup title={t("list.price")}><PriceRange min={0} max={maxPrice} value={price[1] ? price : [0, maxPrice]} onChange={setPrice} /></FilterGroup>}
         </aside>

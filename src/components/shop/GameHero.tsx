@@ -23,7 +23,7 @@ async function fetchShowcase(db: SupabaseClient, game: TcgGame): Promise<Showcas
   const region = game === "pokemon" ? "eu" : "global";
   const { data: sets } = await db
     .from("tcg_sets")
-    .select("id,name,names,logo_url,symbol_url,release_date,code")
+    .select("id,name,names,name_noctaris,logo_url,symbol_url,release_date,code")
     .eq("game", game)
     .eq("region", region)
     .gt("cards_available", 0)

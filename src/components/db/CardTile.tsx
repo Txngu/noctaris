@@ -5,7 +5,10 @@ import { cn } from "../../lib/cn";
 import { asNameInfo, localName, type TcgCard } from "../../data/catalog";
 import { NoTranslation } from "./NoTranslation";
 import { CardImage } from "../ui/CardImage";
-import { PriceTag } from "./Price";
+import { formatPrice } from "../../lib/format";
+import { term } from "../../data/terms";
+import type { CardStock } from "../../data/shop";
+import { FinishBadge, FinishSheen, printingsOf } from "../ui/Finish";
 
 export function CardTile({
   card,
@@ -14,6 +17,8 @@ export function CardTile({
   signedIn,
   onAdd,
   onWant,
+  shop,
+  stockReady = true,
 }: {
   card: TcgCard;
   owned: number;
@@ -21,19 +26,23 @@ export function CardTile({
   signedIn: boolean;
   onAdd: () => void;
   onWant: () => void;
+  /** Our own stock for this card (inventory only). */
+  shop?: CardStock | null;
+  stockReady?: boolean;
 }) {
   const { t, lang } = useI18n();
   const name = localName(card, lang);
   const as = asNameInfo(card, lang);
+  const printings = printingsOf(card.details);
+  // Sheen only when the card exists in exactly one special printing (verified by the card database).
+  const only = printings.length === 1 && printings[0] !== "normal" ? printings[0] : null;
   return (
     <article className={cn("group relative flex flex-col rounded-tile border bg-surface p-2.5 shadow-tile transition hover:shadow-pop", owned ? "border-brand/40" : "border-line")}>
       <Link to={`/karten/karte/${card.id}`} className="relative block" aria-label={name}>
-        <CardImage
-          src={card.image_small}
-          alt=""
-          fit="cover"
-          className={cn("aspect-[63/88] rounded-[4.5%/3.2%] transition-transform duration-300 group-hover:-translate-y-0.5", !owned && signedIn && "opacity-90")}
-        />
+        <span className="relative block overflow-hidden rounded-[4.5%/3.2%] transition-transform duration-300 group-hover:-translate-y-0.5">
+          <CardImage src={card.image_small ?? card.image_large} alt="" label={`${name} · #${card.number ?? "—"}`} fit="cover" className={cn("aspect-[63/88]", !owned && signedIn && "opacity-90")} />
+          <FinishSheen finish={only} />
+        </span>
         {owned > 0 && (
           <span className="absolute left-1.5 top-1.5 rounded-[6px] bg-brand px-1.5 py-0.5 text-[11.5px] font-bold text-white shadow">×{owned}</span>
         )}
@@ -42,14 +51,30 @@ export function CardTile({
       <div className="mt-2.5 flex flex-1 flex-col px-0.5">
         <p className="flex items-center justify-between gap-2 text-[11.5px] text-faint">
           <span className="truncate font-semibold">#{card.number ?? "—"}</span>
-          {card.rarity && <span className="truncate">{card.rarity}</span>}
+          {card.rarity && <span className="truncate">{term("rarity", card.rarity, lang, card.game)}</span>}
         </p>
         <h3 className="mt-0.5 line-clamp-2 text-[13.5px] font-bold leading-snug">
           <Link to={`/karten/karte/${card.id}`} className="hover:text-brand">{name}</Link>
         </h3>
         {as && (as.translated ? <p className="truncate text-[11.5px] text-faint" lang={as.origLang}>{as.original}</p> : <NoTranslation compact className="mt-1 self-start" />)}
+        {printings.length > 0 && (
+          <p className="mt-1 flex flex-wrap gap-1" title={t("finish.exists")}>
+            {printings.map((f) => <FinishBadge key={f} finish={f} />)}
+          </p>
+        )}
         <div className="mt-auto flex items-end justify-between gap-1.5 pt-2">
-          <PriceTag card={card} className="min-w-0" />
+          <span className="min-w-0">
+            {!stockReady ? (
+              <span className="block h-4 w-14 animate-pulse rounded bg-sunken" />
+            ) : shop ? (
+              <Link to={`/karten/karte/${card.id}`} className="block">
+                <span className="text-[11px] font-semibold text-ok">{t("db.inStockShort", { n: shop.units })}</span>
+                <span className="block text-[15px] font-extrabold tracking-tight">{t("db.fromPrice", { price: formatPrice(shop.minCents, lang) })}</span>
+              </Link>
+            ) : (
+              <span className="text-[12px] font-semibold text-faint">{t("db.notInStock")}</span>
+            )}
+          </span>
           {signedIn && (
             <span className="flex shrink-0 gap-1">
               <button

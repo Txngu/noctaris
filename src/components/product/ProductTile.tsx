@@ -1,3 +1,4 @@
+import { FinishBadge, finishOf } from "../ui/Finish";
 import { useState } from "react";
 import { LuHeart, LuShoppingCart, LuCheck } from "react-icons/lu";
 import { productImage, type Product } from "../../data/types";
@@ -82,6 +83,12 @@ export function ProductTile({ product, className }: { product: Product; classNam
           </Link>
         </h3>
         {subtitle && <p className="line-clamp-2 text-[13px] leading-snug text-muted">{subtitle}</p>}
+        {(product.condition || product.variant) && (
+          <p className="relative z-10 mt-1 flex flex-wrap gap-1">
+            {product.condition && <Link to="/zustaende" className="rounded-[5px] bg-ok/12 px-1.5 py-0.5 text-[10.5px] font-bold text-ok hover:underline">{product.condition}</Link>}
+            {product.variant && <FinishBadge finish={finishOf(product.variant)} label={finishOf(product.variant) ? null : product.variant} />}
+          </p>
+        )}
 
         <div className="mt-auto flex items-end justify-between gap-2 pt-3">
           <div>

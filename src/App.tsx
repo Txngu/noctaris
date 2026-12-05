@@ -23,6 +23,8 @@ import { Conventions } from "./pages/community/Conventions";
 import { InfoPage } from "./pages/InfoPage";
 import { Admin } from "./pages/admin/Admin";
 import { Binders } from "./pages/binder/Binders";
+import { ConditionGuide } from "./pages/ConditionGuide";
+import { Unsubscribe } from "./pages/Unsubscribe";
 import { BinderView } from "./pages/binder/BinderView";
 
 function Page() {
@@ -36,6 +38,8 @@ function Page() {
   if (path === "/warenkorb" || path === "/kasse") return <Cart />;
   if (path === "/wunschliste") return <Wishlist />;
   if (path === "/binder") return <Binders />;
+  if (path === "/zustaende") return <ConditionGuide />;
+  if (path === "/abmelden") return <Unsubscribe token={query.get("token")} />;
   if (path === "/einzelkarten") return <Singles />;
   if (path === "/events") return <Events />;
   if (path === "/conventions") return <Conventions />;

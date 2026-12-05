@@ -8,25 +8,31 @@ import { CardTile } from "../../components/db/CardTile";
 import { formatDate } from "../../components/db/Price";
 import { useMyCards } from "../../components/db/useMyCards";
 import { langLabel } from "../../components/db/games";
-import { NoTranslation } from "../../components/db/NoTranslation";
+import { AsSetNameNote } from "../../components/db/NoTranslation";
 import { SearchInput, Select, Segmented } from "../../components/ui/Field";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { CardImage } from "../../components/ui/CardImage";
 import { button } from "../../components/ui/Button";
 import { Placeholder } from "../Placeholder";
+import { useShopStock } from "../../components/db/useShopStock";
+import { term } from "../../data/terms";
 
 const PAGE = 60;
 type Sort = "number" | "name" | "priceDesc" | "priceAsc";
 type Show = "all" | "owned" | "missing" | "wanted";
-
-const price = (c: TcgCard) => (c.eur_market ?? c.eur_foil) as number | null;
+type StockF = "all" | "in" | "out";
 
 export function SetPage({ id }: { id: number }) {
   const { t, lang } = useI18n();
   const setQ = useQuery(`set-${id}`, (db) => fetchSet(db, id));
   const cardsQ = useQuery(`set-cards-${id}`, (db) => fetchSetCards(db, id));
   const cards = cardsQ.status === "ok" ? cardsQ.data : [];
-  const my = useMyCards(useMemo(() => cards.map((c) => c.id), [cards]));
+  const ids = useMemo(() => cards.map((c) => c.id), [cards]);
+  const my = useMyCards(ids);
+  const shop = useShopStock(ids);
+  const [stockF, setStockF] = useState<StockF>("all");
+  // Sorting by price = our own selling price (cheapest copy in stock), never market data.
+  const price = (c: TcgCard) => shop.stock.get(c.id)?.minCents ?? null;
 
   const [search, setSearch] = useState("");
   const [rarity, setRarity] = useState("");
@@ -47,6 +53,8 @@ export function SetPage({ id }: { id: number }) {
       if (show === "owned" && !my.ownedQty(c.id)) return false;
       if (show === "missing" && my.ownedQty(c.id)) return false;
       if (show === "wanted" && !my.wants.has(c.id)) return false;
+      if (stockF === "in" && !shop.stock.has(c.id)) return false;
+      if (stockF === "out" && shop.stock.has(c.id)) return false;
       return true;
     });
     if (sort === "name") list = [...list].sort((a, b) => localName(a, lang).localeCompare(localName(b, lang), lang));
@@ -62,7 +70,8 @@ export function SetPage({ id }: { id: number }) {
       });
     }
     return list;
-  }, [cards, search, rarity, type, sort, show, my, lang]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cards, search, rarity, type, sort, show, my, lang, stockF, shop.stock]);
 
   if (setQ.status === "ok" && !setQ.data) return <Placeholder notFound />;
   const set = setQ.status === "ok" ? setQ.data : null;
@@ -92,7 +101,7 @@ export function SetPage({ id }: { id: number }) {
               <div className="flex gap-1.5"><dt className="text-muted">{t("db.region")}</dt><dd className="font-semibold">{regionLabel}</dd></div>
             )}
             {(set.code || set.region === "as") && <div className="flex gap-1.5"><dt className="text-muted">{t("db.code")}</dt><dd className="font-semibold">{set.code ?? set.external_id}</dd></div>}
-            {set.region === "as" && !set.names?.[lang] && <div><NoTranslation /></div>}
+            {set.region === "as" && !set.names?.[lang] && <div><AsSetNameNote set={set} lang={lang} /></div>}
             <div className="flex gap-1.5"><dt className="text-muted">{t("db.released")}</dt><dd className="font-semibold">{formatDate(set.release_date, lang) ?? t("db.unknownDate")}</dd></div>
             {set.series && <div className="flex gap-1.5"><dt className="text-muted">{t("db.series")}</dt><dd className="font-semibold">{set.series}</dd></div>}
             <div className="flex gap-1.5">
@@ -121,11 +130,11 @@ export function SetPage({ id }: { id: number }) {
           <SearchInput value={search} onChange={(v) => { setSearch(v); setLimit(PAGE); }} placeholder={t("db.searchCards")} className="md:flex-1" />
           <Select label={t("db.rarity")} className="md:w-52" value={rarity} onChange={(v) => { setRarity(v); setLimit(PAGE); }}>
             <option value="">{t("db.allRarities")}</option>
-            {rarities.map((r) => <option key={r} value={r}>{r}</option>)}
+            {rarities.map((r) => <option key={r} value={r}>{term("rarity", r, lang, set?.game)}</option>)}
           </Select>
           <Select label={t("db.type")} className="md:w-52" value={type} onChange={(v) => { setType(v); setLimit(PAGE); }}>
             <option value="">{t("db.allTypes")}</option>
-            {types.map((r) => <option key={r} value={r}>{r}</option>)}
+            {types.map((r) => <option key={r} value={r}>{term("category", r, lang, set?.game)}</option>)}
           </Select>
           <Select label={t("db.sort")} className="md:w-52" value={sort} onChange={(v) => setSort(v as Sort)}>
             <option value="number">{t("db.sortNumber")}</option>
@@ -135,6 +144,17 @@ export function SetPage({ id }: { id: number }) {
           </Select>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+          <Segmented
+            label={t("db.stockFilter")}
+            value={stockF}
+            onChange={(v) => { setStockF(v as StockF); setLimit(PAGE); }}
+            options={[
+              { value: "all", label: t("db.stockAll") },
+              { value: "in", label: t("db.stockIn") },
+              { value: "out", label: t("db.stockOut") },
+            ]}
+          />
           {my.signedIn ? (
             <Segmented
               label={t("db.show")}
@@ -153,6 +173,7 @@ export function SetPage({ id }: { id: number }) {
               <Link to="/konto" className="font-semibold text-brand hover:underline">{t("db.login")}</Link>
             </p>
           )}
+          </div>
           {cardsQ.status === "ok" && <p className="text-[13.5px] font-semibold text-muted">{t("db.cardsFound", { n: filtered.length })}</p>}
         </div>
         {my.error && <p className="mt-3 rounded-[8px] bg-sale/10 px-3 py-2 text-[13px] text-sale">{t("db.saveError")}</p>}
@@ -179,6 +200,8 @@ export function SetPage({ id }: { id: number }) {
                       signedIn={my.signedIn}
                       onAdd={() => my.addOne(c.id)}
                       onWant={() => my.toggleWant(c.id)}
+                      shop={shop.stock.get(c.id) ?? null}
+                      stockReady={shop.ready}
                     />
                   </li>
                 ))}

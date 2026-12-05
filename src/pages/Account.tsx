@@ -1,5 +1,6 @@
+import { NotifyToggle } from "../components/NotifyToggle";
 import { useEffect, useState, type FormEvent } from "react";
-import { LuLibrary, LuLogOut, LuLoaderCircle, LuShieldAlert, LuHeart } from "react-icons/lu";
+import { LuBookOpen, LuLibrary, LuLogOut, LuLoaderCircle, LuShieldAlert, LuHeart } from "react-icons/lu";
 import { supabase } from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -58,10 +59,14 @@ export function Account() {
                   <LuShieldAlert className="size-[18px]" /> Admin
                 </Link>
               )}
+              <Link to="/binder" className={button({ variant: "outline" })}>
+                <LuBookOpen className="size-[18px]" /> {t("binder.title")}
+              </Link>
               <button onClick={signOut} className={button({ variant: "outline" })}>
                 <LuLogOut className="size-[18px]" /> {t("auth.signOut")}
               </button>
             </div>
+            <div className="mt-5"><NotifyToggle /></div>
           </div>
         ) : (
           <form onSubmit={submit} noValidate className="mt-6 space-y-4 rounded-tile border border-line bg-surface p-6 shadow-tile">

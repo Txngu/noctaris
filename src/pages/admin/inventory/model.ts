@@ -154,9 +154,10 @@ export function normLang(v: string | null) {
   return LANG.find(([re]) => re.test(v.trim()))?.[1] ?? null;
 }
 
+// Noctaris' scale: NM · EX · GD · LP · PO. Anything else is flagged, never guessed.
 const COND: [RegExp, string][] = [
-  [/^(nm|near ?mint|mint|m)$/i, "NM"], [/^(lp|light(ly)? played|ex|excellent)$/i, "LP"], [/^(mp|moderately played|gd|good)$/i, "MP"],
-  [/^(hp|heavily played|pl|played)$/i, "HP"], [/^(dmg|damaged|poor|po)$/i, "DMG"],
+  [/^(nm|near ?mint|mint|m)$/i, "NM"], [/^(ex|excellent)$/i, "EX"], [/^(gd|good)$/i, "GD"],
+  [/^(lp|light(ly)? played)$/i, "LP"], [/^(po|poor)$/i, "PO"],
 ];
 export function normCondition(v: string | null) {
   if (!v) return null;

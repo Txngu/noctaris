@@ -14,9 +14,12 @@ export type Binder = {
   binder_cards?: { count: number }[];
 };
 
-export type BinderCard = Pick<TcgCard, "id" | "set_id" | "game" | "name" | "names" | "number" | "rarity" | "image_small" | "image_large" | "details"> & { position: number };
+export type BinderCard = Pick<TcgCard, "id" | "set_id" | "game" | "name" | "names" | "number" | "rarity" | "image_small" | "image_large" | "details"> & {
+  position: number;
+  set?: Pick<TcgSet, "id" | "name" | "names" | "game" | "region" | "lang"> | null;
+};
 
-const SET_EMBED = "set:tcg_sets(id,name,names,game,region,lang,cards_available)";
+const SET_EMBED = "set:tcg_sets(id,name,names,name_noctaris,game,region,lang,cards_available)";
 
 export async function fetchMyBinders(db: SupabaseClient): Promise<Binder[]> {
   const { data, error } = await db.from("binders").select(`*,${SET_EMBED},binder_cards(count)`).order("created_at");
@@ -52,7 +55,7 @@ export async function fetchBinder(db: SupabaseClient, id: string) {
   } else {
     const { data: rows, error: e } = await db
       .from("binder_cards")
-      .select("position,card:tcg_cards!inner(id,set_id,game,name,names,number,rarity,image_small,image_large,details)")
+      .select("position,card:tcg_cards!inner(id,set_id,game,name,names,number,rarity,image_small,image_large,details,set:tcg_sets(id,name,names,name_noctaris,game,region,lang))")
       .eq("binder_id", id)
       .order("position");
     if (e) throw e;
@@ -73,6 +76,18 @@ export async function removeFromBinder(db: SupabaseClient, binderId: string, car
   if (error) throw error;
 }
 
+/** Put a card at a new place (0-based) and renumber the binder. */
+export async function moveInBinder(db: SupabaseClient, binderId: string, order: number[], cardId: number, to: number) {
+  const next = order.filter((id) => id !== cardId);
+  next.splice(Math.max(0, Math.min(to, next.length)), 0, cardId);
+  // Only rows whose place changed are written.
+  for (let i = 0; i < next.length; i++) {
+    if (order[i] === next[i]) continue;
+    const { error } = await db.from("binder_cards").update({ position: i }).match({ binder_id: binderId, card_id: next[i] });
+    if (error) throw error;
+  }
+}
+
 /** Swap two cards' slots. */
 export async function swapInBinder(db: SupabaseClient, binderId: string, a: { id: number; position: number }, b: { id: number; position: number }) {
   const r1 = await db.from("binder_cards").update({ position: b.position }).match({ binder_id: binderId, card_id: a.id });
@@ -89,7 +104,7 @@ export async function searchCards(db: SupabaseClient, term: string, game?: strin
   if (t.length < 2) return [];
   let q = db
     .from("tcg_cards")
-    .select("id,name,names,number,image_small,game,set:tcg_sets(id,name,names,region,lang)")
+    .select("id,name,names,number,image_small,game,set:tcg_sets(id,name,names,name_noctaris,region,lang)")
     .or(`name.ilike.%${t}%,names->>de.ilike.%${t}%,names->>fr.ilike.%${t}%,names->>en.ilike.%${t}%`)
     .limit(30);
   if (game) q = q.eq("game", game);
@@ -112,7 +127,7 @@ export type WantRow = {
 export async function fetchMyWants(db: SupabaseClient) {
   const { data, error } = await db
     .from("collection_wants")
-    .select("card_id,quantity,created_at,card:tcg_cards!inner(id,name,names,number,rarity,image_small,game,details,set:tcg_sets!inner(id,name,names,game,region,lang),price:tcg_prices(eur_market,eur_foil,converted,scope,original_currency))")
+    .select("card_id,quantity,created_at,card:tcg_cards!inner(id,name,names,number,rarity,image_small,game,details,set:tcg_sets!inner(id,name,names,name_noctaris,game,region,lang),price:tcg_prices(eur_market,eur_foil,converted,scope,original_currency))")
     .order("created_at", { ascending: false })
     .limit(2000);
   if (error) throw error;
