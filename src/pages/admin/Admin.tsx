@@ -11,9 +11,10 @@ import { ImportWizard } from "./inventory/ImportWizard";
 import { LuBoxes, LuFileSpreadsheet, LuImageOff, LuMailCheck, LuClipboardCheck, LuBellRing } from "react-icons/lu";
 import { MissingImages } from "./tools/MissingImages";
 import { SetImages } from "./tools/SetImages";
+import { Featured } from "./tools/Featured";
 import { RestockMails } from "./tools/RestockMails";
 import { Attention, AttentionBanner, LEGACY_CONDITIONS, useAttentionCount } from "./tools/Attention";
-import { LuTriangleAlert, LuImage } from "react-icons/lu";
+import { LuTriangleAlert, LuImage, LuSparkle } from "react-icons/lu";
 
 /** Admin pages that are not simple tables. */
 const PAGES = {
@@ -22,6 +23,7 @@ const PAGES = {
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
   images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },
   setimages: { icon: LuImage, title: "Set images", el: () => <SetImages /> },
+  featured: { icon: LuSparkle, title: "Featured cards", el: () => <Featured /> },
   restock: { icon: LuMailCheck, title: "Restock e-mails", el: () => <RestockMails /> },
 };
 import { useI18n } from "../../lib/i18n";
@@ -169,7 +171,7 @@ function useResources(locations: { value: string; label: string }[]): Record<str
       order: { column: "sort", ascending: true },
       canCreate: false,
       canDelete: false,
-      note: "Your own grading scale (NM · EX · GD · LP · PO). Customers only see an entry after you tick “Confirmed”. The starting texts are drafts – please check every word.",
+      note: "Your own grading scale (MT · NM · EX · GD · LP · PL · PO). Customers only see an entry after you tick “Confirmed”. The starting texts are drafts – please check every word.",
       beforeSave: (r) => ({ ...r, updated_at: new Date().toISOString() }),
       columns: [
         { key: "code", label: "Code" },
@@ -502,7 +504,7 @@ export function Admin() {
 
   return (
     <div className="container-x grid gap-6 py-6 lg:grid-cols-[220px_1fr]">
-      <nav aria-label="Admin" className="self-start rounded-tile border border-line bg-surface p-2 shadow-tile lg:sticky lg:top-4">
+      <nav aria-label="Admin" className="self-start rounded-tile border border-line bg-surface p-2 shadow-tile lg:sticky lg:top-[130px]">
         <p className="flex items-center gap-2 px-3 py-2 text-[12px] font-bold uppercase tracking-wide text-faint"><LuShieldAlert className="size-4" /> Admin</p>
         <ul className="no-scrollbar flex gap-1 overflow-x-auto lg:block lg:space-y-0.5">
           {[...Object.entries(PAGES), ...Object.entries(resources)].map(([key, r]) => {

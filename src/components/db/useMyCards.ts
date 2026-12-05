@@ -40,7 +40,7 @@ export function useMyCards(cardIds: number[]) {
     async (next: CollectionItem) => {
       if (!user || !supabase) return;
       const prev = items;
-      const match = (i: CollectionItem) => i.card_id === next.card_id && i.condition === next.condition && i.foil === next.foil;
+      const match = (i: CollectionItem) => i.card_id === next.card_id && i.condition === next.condition && i.foil === next.foil && (i.lang ?? "") === (next.lang ?? "");
       setItems((list) => (next.quantity <= 0 ? list.filter((i) => !match(i)) : list.some(match) ? list.map((i) => (match(i) ? next : i)) : [...list, next]));
       try {
         await setQuantity(supabase, user.id, next);
@@ -53,14 +53,17 @@ export function useMyCards(cardIds: number[]) {
     [user, items],
   );
 
-  /** Quick "+": one more near-mint, non-foil copy. */
+  /** Quick "+": one more near-mint, non-foil copy in the given card language. */
   const addOne = useCallback(
-    (cardId: number) => {
-      const cur = items.find((i) => i.card_id === cardId && i.condition === "NM" && !i.foil);
-      return save({ card_id: cardId, condition: "NM", foil: false, quantity: (cur?.quantity ?? 0) + 1 });
+    (cardId: number, lang = "") => {
+      const cur = items.find((i) => i.card_id === cardId && i.condition === "NM" && !i.foil && (i.lang ?? "") === lang);
+      return save({ card_id: cardId, condition: "NM", foil: false, lang, quantity: (cur?.quantity ?? 0) + 1 });
     },
     [items, save],
   );
+
+  /** Copies owned of this card in exactly this card language. */
+  const ownedIn = useCallback((cardId: number, lang: string) => items.filter((i) => i.card_id === cardId && (i.lang ?? "") === lang).reduce((n, i) => n + i.quantity, 0), [items]);
 
   const toggleWant = useCallback(
     async (cardId: number) => {
@@ -87,5 +90,5 @@ export function useMyCards(cardIds: number[]) {
     [user, wants],
   );
 
-  return { signedIn: !!user, items, wants, ownedQty, save, addOne, toggleWant, error };
+  return { signedIn: !!user, items, wants, ownedQty, ownedIn, save, addOne, toggleWant, error };
 }

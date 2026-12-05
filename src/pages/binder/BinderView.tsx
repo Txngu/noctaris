@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LuChevronLeft, LuChevronRight, LuChevronsLeft, LuChevronsRight, LuHeart, LuMinus, LuPlus, LuTrash2, LuArrowLeft, LuArrowRight, LuSearch, LuX, LuPencil,
   LuExternalLink, LuLoaderCircle, LuShoppingBag, LuArrowLeftRight, LuLayoutGrid, LuPanelRightClose, LuPanelRightOpen, LuBookOpen,
@@ -9,7 +9,7 @@ import { supabase } from "../../lib/supabase";
 import { Link, navigate } from "../../lib/router";
 import { formatPrice } from "../../lib/format";
 import { useQuery } from "../../data/useQuery";
-import { GRIDS, deleteBinder, fetchBinder, moveInBinder, optionsOf, removeFromBinder, swapInBinder, updateBinder, type Binder, type BinderCard } from "../../data/binders";
+import { GRIDS, deleteBinder, fetchBinder, optionsOf, removeFromBinder, updateBinder, type Binder, type BinderCard } from "../../data/binders";
 import { CONDITIONS, localName, type Condition } from "../../data/catalog";
 import { term } from "../../data/terms";
 import { useMyCards } from "../../components/db/useMyCards";
@@ -21,13 +21,15 @@ import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink, button } from "../../components/ui/Button";
 import { Placeholder } from "../Placeholder";
 import { AddCards } from "./AddCards";
+import { LangFlag, cardLanguages } from "../../components/ui/LangFlag";
 import { cn } from "../../lib/cn";
 
 type Opts = ReturnType<typeof optionsOf>;
 
 /** One pocket: real card image, our price, owned count, "missing" badge. */
-function Pocket({ card, owned, wanted, missing, price, opts, picked, onClick }: {
+function Pocket({ card, owned, wanted, missing, price, opts, picked, onClick, slot, onDragStart, dragging, over, touchMove }: {
   card: BinderCard; owned: number; wanted: boolean; missing: boolean; price: number | null; opts: Opts; picked: boolean; onClick: () => void;
+  slot: number; onDragStart?: (e: React.PointerEvent, card: BinderCard) => void; dragging?: boolean; over?: boolean; touchMove?: boolean;
 }) {
   const { t, lang } = useI18n();
   const name = localName(card, lang);
@@ -36,10 +38,15 @@ function Pocket({ card, owned, wanted, missing, price, opts, picked, onClick }: 
   return (
     <button
       onClick={onClick}
+      data-slot={slot}
+      onPointerDown={onDragStart ? (e) => onDragStart(e, card) : undefined}
       aria-label={`${name} #${card.number ?? ""} – ${owned ? `×${owned}` : t("binder.missing")}`}
+      style={touchMove ? { touchAction: "none" } : undefined}
       className={cn(
-        "group relative block aspect-[63/88] overflow-hidden rounded-[4.5%/3.2%] bg-white/5 transition hover:z-10 hover:-translate-y-0.5 hover:shadow-[0_10px_20px_-8px_rgba(0,0,0,0.7)] focus-visible:ring-[3px] focus-visible:ring-brand",
+        "group relative block aspect-[63/88] select-none overflow-hidden rounded-[4.5%/3.2%] bg-white/5 transition hover:z-10 hover:-translate-y-0.5 hover:shadow-[0_10px_20px_-8px_rgba(0,0,0,0.7)] focus-visible:ring-[3px] focus-visible:ring-brand",
         picked && "ring-[3px] ring-[#facc15]",
+        dragging && "opacity-30",
+        over && "ring-[3px] ring-[#86efac]",
       )}
     >
       <CardImage src={card.image_small ?? card.image_large} alt="" label={`${name} · #${card.number ?? "—"}`} fit="cover" className={cn("size-full transition", dim && "opacity-30 grayscale")} />
@@ -52,14 +59,14 @@ function Pocket({ card, owned, wanted, missing, price, opts, picked, onClick }: 
   );
 }
 
-function EmptyPocket({ onAdd }: { onAdd?: () => void }) {
+function EmptyPocket({ onAdd, slot, over }: { onAdd?: () => void; slot?: number; over?: boolean }) {
   const { t } = useI18n();
   return onAdd ? (
-    <button onClick={onAdd} aria-label={t("binder.addCards")} className="grid aspect-[63/88] place-items-center rounded-[4.5%/3.2%] border border-dashed border-white/20 text-white/40 transition hover:border-brand hover:text-white">
+    <button onClick={onAdd} data-slot={slot} aria-label={t("binder.addCards")} className={cn("grid aspect-[63/88] place-items-center rounded-[4.5%/3.2%] border border-dashed border-white/20 text-white/40 transition hover:border-brand hover:text-white", over && "border-[#86efac] bg-[#86efac]/10")}>
       <LuPlus className="size-5" />
     </button>
   ) : (
-    <span className="block aspect-[63/88] rounded-[4.5%/3.2%] border border-dashed border-white/10" aria-hidden="true" />
+    <span data-slot={slot} className={cn("block aspect-[63/88] rounded-[4.5%/3.2%] border border-dashed border-white/10 transition", over && "border-2 border-[#86efac] bg-[#86efac]/10")} aria-hidden="true" />
   );
 }
 
@@ -107,6 +114,49 @@ export function BinderView({ id }: { id: string }) {
   const [open, setOpen] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [reorder, setReorder] = useState(false);
+  // Drag & drop (custom binders): the card being moved, pointer position, slot under the pointer.
+  const [drag, setDrag] = useState<{ id: number; img: string | null; x: number; y: number; over: number | null } | null>(null);
+  const [moved, setMoved] = useState<Map<number, number>>(new Map()); // optimistic positions until the next reload
+  const dragRef = useRef<{ id: number; img: string | null; sx: number; sy: number; started: boolean; pointer: string; over: number | null; turn?: { dir: string; at: number } } | null>(null);
+  const justDragged = useRef(false); // the click that follows a drop must not open the card
+  const placeRef = useRef<(id: number, slot: number) => void>(() => undefined);
+  const goRef = useRef<(d: 1 | -1) => void>(() => undefined);
+  useEffect(() => setMoved(new Map()), [data]);
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      if (!d.started) {
+        if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 6) return;
+        d.started = true;
+      }
+      e.preventDefault();
+      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const slotEl = el?.closest("[data-slot]") as HTMLElement | null;
+      const turnEl = el?.closest("[data-turn]") as HTMLElement | null;
+      // Hold over the page arrows → turn the page while dragging.
+      if (turnEl) {
+        const dir = turnEl.dataset.turn!;
+        if (!d.turn || d.turn.dir !== dir) d.turn = { dir, at: Date.now() };
+        else if (Date.now() - d.turn.at > 650) { goRef.current(dir === "next" ? 1 : -1); d.turn = { dir, at: Date.now() }; }
+      } else d.turn = undefined;
+      d.over = slotEl ? Number(slotEl.dataset.slot) : null;
+      setDrag({ id: d.id, img: d.img, x: e.clientX, y: e.clientY, over: d.over });
+    };
+    const up = () => {
+      const d = dragRef.current;
+      dragRef.current = null;
+      setDrag(null);
+      if (!d?.started) return;
+      justDragged.current = true;
+      window.setTimeout(() => (justDragged.current = false), 80);
+      if (d.over != null) placeRef.current(d.id, d.over);
+    };
+    window.addEventListener("pointermove", move, { passive: false });
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+  }, []);
   const [pick, setPick] = useState<number | null>(null);
   const [find, setFind] = useState<string | null>(null);
   const [panel, setPanel] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 1024px)").matches);
@@ -116,6 +166,7 @@ export function BinderView({ id }: { id: string }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [cond, setCond] = useState<Condition>("NM");
+  const [cardLang, setCardLang] = useState("");
   const [optsLocal, setOptsLocal] = useState<Opts | null>(null);
   const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches);
   useEffect(() => {
@@ -146,7 +197,14 @@ export function BinderView({ id }: { id: string }) {
   const per = binder.slots;
   const cols = binder.cols || Math.round(Math.sqrt(per));
   const shown = !custom && onlyMissing ? cards.filter((c) => my.ownedQty(c.id) === 0) : cards;
-  const slotCount = custom ? shown.length + 1 : shown.length; // custom binder: always one free pocket
+  // Custom binders: every card has its own slot (gaps allowed, like a real binder). Set/Pokémon binders: in order.
+  const posOf = (c: BinderCard) => (custom ? moved.get(c.id) ?? c.position : shown.indexOf(c));
+  const bySlot = new Map<number, BinderCard>();
+  for (const c of shown) bySlot.set(posOf(c), c);
+  const maxPos = shown.reduce((m, c) => Math.max(m, posOf(c)), -1);
+  const firstFree = (() => { let i = 0; while (bySlot.has(i)) i++; return i; })();
+  // Custom: always one free pocket after the last card, and one extra page while dragging (to move cards further back).
+  const slotCount = custom ? Math.max(maxPos + 2, firstFree + 1) + (drag ? per : 0) : shown.length;
   const pages = Math.max(1, Math.ceil(slotCount / per));
   // Sheets: 0 = cover, 1..pages = pages. Desktop shows two sheets side by side (cover + page 1, page 2 + 3 …).
   const perView = wide ? 2 : 1;
@@ -171,15 +229,47 @@ export function BinderView({ id }: { id: string }) {
     reload();
   };
 
+  /** Put a card into a slot; a card already there takes the old slot (swap). Saved to the account. */
+  const placeCard = async (id: number, slot: number) => {
+    const c = cards.find((x) => x.id === id);
+    if (!c || !supabase || slot < 0) return;
+    const from = posOf(c);
+    if (from === slot) return;
+    const other = bySlot.get(slot);
+    setMoved((m) => { const n = new Map(m); n.set(id, slot); if (other) n.set(other.id, from); return n; });
+    setBusy(true);
+    try {
+      const r1 = await supabase.from("binder_cards").update({ position: slot }).match({ binder_id: binder.id, card_id: id });
+      if (r1.error) throw r1.error;
+      if (other) {
+        const r2 = await supabase.from("binder_cards").update({ position: from }).match({ binder_id: binder.id, card_id: other.id });
+        if (r2.error) throw r2.error;
+      }
+      reload();
+    } catch {
+      setMoved(new Map());
+      reload();
+    } finally {
+      setBusy(false);
+    }
+  };
+  placeRef.current = placeCard;
+  goRef.current = (d) => go(v + d);
+  const startDrag = (e: React.PointerEvent, c: BinderCard) => {
+    if (!custom || e.button !== 0) return;
+    if (e.pointerType !== "mouse" && !reorder) return; // touch: only in "move cards" mode, so scrolling still works
+    dragRef.current = { id: c.id, img: c.image_small ?? c.image_large, sx: e.clientX, sy: e.clientY, started: false, pointer: e.pointerType, over: null };
+  };
+
   const clickCard = async (c: BinderCard) => {
+    if (justDragged.current) return;
     if (!reorder) return setOpen(c.id);
     if (pick == null) return setPick(c.id);
     if (pick === c.id) return setPick(null);
     const a = cards.find((x) => x.id === pick);
     setPick(null);
-    if (!a || !supabase) return;
-    setBusy(true);
-    try { await swapInBinder(supabase, binder.id, { id: a.id, position: a.position }, { id: c.id, position: c.position }); reload(); } finally { setBusy(false); }
+    if (!a) return;
+    await placeCard(a.id, posOf(c));
   };
 
   const findHits = find && find.trim().length >= 2 ? shown.filter((c) => [c.name, localName(c, lang), c.number ?? ""].some((s) => s.toLowerCase().includes(find.trim().toLowerCase()))) : [];
@@ -192,12 +282,18 @@ export function BinderView({ id }: { id: string }) {
       <div className="flex h-full flex-col p-2.5 sm:p-3.5">
         <div className="grid flex-1 content-start gap-1.5 sm:gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {Array.from({ length: per }, (_, i) => {
-            const c = shown[start + i];
-            if (!c) return <EmptyPocket key={`e${i}`} onAdd={custom && start + i === shown.length ? () => setAdding(true) : undefined} />;
+            const slot = start + i;
+            const c = bySlot.get(slot);
+            if (!c) return <EmptyPocket key={`e${i}`} slot={custom ? slot : undefined} over={drag?.over === slot} onAdd={custom && !drag && slot === firstFree ? () => !justDragged.current && setAdding(true) : undefined} />;
             const qty = my.ownedQty(c.id);
             return (
               <Pocket
                 key={c.id}
+                slot={slot}
+                onDragStart={custom ? startDrag : undefined}
+                dragging={drag?.id === c.id}
+                over={drag != null && drag.over === slot && drag.id !== c.id}
+                touchMove={custom && reorder}
                 card={c}
                 owned={qty}
                 wanted={my.wants.has(c.id)}
@@ -217,13 +313,9 @@ export function BinderView({ id }: { id: string }) {
 
   // ─── Card preview ─────────────────────────────────────────────
   const card = open != null ? cards.find((c) => c.id === open) ?? null : null;
-  const cardIndex = card ? cards.indexOf(card) : -1;
-  const order = cards.map((c) => c.id);
-  const moveTo = async (to: number) => {
-    if (!supabase || !card) return;
-    setBusy(true);
-    try { await moveInBinder(supabase, binder.id, order, card.id, to); reload(); } finally { setBusy(false); }
-  };
+  const cardSlot = card ? posOf(card) : -1;
+  // Keyboard/screen-reader alternative to dragging: one slot left/right (swaps), or the first free slot of a page.
+  const freeOnPage = (p: number) => { for (let i = p * per; i < (p + 1) * per; i++) if (!bySlot.has(i)) return i; return -1; };
   const remove = async () => {
     if (!supabase || !card) return;
     setBusy(true);
@@ -244,6 +336,8 @@ export function BinderView({ id }: { id: string }) {
   const setOf = card ? (binder.kind === "set" ? binder.set : card.set) : null;
   const origLang = card ? (typeof card.details?.orig_lang === "string" ? (card.details.orig_lang as string) : setOf?.region === "as" ? setOf.lang : null) : null;
   const offer = card ? shop.stock.get(card.id) : undefined;
+  const cardLangs = card ? cardLanguages(card.game, setOf?.region, setOf?.lang) : [];
+  const pickedLang = cardLangs.includes(cardLang) ? cardLang : cardLangs.includes(lang) ? lang : cardLangs[0] ?? "";
 
   const tool = (label: string, Icon: typeof LuPlus, onClick: () => void, active = false, show = true) =>
     show && (
@@ -269,7 +363,7 @@ export function BinderView({ id }: { id: string }) {
 
         <div className={cn("mt-3 grid gap-4", panel ? "lg:grid-cols-[52px_1fr_300px]" : "lg:grid-cols-[52px_1fr]")}>
           {/* Tools */}
-          <div className="flex gap-1 self-start rounded-[12px] border border-white/10 bg-white/[0.04] p-1.5 lg:sticky lg:top-4 lg:flex-col">
+          <div className="flex gap-1 self-start rounded-[12px] border border-white/10 bg-white/[0.04] p-1.5 lg:sticky lg:top-[130px] lg:flex-col">
             {tool(t("binder.addCards"), LuPlus, () => setAdding(true), adding, custom)}
             {tool(t("binder.reorder"), LuArrowLeftRight, () => { setReorder((r) => !r); setPick(null); }, reorder, custom)}
             {tool(t("binder.searchIn"), LuSearch, () => setFind((f) => (f == null ? "" : null)), find != null)}
@@ -298,16 +392,17 @@ export function BinderView({ id }: { id: string }) {
               <div className="mx-auto mt-3 flex max-w-[480px] items-center gap-2">
                 <label className="relative flex-1">
                   <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-white/40" />
-                  <input autoFocus value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && findHits[0]) go(viewOfPage(Math.floor(shown.indexOf(findHits[0]) / per))); }} placeholder={t("binder.searchInPh")} className="h-10 w-full rounded-[8px] border border-white/15 bg-[#1a1830] pl-9 pr-3 text-[13.5px] text-white placeholder:text-white/40" />
+                  <input autoFocus value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && findHits[0]) go(viewOfPage(Math.floor(posOf(findHits[0]) / per))); }} placeholder={t("binder.searchInPh")} className="h-10 w-full rounded-[8px] border border-white/15 bg-[#1a1830] pl-9 pr-3 text-[13.5px] text-white placeholder:text-white/40" />
                 </label>
-                {findHits.length > 0 && <button onClick={() => go(viewOfPage(Math.floor(shown.indexOf(findHits[0]) / per)))} className={button({ size: "sm" })}>{t("binder.goTo")}</button>}
+                {findHits.length > 0 && <button onClick={() => go(viewOfPage(Math.floor(posOf(findHits[0]) / per)))} className={button({ size: "sm" })}>{t("binder.goTo")}</button>}
                 {find.trim().length >= 2 && <span className="text-[12px] text-white/60">{findHits.length ? t("binder.hitsN", { n: findHits.length }) : t("binder.noHits")}</span>}
               </div>
             )}
             {reorder && <p className="mt-3 text-center text-[13px] font-semibold text-[#facc15]">{pick == null ? t("binder.reorderHint1") : t("binder.reorderHint2")}</p>}
+            {custom && !reorder && cards.length > 1 && <p className="mt-3 hidden text-center text-[12px] text-white/45 lg:block">{t("binder.dragHint")}</p>}
 
             <div className="relative mt-4 flex items-center gap-2">
-              <button disabled={v === 0} onClick={() => go(v - 1)} aria-label={t("binder.prev")} className="hidden size-10 shrink-0 place-items-center rounded-[10px] border border-white/10 hover:bg-white/10 disabled:opacity-20 sm:grid"><LuChevronLeft className="size-5" /></button>
+              <button data-turn="prev" disabled={v === 0} onClick={() => go(v - 1)} aria-label={t("binder.prev")} className="hidden size-10 shrink-0 place-items-center rounded-[10px] border border-white/10 hover:bg-white/10 disabled:opacity-20 sm:grid"><LuChevronLeft className="size-5" /></button>
               <section
                 aria-label={binder.name}
                 className="min-w-0 flex-1 touch-pan-y"
@@ -327,7 +422,7 @@ export function BinderView({ id }: { id: string }) {
                   ))}
                 </div>
               </section>
-              <button disabled={v >= views - 1} onClick={() => go(v + 1)} aria-label={t("binder.next")} className="hidden size-10 shrink-0 place-items-center rounded-[10px] border border-white/10 hover:bg-white/10 disabled:opacity-20 sm:grid"><LuChevronRight className="size-5" /></button>
+              <button data-turn="next" disabled={v >= views - 1} onClick={() => go(v + 1)} aria-label={t("binder.next")} className="hidden size-10 shrink-0 place-items-center rounded-[10px] border border-white/10 hover:bg-white/10 disabled:opacity-20 sm:grid"><LuChevronRight className="size-5" /></button>
             </div>
             {my.error && <p className="mt-3 text-center text-[13px] text-[#fca5a5]">{t("db.saveError")}</p>}
             {busy && <p className="mt-2 flex justify-center"><LuLoaderCircle className="size-5 animate-spin text-white/60" /></p>}
@@ -335,7 +430,7 @@ export function BinderView({ id }: { id: string }) {
 
           {/* Side panel */}
           {panel && (
-            <aside className="space-y-4 self-start rounded-[12px] border border-white/10 bg-[#17152a] p-4 text-white lg:sticky lg:top-4">
+            <aside className="space-y-4 self-start rounded-[12px] border border-white/10 bg-[#17152a] p-4 text-white lg:sticky lg:top-[130px]">
               <div>
                 {editing ? (
                   <span className="flex items-center gap-2">
@@ -388,6 +483,13 @@ export function BinderView({ id }: { id: string }) {
         </div>
       </div>
 
+      {drag && (
+        <div className="pointer-events-none fixed z-[80] w-[90px] -translate-x-1/2 -translate-y-1/2 rotate-[-4deg] overflow-hidden rounded-[6px] shadow-[0_16px_30px_-8px_rgba(0,0,0,0.7)] ring-2 ring-[#86efac]" style={{ left: drag.x, top: drag.y }} aria-hidden="true">
+          <CardImage src={drag.img} alt="" fit="cover" className="aspect-[63/88]" />
+        </div>
+      )}
+      <p className="sr-only" aria-live="polite">{drag ? t("binder.dragging") : ""}</p>
+
       {adding && custom && (
         <AddCards binderId={binder.id} existing={new Set(ids)} pageStart={firstPageInView * per} onAdded={reload} onClose={() => setAdding(false)} />
       )}
@@ -417,8 +519,8 @@ export function BinderView({ id }: { id: string }) {
                 {items.length > 0 && (
                   <ul className="mt-2 space-y-1">
                     {items.map((i) => (
-                      <li key={`${i.condition}-${i.foil}`} className="flex items-center justify-between gap-2 text-[13px]">
-                        <span className="font-semibold">{i.condition}{i.foil ? ` · ${t("db.foil")}` : ""}</span>
+                      <li key={`${i.condition}-${i.foil}-${i.lang}`} className="flex items-center justify-between gap-2 text-[13px]">
+                        <span className="flex items-center gap-1.5 font-semibold">{i.lang ? <LangFlag code={i.lang} /> : <span className="font-normal text-faint">{t("coll.langUnknown")}</span>} {i.condition}{i.foil ? ` · ${t("db.foil")}` : ""}</span>
                         <span className="flex items-center gap-1">
                           <button onClick={() => my.save({ ...i, quantity: i.quantity - 1 })} aria-label="−1" className="grid size-7 place-items-center rounded-[6px] border border-line hover:bg-sunken"><LuMinus className="size-3.5" /></button>
                           <span className="w-6 text-center font-bold">{i.quantity}</span>
@@ -429,13 +531,18 @@ export function BinderView({ id }: { id: string }) {
                   </ul>
                 )}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {cardLangs.length > 1 && (
+                    <select value={pickedLang} onChange={(e) => setCardLang(e.target.value)} aria-label={t("coll.cardLanguage")} className="h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px]">
+                      {cardLangs.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
+                    </select>
+                  )}
                   <select value={cond} onChange={(e) => setCond(e.target.value as Condition)} aria-label={t("db.condition")} className="h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px]">
                     {CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                   <button
                     onClick={() => {
-                      const cur = items.find((i) => i.condition === cond && !i.foil);
-                      my.save({ card_id: card.id, condition: cond, foil: false, quantity: (cur?.quantity ?? 0) + 1 });
+                      const cur = items.find((i) => i.condition === cond && !i.foil && (i.lang ?? "") === pickedLang);
+                      my.save({ card_id: card.id, condition: cond, foil: false, lang: pickedLang, quantity: (cur?.quantity ?? 0) + 1 });
                     }}
                     className={button({ variant: "outline", size: "sm" })}
                   >
@@ -456,12 +563,15 @@ export function BinderView({ id }: { id: string }) {
 
               {custom && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
-                  <button disabled={busy || cardIndex <= 0} onClick={() => moveTo(cardIndex - 1)} aria-label={t("binder.moveLeft")} className={button({ variant: "ghost", size: "sm" })}><LuArrowLeft className="size-4" /></button>
-                  <button disabled={busy || cardIndex >= cards.length - 1} onClick={() => moveTo(cardIndex + 1)} aria-label={t("binder.moveRight")} className={button({ variant: "ghost", size: "sm" })}><LuArrowRight className="size-4" /></button>
+                  <button disabled={busy || cardSlot <= 0} onClick={() => card && placeCard(card.id, cardSlot - 1)} aria-label={t("binder.moveLeft")} className={button({ variant: "ghost", size: "sm" })}><LuArrowLeft className="size-4" /></button>
+                  <button disabled={busy} onClick={() => card && placeCard(card.id, cardSlot + 1)} aria-label={t("binder.moveRight")} className={button({ variant: "ghost", size: "sm" })}><LuArrowRight className="size-4" /></button>
                   <label className="flex items-center gap-1.5">
                     {t("binder.moveToPage")}
-                    <select value={Math.floor(cardIndex / per)} disabled={busy} onChange={(e) => moveTo(Number(e.target.value) * per)} className="h-9 rounded-[8px] border border-line bg-surface px-2">
-                      {Array.from({ length: Math.max(1, Math.ceil(cards.length / per)) }, (_, p) => <option key={p} value={p}>{t("binder.page", { n: p + 1 })}</option>)}
+                    <select value={Math.floor(cardSlot / per)} disabled={busy} onChange={(e) => { const f = freeOnPage(Number(e.target.value)); if (card && f >= 0) placeCard(card.id, f); }} className="h-9 rounded-[8px] border border-line bg-surface px-2">
+                      {Array.from({ length: Math.max(1, Math.ceil((maxPos + 2) / per)) }, (_, p) => {
+                        const full = p !== Math.floor(cardSlot / per) && freeOnPage(p) < 0;
+                        return <option key={p} value={p} disabled={full}>{t("binder.page", { n: p + 1 })}{full ? ` (${t("binder.full")})` : ""}</option>;
+                      })}
                     </select>
                   </label>
                   <button disabled={busy} onClick={remove} className={button({ variant: "ghost", size: "sm" })}>

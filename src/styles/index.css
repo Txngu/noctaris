@@ -180,3 +180,4 @@
 
 /* Some fonts draw "fi"/"fl" as one glyph that loses the dot of the i (e.g. "Häufige") – keep letters separate. */
 html { font-variant-ligatures: no-common-ligatures; }
+html { scroll-padding-top: 140px; }

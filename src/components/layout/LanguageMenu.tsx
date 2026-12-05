@@ -22,7 +22,7 @@ export function LanguageMenu() {
         aria-label={t("header.language")}
         className="flex items-center gap-1.5 rounded px-2 py-1 font-semibold hover:bg-white/10"
       >
-        {lang.toUpperCase()} <span className="opacity-60">|</span> €
+        {lang.toUpperCase()}
         <LuChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
       </button>
       {open && (

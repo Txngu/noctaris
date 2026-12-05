@@ -108,7 +108,7 @@ function AddressFields({ a, set, errors, prefix }: { a: Address; set: (a: Addres
 
 export function Cart() {
   const { t, lang } = useI18n();
-  const { cart, setQty, removeFromCart, clearCart } = useStore();
+  const { cart, setQty, removeFromCart, clearCart, cartNotices, dismissCartNotices } = useStore();
   const { user } = useAuth();
   const settings = useSettings();
   const ids = cart.map((l) => l.productId);
@@ -229,6 +229,16 @@ export function Cart() {
     <>
       <div className="container-x py-6 md:py-8">
         <Steps step={step} />
+        {cartNotices.length > 0 && (
+          <div role="status" className="mt-5 flex items-start justify-between gap-3 rounded-tile border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-4 py-3 text-[13.5px]">
+            <div>
+              <p className="font-bold">{t("cart.mergedTitle")}</p>
+              {cartNotices.some((n) => n.kind === "removed") && <p className="mt-0.5">{t("cart.mergedRemoved", { n: cartNotices.filter((n) => n.kind === "removed").length })}</p>}
+              {cartNotices.some((n) => n.kind === "reduced") && <p className="mt-0.5">{t("cart.mergedReduced", { n: cartNotices.filter((n) => n.kind === "reduced").length })}</p>}
+            </div>
+            <button onClick={dismissCartNotices} className="text-[13px] font-semibold text-brand hover:underline">{t("cart.ok")}</button>
+          </div>
+        )}
 
         <div className="mt-6 grid gap-5 lg:grid-cols-[1fr_400px]">
           <div className="space-y-5">
@@ -320,7 +330,7 @@ export function Cart() {
             </Box>
           </div>
 
-          <div className="space-y-5 lg:sticky lg:top-4 lg:self-start">
+          <div className="space-y-5 lg:sticky lg:top-[130px] lg:self-start">
             <Box icon={<LuClipboardList className="size-6" />} title={t("cart.summary")}>
               <ul className="space-y-3">
                 {lines.map(({ productId, qty, p }) => p && (

@@ -31,6 +31,7 @@ const sealedColumn: NavColumn = {
 };
 
 export const NAV: NavItem[] = [
+  { label: "nav.new", to: "/neuheiten" },
   {
     label: "nav.games",
     to: "/spiele",
@@ -60,6 +61,9 @@ export const NAV: NavItem[] = [
       { title: "nav.graded", to: "/graded", links: [{ label: "nav.graded", to: "/graded" }] },
     ],
   },
+  { label: "db.nav", to: "/karten" },
+  { label: "nav.preorders", to: "/pre-orders" },
+  { label: "nav.deals", to: "/angebote" },
   {
     label: "nav.accessories",
     to: "/zubehoer",
@@ -79,10 +83,6 @@ export const NAV: NavItem[] = [
       },
     ],
   },
-  { label: "db.nav", to: "/karten" },
-  { label: "nav.new", to: "/neuheiten" },
-  { label: "nav.deals", to: "/angebote" },
-  { label: "nav.preorders", to: "/pre-orders" },
   {
     label: "nav.events",
     to: "/events",

@@ -1,3 +1,4 @@
+import { LangFlag } from "../ui/LangFlag";
 import { FinishBadge, finishOf } from "../ui/Finish";
 import { useState } from "react";
 import { LuHeart, LuShoppingCart, LuCheck } from "react-icons/lu";
@@ -74,7 +75,7 @@ export function ProductTile({ product, className }: { product: Product; classNam
         <p className="flex items-center justify-between gap-2 text-[12px] text-faint">
           <span className="truncate">{t(`games.${product.game}`)}{product.set_name ? ` · ${product.set_name}` : ""}</span>
           {(product.card_language ?? product.product_language) && (
-            <span className="shrink-0 rounded-[5px] bg-sunken px-1.5 py-0.5 text-[10.5px] font-bold text-muted">{(product.card_language ?? product.product_language)!.toUpperCase()}</span>
+            <LangFlag code={product.card_language ?? product.product_language} className="shrink-0 rounded-[5px] bg-sunken px-1.5 py-0.5 text-[10.5px] text-muted" />
           )}
         </p>
         <h3 className="mt-0.5 line-clamp-2 text-[14px] font-bold leading-snug">

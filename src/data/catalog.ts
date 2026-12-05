@@ -172,10 +172,11 @@ export async function fetchCard(db: SupabaseClient, id: number) {
 }
 
 // ─── Collection ──────────────────────────────────────────────────
-export type Condition = "NM" | "EX" | "GD" | "LP" | "PO";
-export const CONDITIONS: Condition[] = ["NM", "EX", "GD", "LP", "PO"];
+export type Condition = "MT" | "NM" | "EX" | "GD" | "LP" | "PL" | "PO";
+export const CONDITIONS: Condition[] = ["MT", "NM", "EX", "GD", "LP", "PL", "PO"];
 
-export type CollectionItem = { card_id: number; condition: Condition; foil: boolean; quantity: number };
+/** lang = physical card language ("en", "de", "ja" …); "" = not known (entries from before languages were saved). */
+export type CollectionItem = { card_id: number; condition: Condition; foil: boolean; quantity: number; lang: string };
 
 export async function fetchMyItemsForCards(db: SupabaseClient, cardIds: number[]) {
   if (!cardIds.length) return { items: [] as CollectionItem[], wants: new Set<number>() };
@@ -184,7 +185,7 @@ export async function fetchMyItemsForCards(db: SupabaseClient, cardIds: number[]
   for (let i = 0; i < cardIds.length; i += 300) {
     const chunk = cardIds.slice(i, i + 300);
     const [a, b] = await Promise.all([
-      db.from("collection_items").select("card_id,condition,foil,quantity").in("card_id", chunk),
+      db.from("collection_items").select("card_id,condition,foil,quantity,lang").in("card_id", chunk),
       db.from("collection_wants").select("card_id").in("card_id", chunk),
     ]);
     if (a.error) throw a.error;
@@ -201,13 +202,13 @@ export async function setQuantity(db: SupabaseClient, userId: string, item: Coll
     const { error } = await db
       .from("collection_items")
       .delete()
-      .match({ user_id: userId, card_id: item.card_id, condition: item.condition, foil: item.foil });
+      .match({ user_id: userId, card_id: item.card_id, condition: item.condition, foil: item.foil, lang: item.lang ?? "" });
     if (error) throw error;
     return;
   }
   const { error } = await db
     .from("collection_items")
-    .upsert({ user_id: userId, ...item, updated_at: new Date().toISOString() }, { onConflict: "user_id,card_id,condition,foil" });
+    .upsert({ user_id: userId, ...item, lang: item.lang ?? "", updated_at: new Date().toISOString() }, { onConflict: "user_id,card_id,condition,foil,lang" });
   if (error) throw error;
 }
 
@@ -249,7 +250,7 @@ function flatten(raw: RawCard): CollectionEntry["card"] {
 /** Whole collection of the signed-in user with card, set and price. */
 export async function fetchMyCollection(db: SupabaseClient) {
   const [items, wants] = await Promise.all([
-    db.from("collection_items").select(`card_id,condition,foil,quantity,${EMBED}`).limit(5000),
+    db.from("collection_items").select(`card_id,condition,foil,quantity,lang,${EMBED}`).limit(5000),
     db.from("collection_wants").select(`card_id,${EMBED}`).limit(5000),
   ]);
   if (items.error) throw items.error;
@@ -261,42 +262,48 @@ export async function fetchMyCollection(db: SupabaseClient) {
   };
 }
 
-/** Card rarities of modern Pokémon sets, best first ("top hits"). */
-const TOP_RARITIES = ["Mega Hyper Rare", "Special illustration rare", "Hyper rare", "Secret Rare", "Illustration rare", "Ultra Rare", "Mega Attack Rare", "Double rare", "Holo Rare", "Rare Holo"];
+// ─── Featured cards (home banner) ─────────────────────────────────
+export type FeaturedCard = { id: number; card_id: number; position: number; visible: boolean; card: Pick<TcgCard, "id" | "name" | "names" | "number" | "rarity" | "image_small" | "image_large"> & { set: Pick<TcgSet, "id" | "name" | "names" | "name_noctaris"> } };
 
-export type TopHitSet = {
-  set: Pick<TcgSet, "id" | "name" | "names" | "name_noctaris" | "release_date">;
-  cards: Pick<TcgCard, "id" | "name" | "names" | "number" | "rarity" | "image_small" | "image_large">[];
-};
+export async function fetchFeatured(db: SupabaseClient, all = false): Promise<FeaturedCard[]> {
+  let q = db
+    .from("featured_cards")
+    .select("id,card_id,position,visible,card:tcg_cards!inner(id,name,names,number,rarity,image_small,image_large,set:tcg_sets!inner(id,name,names,name_noctaris))")
+    .order("position")
+    .order("id");
+  if (!all) q = q.eq("visible", true);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as unknown as FeaturedCard[];
+}
 
-/** The 3 best cards (rarest, then highest number) of each of the 3 newest Pokémon sets (EU) that have card images. */
-export async function fetchTopHitsBySet(db: SupabaseClient): Promise<TopHitSet[]> {
-  const { data: sets, error: e1 } = await db
-    .from("tcg_sets")
-    .select("id,name,names,name_noctaris,release_date")
-    .eq("game", "pokemon")
-    .eq("region", "eu")
-    .eq("lang", "en")
-    .gt("cards_available", 0)
-    .not("release_date", "is", null)
-    .order("release_date", { ascending: false })
-    .limit(6);
-  if (e1) throw e1;
-  const out: TopHitSet[] = [];
-  for (const set of sets ?? []) {
-    const { data, error } = await db
-      .from("tcg_cards")
-      .select("id,name,names,number,number_sort,rarity,image_small,image_large")
-      .eq("set_id", set.id)
-      .in("rarity", TOP_RARITIES)
-      .not("image_large", "is", null)
-      .limit(400);
-    if (error) throw error;
-    const cards = ((data ?? []) as (TopHitSet["cards"][number] & { number_sort: number | null })[])
-      .sort((a, b) => TOP_RARITIES.indexOf(a.rarity ?? "") - TOP_RARITIES.indexOf(b.rarity ?? "") || (b.number_sort ?? 0) - (a.number_sort ?? 0))
-      .slice(0, 3);
-    if (cards.length === 3) out.push({ set: set as TopHitSet["set"], cards });
-    if (out.length === 3) break;
+/** Gold cards (Hyper Rare) are never shown in the banner. */
+export const isGold = (rarity: string | null | undefined) => /hyper|gold/i.test(rarity ?? "");
+
+/**
+ * Cards for the first banner slide: the owner's picks (Admin → Featured cards); without picks,
+ * our own most expensive single cards in stock from €75 – no bulk, no gold cards.
+ */
+export async function fetchHeroCards(db: SupabaseClient): Promise<{ id: number | null; to: string; src: string; alt: string }[]> {
+  const picked = (await fetchFeatured(db).catch(() => [])).filter((f) => !isGold(f.card.rarity) && (f.card.image_large || f.card.image_small));
+  if (picked.length) {
+    return picked.slice(0, 3).map((f) => ({ id: f.card.id, to: `/karten/karte/${f.card.id}`, src: (f.card.image_large ?? f.card.image_small)!, alt: f.card.name }));
   }
-  return out;
+  const { data, error } = await db
+    .from("products")
+    .select("id,slug,name_de,name_en,price_cents,stock,status,sku,rarity,images,card_id,card:tcg_cards(image_large,image_small,rarity)")
+    .eq("kind", "single")
+    .in("status", ["active"])
+    .gt("stock", 0)
+    .gte("price_cents", 7500)
+    .order("price_cents", { ascending: false })
+    .limit(40);
+  if (error) throw error;
+  type Row = { id: string; slug: string; name_de: string; name_en: string | null; sku: string | null; rarity: string | null; images: string[] | null; card: { image_large: string | null; image_small: string | null; rarity: string | null } | null };
+  const seen = new Set<string>();
+  return ((data ?? []) as unknown as Row[])
+    .filter((p) => !(p.sku ?? "").startsWith("BULK:") && !isGold(p.rarity ?? p.card?.rarity))
+    .map((p) => ({ id: null, to: `/produkt/${p.slug}`, src: p.card?.image_large ?? p.card?.image_small ?? p.images?.[0] ?? "", alt: p.name_en ?? p.name_de }))
+    .filter((c) => c.src && !seen.has(c.src) && seen.add(c.src))
+    .slice(0, 3);
 }

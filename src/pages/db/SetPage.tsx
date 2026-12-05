@@ -4,6 +4,7 @@ import { Link } from "../../lib/router";
 import { useQuery } from "../../data/useQuery";
 import { fetchSet, fetchSetCards, localName, setCompleteness, type TcgCard } from "../../data/catalog";
 import { DbHeader } from "../../components/db/DbHeader";
+import { cardLanguages } from "../../components/ui/LangFlag";
 import { CardTile } from "../../components/db/CardTile";
 import { formatDate } from "../../components/db/Price";
 import { useMyCards } from "../../components/db/useMyCards";
@@ -75,6 +76,8 @@ export function SetPage({ id }: { id: number }) {
 
   if (setQ.status === "ok" && !setQ.data) return <Placeholder notFound />;
   const set = setQ.status === "ok" ? setQ.data : null;
+  // Quick "+" adds the copy in the site language (EU) or the set's language (Asian sets).
+  const quickLang = set ? (cardLanguages(set.game, set.region, set.lang).includes(lang) ? lang : cardLanguages(set.game, set.region, set.lang)[0]) : "";
   const owned = cards.filter((c) => my.ownedQty(c.id) > 0).length;
   const expected = set ? set.card_count_total ?? set.card_count_official : null;
   const completeness = set ? setCompleteness(set) : "unknown";
@@ -198,7 +201,7 @@ export function SetPage({ id }: { id: number }) {
                       owned={my.ownedQty(c.id)}
                       wanted={my.wants.has(c.id)}
                       signedIn={my.signedIn}
-                      onAdd={() => my.addOne(c.id)}
+                      onAdd={() => my.addOne(c.id, quickLang)}
                       onWant={() => my.toggleWant(c.id)}
                       shop={shop.stock.get(c.id) ?? null}
                       stockReady={shop.ready}

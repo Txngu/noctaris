@@ -2,6 +2,24 @@ import { useLocation, matchPath } from "./lib/router";
 import { TopBar } from "./components/layout/TopBar";
 import { Header } from "./components/layout/Header";
 import { MainNav } from "./components/layout/MainNav";
+import { useEffect as useEffectSticky, useState as useStateSticky } from "react";
+
+/** Header + main menu stay at the top while scrolling; the header gets compact once the page is scrolled. */
+function StickyTop() {
+  const [compact, setCompact] = useStateSticky(false);
+  useEffectSticky(() => {
+    const f = () => setCompact(window.scrollY > 120);
+    f();
+    window.addEventListener("scroll", f, { passive: true });
+    return () => window.removeEventListener("scroll", f);
+  }, []);
+  return (
+    <div className={`sticky top-0 z-40 bg-surface transition-shadow ${compact ? "shadow-[0_6px_18px_-12px_rgba(20,10,60,0.35)]" : ""}`}>
+      <Header compact={compact} />
+      <MainNav />
+    </div>
+  );
+}
 import { Footer } from "./components/layout/Footer";
 import { Home } from "./pages/Home";
 import { Placeholder } from "./pages/Placeholder";
@@ -75,8 +93,7 @@ export function App() {
         Zum Inhalt springen
       </button>
       <TopBar />
-      <Header />
-      <MainNav />
+      <StickyTop />
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
         <Page />
       </main>

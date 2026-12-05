@@ -29,9 +29,12 @@ export type ListingConfig = {
   initialKinds?: string[];
   /** Game landing page: the game's own hero instead of the standard banner. */
   heroGame?: TcgGame;
+  /** Sealed pages: chips for each product type, and the heading follows the chosen type. */
+  sealedTypes?: boolean;
 };
 
 const PER_PAGE = 24;
+const KIND_ORDER = ["booster_display", "elite_trainer_box", "booster_bundle", "booster_pack", "collection", "premium_collection", "special_collection", "tin", "mini_tin", "blister", "starter_deck", "theme_deck", "case", "other"];
 type Sort = "best" | "new" | "priceAsc" | "priceDesc" | "name" | "avail";
 type Avail = "in_stock" | "preorder" | "coming_soon";
 
@@ -119,6 +122,10 @@ export function Listing({ config }: { config: ListingConfig }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all, price, sets, kinds, games, avail, sort, lang, langs, brands, needle]);
 
+  // Sealed type chips: every type that has products here, in a fixed sensible order.
+  const sealedKinds = KIND_ORDER.filter((k) => all.some((p) => p.kind === k));
+  const kindPlural = (k: string) => (t(`kindsPlural.${k}`) !== `kindsPlural.${k}` ? t(`kindsPlural.${k}`) : t(`kinds.${k}`));
+
   const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const shown = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const multiGame = gameCounts.size > 1;
@@ -182,13 +189,41 @@ export function Listing({ config }: { config: ListingConfig }) {
       {config.heroGame ? (
         <GameHero game={config.heroGame} productCount={q.status === "ok" ? all.length : undefined} />
       ) : (
-        <PageHero crumbs={config.crumbs} titleA={config.titleA} titleB={config.titleB} text={config.text} art={config.art} />
+        <PageHero
+          crumbs={config.sealedTypes && kinds.length === 1 ? [...config.crumbs, { label: kindPlural(kinds[0]) }] : config.crumbs}
+          titleA={config.sealedTypes && kinds.length === 1 ? (config.scope.game ? `${t(`games.${config.scope.game}`)} ` : "") : config.titleA}
+          titleB={config.sealedTypes && kinds.length === 1 ? kindPlural(kinds[0]) : config.titleB}
+          text={config.text}
+          art={config.art}
+        />
       )}
 
       <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr] lg:py-8">
-        <aside className="hidden self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-4 lg:block">{panel}</aside>
+        <aside className="hidden self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px] lg:block">{panel}</aside>
 
         <div className="min-w-0">
+          {config.sealedTypes && sealedKinds.length > 1 && (
+            <div role="tablist" aria-label={t("list.type")} className="no-scrollbar -mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1">
+              {[null, ...sealedKinds].map((k) => {
+                const on = k ? kinds.length === 1 && kinds[0] === k : kinds.length === 0;
+                return (
+                  <button
+                    key={k ?? "all"}
+                    role="tab"
+                    aria-selected={on}
+                    onClick={() => setKinds(k ? [k] : [])}
+                    className={cn(
+                      "shrink-0 rounded-full border px-3.5 py-1.5 text-[13.5px] font-semibold transition",
+                      on ? "border-brand bg-brand text-white shadow-tile" : "border-line bg-surface text-ink hover:border-brand/40 hover:text-brand",
+                    )}
+                  >
+                    {k ? kindPlural(k) : t("list.sealedTypeAll")}
+                    <span className={cn("ml-1.5 text-[12px]", on ? "text-white/80" : "text-faint")}>{k ? kindCounts.get(k) ?? 0 : all.length}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-[16px] font-bold">{q.status === "ok" ? t("list.count", { n: filtered.length }) : " "}</p>
             <label className="relative order-last w-full sm:order-none sm:w-auto sm:min-w-[220px] sm:flex-1 md:max-w-xs">

@@ -6,12 +6,12 @@ import { ART } from "../../data/art";
 import { ButtonLink } from "../ui/Button";
 import { CardImage } from "../ui/CardImage";
 import { LogoMark } from "../layout/Logo";
-import { Link } from "../../lib/router";
 import { useQuery } from "../../data/useQuery";
-import { fetchTopHitsBySet, localName, type TopHitSet } from "../../data/catalog";
+import { fetchHeroCards } from "../../data/catalog";
+import { Link } from "../../lib/router";
 
-type Card = { src: string; alt: string };
-type Slide = { key: string; to: string; cards: [Card, Card, Card] };
+type Card = { src: string; alt: string; to?: string };
+type Slide = { key: string; to: string; cards: Card[] };
 
 // Text comes from i18n (hero.*, hero.s2*, hero.s3*). Artwork is placeholder card art.
 const SLIDES: Slide[] = [
@@ -21,7 +21,9 @@ const SLIDES: Slide[] = [
 ];
 
 /** The hero's placeholder scene: a soft dusk backdrop and a fan of three cards. */
-function Scene({ cards, active }: { cards: Slide["cards"]; active: boolean }) {
+function Scene({ cards, active }: { cards: Card[]; active: boolean }) {
+  // 3 cards: left, middle (biggest), right · 2 cards: left + right · 1 card: middle.
+  const slots = cards.length >= 3 ? [0, 1, 2] : cards.length === 2 ? [0, 2] : [1];
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
       {/* backdrop */}
@@ -31,9 +33,12 @@ function Scene({ cards, active }: { cards: Slide["cards"]; active: boolean }) {
 
       {/* card fan */}
       <div className="absolute right-[4%] top-1/2 hidden h-[78%] w-[46%] -translate-y-1/2 md:block lg:right-[7%]">
-        {cards.map((c, i) => (
+        {cards.slice(0, 3).map((c, k) => {
+          const i = slots[k];
+          const img = <CardImage src={c.src} alt={c.alt} eager className="size-full rounded-[inherit] bg-transparent" fit="cover" />;
+          return (
           <div
-            key={i}
+            key={k}
             className={cn(
               "absolute top-1/2 aspect-[63/88] h-[88%] rounded-[4.5%/3.2%] shadow-[0_30px_60px_-12px_rgb(40_20_110/0.45)] transition-all duration-700 ease-out",
               i === 0 && "left-[6%] z-0",
@@ -47,24 +52,29 @@ function Scene({ cards, active }: { cards: Slide["cards"]; active: boolean }) {
               opacity: active ? 1 : 0,
             }}
           >
-            <CardImage src={c.src} alt={c.alt} eager className="size-full rounded-[inherit] bg-transparent" fit="cover" />
+            {c.to ? <Link to={c.to} tabIndex={-1} className="pointer-events-auto block size-full rounded-[inherit] transition hover:brightness-105">{img}</Link> : img}
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
 }
 
 export function Hero() {
-  const { t, lang } = useI18n();
-  // Real top hits: the 3 best cards of each of the 3 newest Pokémon sets (one set per slide). Placeholder art until loaded.
-  const hits = useQuery("hero-top-hits", (db) => fetchTopHitsBySet(db));
-  const sets: TopHitSet[] = hits.status === "ok" ? hits.data : [];
-  const cardsOf = (n: number): Slide["cards"] => {
-    const h = sets[n];
-    if (!h) return SLIDES[n].cards;
-    return h.cards.map((c, k) => ({ src: c.image_large ?? c.image_small ?? SLIDES[n].cards[k].src, alt: localName(c, lang) })) as Slide["cards"];
+  const { t } = useI18n();
+  // Slide 1: featured cards picked in admin – or our most expensive cards in stock (≥ €75, no bulk, no gold).
+  // Slides 2 and 3 keep their cards from other games.
+  const hero = useQuery("hero-cards", (db) => fetchHeroCards(db));
+  const picks = hero.status === "ok" ? hero.data : [];
+  const cardsOf = (n: number): Card[] => {
+    if (n !== 0 || !picks.length) return SLIDES[n].cards;
+    // first pick = the big card in the middle
+    const c = picks.map((p) => ({ src: p.src, alt: p.alt, to: p.to }));
+    return c.length >= 3 ? [c[1], c[0], c[2]] : c;
   };
+
+
   const [i, setI] = useState(0);
   const paused = useRef(false);
   const go = useCallback((n: number) => setI((n + SLIDES.length) % SLIDES.length), []);
@@ -122,15 +132,6 @@ export function Hero() {
       >
         <LuChevronRight className="size-5" />
       </button>
-
-      {sets[i] && (
-        <Link
-          to={`/karten/set/${sets[i].set.id}`}
-          className="absolute bottom-12 right-[7%] z-20 hidden items-center gap-2 rounded-full bg-surface/90 px-3.5 py-1.5 text-[12.5px] font-semibold text-ink shadow-tile backdrop-blur transition hover:bg-surface md:flex"
-        >
-          <span className="text-brand">{t("hero.topHits")}</span> {localName(sets[i].set, lang)}
-        </Link>
-      )}
 
       <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 gap-2">
         {SLIDES.map((_, n) => (

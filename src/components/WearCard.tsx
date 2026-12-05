@@ -1,14 +1,16 @@
 /**
  * Drawn example card (our own illustration, not a photo) showing typical wear for one condition step.
- * NM clean · EX tiny white specks on corners · GD white edges + light scratches
- * LP stronger whitening, scratches, small dent · PO crease, stains, heavy wear.
+ * MT perfect · NM one tiny speck · EX specks on corners · GD white edges + light scratches
+ * LP stronger whitening, scratches, dent · PL + many scratches, bent corner, light stain · PO crease, stains, heavy wear.
  */
-export type WearLevel = "NM" | "EX" | "GD" | "LP" | "PO";
+export type WearLevel = "MT" | "NM" | "EX" | "GD" | "LP" | "PL" | "PO";
 
-const ORDER: WearLevel[] = ["NM", "EX", "GD", "LP", "PO"];
+const ORDER: WearLevel[] = ["MT", "NM", "EX", "GD", "LP", "PL", "PO"];
 
 export function WearCard({ level, className, zoom }: { level: WearLevel; className?: string; zoom?: "corner" | null }) {
-  const n = ORDER.indexOf(level); // 0 … 4
+  const lv = ORDER.indexOf(level); // 0 … 6
+  // Wear steps of the drawing: MT 0, NM 0.5 (one tiny speck), EX 1, GD 2, LP 3, PL 3.5, PO 4.
+  const n = [0, 0.5, 1, 2, 3, 3.5, 4][lv];
   const id = `w${level}${zoom ?? ""}`;
   const W = 252, H = 352;
   const view = zoom === "corner" ? "150 0 102 102" : `0 0 ${W} ${H}`;
@@ -40,6 +42,7 @@ export function WearCard({ level, className, zoom }: { level: WearLevel; classNa
         <rect x="24" y="300" width={W - 48} height="20" rx="3" fill="#fef3c7" />
 
         {/* EX+: tiny white specks on corners */}
+        {n === 0.5 && <circle cx={W - 6} cy={6} r={3.5} fill="#fff" stroke="#a8a29e" strokeWidth="0.6" opacity=".9" />}
         {n >= 1 && [[6, 6], [W - 6, 6], [6, H - 6], [W - 6, H - 6]].slice(0, n === 1 ? 2 : 4).map(([x, y], i) => (
           <circle key={i} cx={x} cy={y} r={n === 1 ? 6 : 7 + n * 2} fill="#fff" stroke="#a8a29e" strokeWidth="0.8" opacity=".95" />
         ))}
@@ -63,6 +66,17 @@ export function WearCard({ level, className, zoom }: { level: WearLevel; classNa
         )}
         {/* LP+: small dent */}
         {n >= 3 && <ellipse cx="190" cy="240" rx="10" ry="6" fill="#000" opacity=".12" filter={`url(#${id}blur)`} />}
+        {/* PL: many scratches, a small bent corner, a light stain */}
+        {n === 3.5 && (
+          <>
+            <g stroke="#fff" strokeLinecap="round" opacity=".85" strokeWidth="1.8" style={{ filter: "drop-shadow(0 0 0.6px #44403c)" }}>
+              <path d="M90 150 L220 170" /><path d="M30 90 L110 60" /><path d="M150 270 L225 300" />
+            </g>
+            <circle cx="70" cy="290" r="18" fill="#a16207" opacity=".15" filter={`url(#${id}blur)`} />
+            <path d={`M${W - 22} 0 L${W} 0 L${W} 22 Z`} fill="#e7e5e4" />
+            <path d={`M${W - 22} 0 L${W} 22`} stroke="#78716c" strokeWidth="1.2" />
+          </>
+        )}
         {/* PO: crease, stain, bent corner */}
         {n >= 4 && (
           <>

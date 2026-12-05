@@ -1,3 +1,5 @@
+import { LangFlag, langKey } from "../../components/ui/LangFlag";
+import { langLabel } from "../../components/db/games";
 import { FinishBadge, FinishSheen, finishOf } from "../../components/ui/Finish";
 import { term } from "../../data/terms";
 import { useEffect, useMemo, useState } from "react";
@@ -37,7 +39,7 @@ function Chips({ p }: { p: Product }) {
   return (
     <span className="flex flex-wrap gap-1">
       {p.condition && <span className="rounded-[5px] bg-ok/12 px-1.5 py-0.5 text-[11px] font-bold text-ok">{p.condition}</span>}
-      {p.card_language && <span className="rounded-[5px] bg-sunken px-1.5 py-0.5 text-[11px] font-bold text-muted">{p.card_language}</span>}
+      {p.card_language && <LangFlag code={p.card_language} className="rounded-[5px] bg-sunken px-1.5 py-0.5 text-[11px] text-muted" />}
       {p.grader && <span className="rounded-[5px] bg-tint px-1.5 py-0.5 text-[11px] font-bold text-tint-ink">{p.grader} {p.grade}</span>}
       {p.variant && <FinishBadge finish={finishOf(p.variant)} label={finishOf(p.variant) ? null : p.variant} />}
     </span>
@@ -189,7 +191,7 @@ export function Singles() {
       </div>
 
       <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr]">
-        <aside className="self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-4">
+        <aside className="self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px]">
           <div className="mb-4 flex items-center justify-between">
             <p className="text-[17px] font-bold">{t("list.filter")}</p>
             <button onClick={reset} className="text-[13px] font-semibold text-brand hover:underline">{t("list.reset")}</button>
@@ -199,14 +201,14 @@ export function Singles() {
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("singles.searchName")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10" />
             <LuSearch className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
           </label>
+          {langCounts.size > 0 && <FilterGroup title={t("singles.language")}><CheckList options={[...langCounts].map(([v, n]) => ({ value: v, label: `${v.toUpperCase()} – ${langLabel(langKey(v), lang)}`, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} /></FilterGroup>}
+          {condCounts.size > 0 && <FilterGroup title={t("singles.condition")}><Link to="/zustaende" className="mb-2 block text-[12.5px] font-semibold text-brand hover:underline">{t("cond.howWeGrade")}</Link><CheckList options={[...condCounts].sort(condOrder).map(([v, n]) => ({ value: v, label: t(`condName.${v}`) !== `condName.${v}` ? `${v} – ${t(`condName.${v}`)}` : v, count: n }))} selected={conds} onToggle={toggle(conds, setConds)} /></FilterGroup>}
           <FilterGroup title={t("list.set")}>
             <Select label={t("singles.chooseSet")} value={setFilter} onChange={setSetFilter}>
               <option value="">{t("singles.chooseSet")}</option>
               {[...setCounts].sort((a, b) => a[0].localeCompare(b[0])).map(([s, n]) => <option key={s} value={s}>{s} ({n})</option>)}
             </Select>
           </FilterGroup>
-          {langCounts.size > 0 && <FilterGroup title={t("singles.language")}><CheckList options={[...langCounts].map(([v, n]) => ({ value: v, label: v, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} /></FilterGroup>}
-          {condCounts.size > 0 && <FilterGroup title={t("singles.condition")}><Link to="/zustaende" className="mb-2 block text-[12.5px] font-semibold text-brand hover:underline">{t("cond.howWeGrade")}</Link><CheckList options={[...condCounts].sort(condOrder).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={conds} onToggle={toggle(conds, setConds)} /></FilterGroup>}
           {rarCounts.size > 0 && <FilterGroup title={t("singles.rarity")}><CheckList options={[...rarCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={rars} onToggle={toggle(rars, setRars)} initial={5} /></FilterGroup>}
           {inGame.length > 0 && <FilterGroup title={t("list.price")}><PriceRange min={0} max={maxPrice} value={price[1] ? price : [0, maxPrice]} onChange={setPrice} /></FilterGroup>}
         </aside>

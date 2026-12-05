@@ -49,7 +49,7 @@ function SelfCheck() {
   );
 }
 
-const LEVELS: WearLevel[] = ["NM", "EX", "GD", "LP", "PO"];
+const LEVELS: WearLevel[] = ["MT", "NM", "EX", "GD", "LP", "PL", "PO"];
 const DEFECTS = ["whitening", "corners", "scratches", "clouding", "dent", "bend", "crease", "stain", "water", "ink", "altered"] as const;
 
 /** See a card in each condition: drawn example (or our real photos), next to a Near Mint card, plus a corner close-up. */
@@ -120,7 +120,7 @@ function Glossary() {
   );
 }
 
-const TONE: Record<string, string> = { NM: "bg-ok", EX: "bg-[#4fa36a]", GD: "bg-[#c9a227]", LP: "bg-[#d97b2b]", PO: "bg-sale" };
+const TONE: Record<string, string> = { MT: "bg-[#15803d]", NM: "bg-ok", EX: "bg-[#4fa36a]", GD: "bg-[#c9a227]", LP: "bg-[#d97b2b]", PL: "bg-[#dc5f2b]", PO: "bg-sale" };
 
 /** Noctaris' own condition scale – texts come from admin (only confirmed ones are public). */
 export function ConditionGuide() {
@@ -156,7 +156,7 @@ export function ConditionGuide() {
             </ol>
             <ul className="mt-6 space-y-4">
               {rows.map((r) => (
-                <li key={r.code} id={`cond-${r.code}`} className="scroll-mt-24">
+                <li key={r.code} id={`cond-${r.code}`} className="scroll-mt-40">
                  <details open className="group rounded-tile border border-line bg-surface p-5 shadow-tile md:p-6">
                   <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 [&::-webkit-details-marker]:hidden">
                     <span className={cn("grid h-12 min-w-12 place-items-center rounded-[12px] px-2 text-[17px] font-extrabold text-white", TONE[r.code] ?? "bg-brand")}>{r.code}</span>

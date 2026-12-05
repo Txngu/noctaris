@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { LuCamera, LuCheck, LuShoppingCart, LuX, LuCameraOff } from "react-icons/lu";
+import { useEffect, useMemo, useState } from "react";
+import { LuCamera, LuCheck, LuShoppingCart, LuX, LuCameraOff, LuCircleDashed } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
 import { useStore } from "../../lib/store";
@@ -10,8 +10,10 @@ import { fetchCardOffers } from "../../data/shop";
 import { availability, canBuy, type Product } from "../../data/types";
 import { langLabel } from "../db/games";
 import { FinishBadge, FinishSheen, finishOf } from "../ui/Finish";
+import { LangFlag, langKey } from "../ui/LangFlag";
+import { useMyCards } from "../db/useMyCards";
 
-const COND_ORDER = ["NM", "EX", "GD", "LP", "PO", "MP", "HP", "DMG"];
+const COND_ORDER = ["MT", "NM", "EX", "GD", "LP", "PL", "PO", "MP", "HP", "DMG"];
 /** Pokémon EU cards exist in these three printings at Noctaris. */
 const EU_LANGS = ["EN", "DE", "FR"];
 
@@ -94,6 +96,25 @@ function AddButton({ offer }: { offer: Product }) {
   );
 }
 
+/** Collection status for one card language (signed-in customers only). */
+export function OwnedBadge({ owned, long = false }: { owned: boolean; long?: boolean }) {
+  const { t } = useI18n();
+  const text = owned ? t("coll.haveIt") : t("coll.missingIt");
+  return (
+    <span
+      title={text}
+      className={cn(
+        "mt-1 flex w-fit items-center gap-1 rounded-[6px] px-1.5 py-0.5 font-semibold",
+        long ? "text-[13px]" : "text-[11px]",
+        owned ? "bg-ok/12 text-ok" : "bg-[#f59e0b]/12 text-[#b45309] dark:text-low",
+      )}
+    >
+      {owned ? <LuCheck className="size-3.5" /> : <LuCircleDashed className="size-3.5" />}
+      {long ? text : owned ? t("coll.haveShort") : t("coll.missingShort")}
+    </span>
+  );
+}
+
 /**
  * Table of every copy of a card we sell: language, condition, real photo, price, stock.
  * Used on the shop's single-card page and in the card database.
@@ -102,6 +123,9 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
   const { t, lang } = useI18n();
   const { cart } = useStore();
   const q = useQuery(`offers-${cardId}`, (db) => fetchCardOffers(db, cardId), { cache: false });
+  // Signed-in customers: do they already own this card in exactly this language? (never shown to guests)
+  const ids = useMemo(() => [cardId], [cardId]);
+  const my = useMyCards(ids);
 
   if (q.status === "offline") return null;
   if (q.status === "loading") return <div className="h-40 animate-pulse rounded-tile bg-sunken" aria-busy="true" />;
@@ -158,7 +182,7 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
                 )}
               >
                 {has && <LuCheck className="size-3.5" />}
-                {l}
+                <LangFlag code={l} />
               </span>
             );
           })}
@@ -201,9 +225,10 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
                   <tr key={o.id} className={cn(current && "bg-tint/50")}>
                     <td className="border-b border-line py-2.5 pr-3">
                       <span className="inline-flex items-center gap-2">
-                        <span className="rounded-[6px] bg-sunken px-1.5 py-0.5 text-[11.5px] font-bold">{l || "—"}</span>
+                        {l ? <LangFlag code={l} className="rounded-[6px] bg-sunken px-1.5 py-0.5 text-[11.5px]" /> : <span className="rounded-[6px] bg-sunken px-1.5 py-0.5 text-[11.5px] font-bold">—</span>}
                         <span className="hidden text-muted sm:inline">{l ? langLabel(l, lang) : ""}</span>
                       </span>
+                      {my.signedIn && l && <OwnedBadge owned={my.ownedIn(cardId, langKey(l)) > 0} />}
                     </td>
                     <td className="border-b border-line py-2.5 pr-3 font-semibold" title={o.condition ? t(`pdp.cond${o.condition}`) : undefined}>
                       <Link to="/zustaende" className="hover:text-brand">{cond}</Link>

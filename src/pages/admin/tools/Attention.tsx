@@ -7,7 +7,7 @@ import { CardImage } from "../../../components/ui/CardImage";
 import { button } from "../../../components/ui/Button";
 import { formatPrice } from "../../../lib/format";
 
-/** Old condition codes from before the NM · EX · GD · LP · PO scale. */
+/** Old condition codes from before the MT · NM · EX · GD · LP · PL · PO scale. */
 export const LEGACY_CONDITIONS = ["MP", "HP", "DMG"];
 
 type Row = { id: string; name_de: string; sku: string | null; condition: string; set_name: string | null; card_number: string | null; images: string[] | null; stock: number; price_cents: number; status: string };
@@ -63,7 +63,7 @@ export function Attention() {
       <header>
         <h1 className="flex items-center gap-2 text-[24px] font-extrabold tracking-tight"><LuTriangleAlert className="size-6 text-sale" /> Needs attention</h1>
         <p className="mt-1 text-[14px] text-muted">
-          These products still use an old condition (MP, HP or DMG) that is not on the new scale NM · EX · GD · LP · PO. Look at the card and pick the right new condition. Nothing is changed automatically.
+          These products still use an old condition (MP, HP or DMG) that is not on the new scale MT · NM · EX · GD · LP · PL · PO. Look at the card and pick the right new condition. Nothing is changed automatically.
         </p>
       </header>
       {err && <p className="rounded-[8px] bg-sale/10 px-3 py-2 text-[13.5px] text-sale">{err}</p>}

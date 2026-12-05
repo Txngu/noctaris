@@ -12,6 +12,7 @@ import { NoTranslation } from "../../components/db/NoTranslation";
 import { CardOffers } from "../../components/shop/CardOffers";
 import { AddToBinder } from "../../components/db/AddToBinder";
 import { useShopStock } from "../../components/db/useShopStock";
+import { LangFlag, cardLanguages } from "../../components/ui/LangFlag";
 import { term } from "../../data/terms";
 import { FinishBadge, FinishSheen, finishOf, printingsOf } from "../../components/ui/Finish";
 import { StateNotice } from "../../components/ui/StateNotice";
@@ -51,8 +52,9 @@ function OurPricePanel({ cardId }: { cardId: number }) {
   );
 }
 
-function CollectionBox({ cardId }: { cardId: number }) {
-  const { t } = useI18n();
+function CollectionBox({ cardId, langs }: { cardId: number; langs: string[] }) {
+  const { t, lang } = useI18n();
+  const [cardLang, setCardLang] = useState(() => (langs.includes(lang) ? lang : langs[0] ?? ""));
   const ids = useMemo(() => [cardId], [cardId]);
   const my = useMyCards(ids);
   const [cond, setCond] = useState<Condition>("NM");
@@ -68,7 +70,7 @@ function CollectionBox({ cardId }: { cardId: number }) {
   }
   const mine = my.items.filter((i) => i.card_id === cardId);
   const wanted = my.wants.has(cardId);
-  const existing = mine.find((i) => i.condition === cond && i.foil === foil);
+  const existing = mine.find((i) => i.condition === cond && i.foil === foil && (i.lang ?? "") === cardLang);
 
   return (
     <div className="rounded-tile border border-line bg-surface p-5">
@@ -87,8 +89,25 @@ function CollectionBox({ cardId }: { cardId: number }) {
       {mine.length > 0 && (
         <ul className="mt-4 divide-y divide-line rounded-[8px] border border-line">
           {mine.map((i) => (
-            <li key={`${i.condition}-${i.foil}`} className="flex items-center justify-between gap-3 px-3 py-2">
-              <span className="text-[13.5px] font-semibold">
+            <li key={`${i.condition}-${i.foil}-${i.lang}`} className="flex items-center justify-between gap-3 px-3 py-2">
+              <span className="flex items-center gap-2 text-[13.5px] font-semibold">
+                {i.lang ? <LangFlag code={i.lang} /> : (
+                  <select
+                    value=""
+                    aria-label={t("coll.setLanguage")}
+                    onChange={async (e) => {
+                      const l = e.target.value;
+                      if (!l) return;
+                      const into = mine.find((x) => x.condition === i.condition && x.foil === i.foil && x.lang === l);
+                      await my.save({ ...i, quantity: 0 });
+                      await my.save({ ...i, lang: l, quantity: i.quantity + (into?.quantity ?? 0) });
+                    }}
+                    className="h-7 rounded-[6px] border border-dashed border-line bg-surface px-1 text-[12px] font-normal text-muted"
+                  >
+                    <option value="">{t("coll.langUnknown")} – {t("coll.setLanguage")}</option>
+                    {langs.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
+                  </select>
+                )}
                 {i.condition}
                 {i.foil && <span className="ml-1.5 rounded bg-tint px-1.5 py-0.5 text-[11px] text-tint-ink">{t("db.foil")}</span>}
               </span>
@@ -107,6 +126,11 @@ function CollectionBox({ cardId }: { cardId: number }) {
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
+        {langs.length > 1 && (
+          <Select label={t("coll.cardLanguage")} value={cardLang} onChange={setCardLang} className="w-28">
+            {langs.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
+          </Select>
+        )}
         <Select label={t("db.condition")} value={cond} onChange={(v) => setCond(v as Condition)} className="w-28">
           {CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
         </Select>
@@ -115,7 +139,7 @@ function CollectionBox({ cardId }: { cardId: number }) {
           {t("db.foil")}
         </label>
         <button
-          onClick={() => my.save({ card_id: cardId, condition: cond, foil, quantity: (existing?.quantity ?? 0) + 1 })}
+          onClick={() => my.save({ card_id: cardId, condition: cond, foil, lang: cardLang, quantity: (existing?.quantity ?? 0) + 1 })}
           className={cn(button({ size: "md" }), "flex-1")}
         >
           <LuPlus className="size-4" /> {t("db.add")}
@@ -213,7 +237,7 @@ export function CardPage({ id }: { id: number }) {
           {/* Only our own prices are ever shown – no market prices, not even for admins. */}
           <OurPricePanel cardId={card.id} />
           <CardOffers cardId={card.id} region={set?.region ?? null} game={card.game} />
-          <CollectionBox cardId={card.id} />
+          <CollectionBox cardId={card.id} langs={cardLanguages(card.game, set?.region, set?.lang)} />
           {details.length > 0 && (
             <div className="rounded-tile border border-line bg-surface p-5">
               <p className="text-[15px] font-bold">{t("db.details")}</p>

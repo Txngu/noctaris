@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   LuHouse, LuChevronRight, LuChevronLeft, LuMaximize2, LuMinus, LuPlus, LuShoppingCart, LuHeart, LuShieldCheck,
   LuTruck, LuPackage, LuCheck, LuArrowLeft, LuArrowRight, LuX, LuBadgeCheck, LuStar,
@@ -22,7 +22,9 @@ import { GAME_STYLE } from "../../components/db/games";
 import { formatDate } from "../../components/db/Price";
 import { cn } from "../../lib/cn";
 import { Placeholder } from "../Placeholder";
-import { CardOffers } from "../../components/shop/CardOffers";
+import { CardOffers, OwnedBadge } from "../../components/shop/CardOffers";
+import { LangFlag, langKey } from "../../components/ui/LangFlag";
+import { useMyCards } from "../../components/db/useMyCards";
 import { fetchCard, localName } from "../../data/catalog";
 
 type CardData = Awaited<ReturnType<typeof fetchCard>>;
@@ -177,6 +179,20 @@ function Trust() {
   );
 }
 
+/** "Die fehlt / Die hast du bereits in deiner Sammlung" for exactly this card and language – signed-in customers only. */
+function MyCopyStatus({ cardId, cardLang }: { cardId: number; cardLang: string | null | undefined }) {
+  const ids = useMemo(() => [cardId], [cardId]);
+  const my = useMyCards(ids);
+  const l = langKey(cardLang);
+  if (!my.signedIn || !l) return null;
+  return (
+    <div className="mt-3 flex items-center gap-2">
+      <LangFlag code={l} className="text-[12.5px]" />
+      <OwnedBadge owned={my.ownedIn(cardId, l) > 0} long />
+    </div>
+  );
+}
+
 /** Single card linked to the card database: official image, market price and every copy we sell. */
 function SingleCardSide({ p, card }: { p: ProductFull; card: CardData | null }) {
   const { t, lang } = useI18n();
@@ -193,6 +209,7 @@ function SingleCardSide({ p, card }: { p: ProductFull; card: CardData | null }) 
       <h1 className="mt-1.5 text-[28px] font-extrabold leading-tight tracking-tight md:text-[32px]">{name}</h1>
       {meta.length > 0 && <p className="mt-2 text-[14px] text-muted">{meta.join(" · ")}</p>}
       {pick(p, "subtitle", lang) && <p className="mt-3 text-[15px] leading-relaxed text-muted">{pick(p, "subtitle", lang)}</p>}
+      {p.card_id && <MyCopyStatus cardId={p.card_id} cardLang={p.card_language} />}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-sunken/70 px-4 py-3 text-[13.5px]">
         <Link to="/zustaende" className="font-semibold text-brand hover:underline">{t("cond.howWeGrade")}</Link>
