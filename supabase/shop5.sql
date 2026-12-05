@@ -2,6 +2,13 @@
 --   1. English names from Noctaris for Asian sets (shown with the label "Name von Noctaris").
 --   2. Second image source: where a card image came from (shown on the card page).
 
+-- Stops with a clear message if shop4.sql has not been run yet.
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'tcg_cards' and column_name = 'image_admin') then
+    raise exception 'Please run shop3.sql and shop4.sql first, then shop5.sql again.';
+  end if;
+end $$;
+
 -- ─── 1. Asian set names from Noctaris ──────────────────────────
 alter table public.tcg_sets add column if not exists name_noctaris text;
 

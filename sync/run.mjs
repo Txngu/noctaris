@@ -31,4 +31,7 @@ for (const name of sources) {
 
 const { error } = await db.rpc("tcg_after_sync");
 if (error) console.error("after_sync failed:", error.message);
+// English names for Asian sets (checked list from shop6.sql) – also for newly synced sets/languages.
+const { error: e2 } = await db.rpc("apply_as_set_names");
+if (e2) console.error("apply_as_set_names failed:", e2.message);
 process.exit(failed === sources.length ? 1 : 0);
