@@ -122,6 +122,36 @@ async function fillAs(cards, log) {
   return n;
 }
 
+// ─── EU set logos/symbols that TCGdex lacks (trainer kits, promos …) ─────
+async function fillSetLogos(log) {
+  const { data: missing, error } = await db
+    .from("tcg_sets")
+    .select("id,external_id,code,name,release_date,card_count_total,logo_url,symbol_url")
+    .eq("game", "pokemon").eq("region", "eu").eq("logo_admin", false)
+    .or("logo_url.is.null,symbol_url.is.null");
+  if (error) { log(`  set logos skipped: ${error.message}`); return 0; }
+  if (!missing?.length) return 0;
+  const sets = (await getJson(`${RAW}/sets/en.json`)) ?? [];
+  let n = 0;
+  for (const s of missing) {
+    const cands = sets.filter(
+      (p) =>
+        p.id === s.external_id || p.id === s.external_id.replace(".", "pt") ||
+        (s.code && p.ptcgoCode === s.code && norm(p.name) === norm(s.name)) ||
+        norm(p.name) === norm(s.name),
+    );
+    if (cands.length !== 1) continue; // only an unambiguous match
+    const img = cands[0].images ?? {};
+    const patch = {};
+    if (!s.logo_url && img.logo) patch.logo_url = img.logo;
+    if (!s.symbol_url && img.symbol) patch.symbol_url = img.symbol;
+    if (!Object.keys(patch).length) continue;
+    const { error: e2 } = await db.from("tcg_sets").update({ ...patch, logo_note: "pokemontcg" }).eq("id", s.id).eq("logo_admin", false);
+    if (!e2) n++;
+  }
+  return n;
+}
+
 export async function sync(log) {
   const cards = await missingCards();
   const eu = cards.filter((c) => c.set.region === "eu");
@@ -131,5 +161,7 @@ export async function sync(log) {
   log(`  EU: ${a} filled from the Pokémon TCG API data`);
   const b = await fillAs(as, log);
   log(`  AS: ${b} filled from the same card in another Asian language`);
+  const c = await fillSetLogos(log);
+  log(`  EU set logos/symbols filled: ${c}`);
   return { sets: null, cards: a + b, prices: 0, still_missing: cards.length - a - b };
 }
