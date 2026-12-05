@@ -1,11 +1,5 @@
-import { useMemo } from "react";
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
-import { formatPrice } from "../../lib/format";
-import { useQuery } from "../../data/useQuery";
-import { fetchTopHits, localName } from "../../data/catalog";
-import { useShopStock } from "../db/useShopStock";
-import { CardImage } from "../ui/CardImage";
 
 /** Games Noctaris sells – typographic placeholders for the official game logos. */
 const ITEMS = [
@@ -35,34 +29,6 @@ function Marquee({ children, seconds, reverse, label, repeat = 1 }: { children: 
   );
 }
 
-/** Top hits of the newest Pokémon sets, scrolling. Our price where we have the card. */
-function TopHits() {
-  const { t, lang } = useI18n();
-  const q = useQuery("top-hits", (db) => fetchTopHits(db));
-  const cards = q.status === "ok" ? q.data : [];
-  const ids = useMemo(() => cards.map((c) => c.id), [cards]);
-  const shop = useShopStock(ids);
-  if (cards.length < 4) return null; // nothing real to show yet
-  return (
-    <div className="mt-6">
-      <p className="container-x text-[12px] font-bold uppercase tracking-[0.18em] text-faint">{t("brands.topHits")}</p>
-      <Marquee seconds={Math.max(40, cards.length * 4) * Math.ceil(16 / cards.length)} repeat={Math.ceil(16 / cards.length)} reverse label={t("brands.topHits")}>
-        {cards.map((c) => {
-          const offer = shop.stock.get(c.id);
-          return (
-            <Link key={c.id} to={`/karten/karte/${c.id}`} className="mx-2.5 my-3 flex w-[132px] shrink-0 flex-col rounded-[10px] p-1.5 transition hover:-translate-y-1 hover:bg-surface hover:shadow-tile">
-              <CardImage src={c.image_small} alt={localName(c, lang)} fit="cover" className="aspect-[63/88] rounded-[5px] shadow-[0_8px_16px_-10px_rgba(20,10,60,0.5)]" />
-              <span className="mt-1.5 truncate text-[12.5px] font-bold">{localName(c, lang)}</span>
-              <span className="truncate text-[11px] text-muted">{localName(c.set, lang)}</span>
-              {offer && <span className="text-[12px] font-extrabold text-ok">{t("db.fromPrice", { price: formatPrice(offer.minCents, lang) })}</span>}
-            </Link>
-          );
-        })}
-      </Marquee>
-    </div>
-  );
-}
-
 export function GameStrip() {
   const { t } = useI18n();
   return (
@@ -79,7 +45,6 @@ export function GameStrip() {
           </Link>
         ))}
       </Marquee>
-      <TopHits />
     </section>
   );
 }

@@ -261,11 +261,16 @@ export async function fetchMyCollection(db: SupabaseClient) {
   };
 }
 
-/** Rarest card types of modern Pokémon sets, best first ("top hits"). */
-const TOP_RARITIES = ["Mega Hyper Rare", "Special illustration rare", "Hyper rare", "Illustration rare"];
+/** Card rarities of modern Pokémon sets, best first ("top hits"). */
+const TOP_RARITIES = ["Mega Hyper Rare", "Special illustration rare", "Hyper rare", "Secret Rare", "Illustration rare", "Ultra Rare", "Mega Attack Rare", "Double rare", "Holo Rare", "Rare Holo"];
 
-/** Top hits of the newest Pokémon sets (EU): the rarest cards of the 3 latest sets that have cards and images. */
-export async function fetchTopHits(db: SupabaseClient, limit = 18) {
+export type TopHitSet = {
+  set: Pick<TcgSet, "id" | "name" | "names" | "name_noctaris" | "release_date">;
+  cards: Pick<TcgCard, "id" | "name" | "names" | "number" | "rarity" | "image_small" | "image_large">[];
+};
+
+/** The 3 best cards (rarest, then highest number) of each of the 3 newest Pokémon sets (EU) that have card images. */
+export async function fetchTopHitsBySet(db: SupabaseClient): Promise<TopHitSet[]> {
   const { data: sets, error: e1 } = await db
     .from("tcg_sets")
     .select("id,name,names,name_noctaris,release_date")
@@ -275,20 +280,23 @@ export async function fetchTopHits(db: SupabaseClient, limit = 18) {
     .gt("cards_available", 0)
     .not("release_date", "is", null)
     .order("release_date", { ascending: false })
-    .limit(3);
+    .limit(6);
   if (e1) throw e1;
-  if (!sets?.length) return [];
-  const { data, error } = await db
-    .from("tcg_cards")
-    .select("id,name,names,number,number_sort,rarity,image_small,image_large,set_id")
-    .in("set_id", sets.map((s) => s.id))
-    .in("rarity", TOP_RARITIES)
-    .not("image_small", "is", null)
-    .limit(300);
-  if (error) throw error;
-  const setOf = new Map(sets.map((s, i) => [s.id, { set: s as Pick<TcgSet, "id" | "name" | "names" | "name_noctaris">, age: i }]));
-  return ((data ?? []) as Pick<TcgCard, "id" | "name" | "names" | "number" | "number_sort" | "rarity" | "image_small" | "image_large" | "set_id">[])
-    .map((c) => ({ ...c, set: setOf.get(c.set_id)!.set, age: setOf.get(c.set_id)!.age, rank: TOP_RARITIES.indexOf(c.rarity ?? "") }))
-    .sort((a, b) => a.rank - b.rank || a.age - b.age || (b.number_sort ?? 0) - (a.number_sort ?? 0))
-    .slice(0, limit);
+  const out: TopHitSet[] = [];
+  for (const set of sets ?? []) {
+    const { data, error } = await db
+      .from("tcg_cards")
+      .select("id,name,names,number,number_sort,rarity,image_small,image_large")
+      .eq("set_id", set.id)
+      .in("rarity", TOP_RARITIES)
+      .not("image_large", "is", null)
+      .limit(400);
+    if (error) throw error;
+    const cards = ((data ?? []) as (TopHitSet["cards"][number] & { number_sort: number | null })[])
+      .sort((a, b) => TOP_RARITIES.indexOf(a.rarity ?? "") - TOP_RARITIES.indexOf(b.rarity ?? "") || (b.number_sort ?? 0) - (a.number_sort ?? 0))
+      .slice(0, 3);
+    if (cards.length === 3) out.push({ set: set as TopHitSet["set"], cards });
+    if (out.length === 3) break;
+  }
+  return out;
 }

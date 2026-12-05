@@ -6,6 +6,9 @@ import { ART } from "../../data/art";
 import { ButtonLink } from "../ui/Button";
 import { CardImage } from "../ui/CardImage";
 import { LogoMark } from "../layout/Logo";
+import { Link } from "../../lib/router";
+import { useQuery } from "../../data/useQuery";
+import { fetchTopHitsBySet, localName, type TopHitSet } from "../../data/catalog";
 
 type Card = { src: string; alt: string };
 type Slide = { key: string; to: string; cards: [Card, Card, Card] };
@@ -53,7 +56,15 @@ function Scene({ cards, active }: { cards: Slide["cards"]; active: boolean }) {
 }
 
 export function Hero() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  // Real top hits: the 3 best cards of each of the 3 newest Pokémon sets (one set per slide). Placeholder art until loaded.
+  const hits = useQuery("hero-top-hits", (db) => fetchTopHitsBySet(db));
+  const sets: TopHitSet[] = hits.status === "ok" ? hits.data : [];
+  const cardsOf = (n: number): Slide["cards"] => {
+    const h = sets[n];
+    if (!h) return SLIDES[n].cards;
+    return h.cards.map((c, k) => ({ src: c.image_large ?? c.image_small ?? SLIDES[n].cards[k].src, alt: localName(c, lang) })) as Slide["cards"];
+  };
   const [i, setI] = useState(0);
   const paused = useRef(false);
   const go = useCallback((n: number) => setI((n + SLIDES.length) % SLIDES.length), []);
@@ -77,7 +88,7 @@ export function Hero() {
     >
       {SLIDES.map((s, n) => (
         <div key={n} className={cn("absolute inset-0 transition-opacity duration-700", n === i ? "opacity-100" : "opacity-0")}>
-          <Scene cards={s.cards} active={n === i} />
+          <Scene cards={cardsOf(n)} active={n === i} />
         </div>
       ))}
 
@@ -111,6 +122,15 @@ export function Hero() {
       >
         <LuChevronRight className="size-5" />
       </button>
+
+      {sets[i] && (
+        <Link
+          to={`/karten/set/${sets[i].set.id}`}
+          className="absolute bottom-12 right-[7%] z-20 hidden items-center gap-2 rounded-full bg-surface/90 px-3.5 py-1.5 text-[12.5px] font-semibold text-ink shadow-tile backdrop-blur transition hover:bg-surface md:flex"
+        >
+          <span className="text-brand">{t("hero.topHits")}</span> {localName(sets[i].set, lang)}
+        </Link>
+      )}
 
       <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 gap-2">
         {SLIDES.map((_, n) => (

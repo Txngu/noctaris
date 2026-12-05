@@ -55,6 +55,7 @@ const de = {
     riftbound: "Riftbound",
   },
   hero: {
+    topHits: "Top-Hits:",
     kicker: "Trading Cards. More than a hobby.",
     title1: "Deine Welt",
     title2a: "der ",
@@ -117,7 +118,6 @@ const de = {
     accText: "Premium-Zubehör für Sammler. Binder, Sleeves, Deckboxen und mehr.",
     accCta: "Jetzt ansehen",
   },
-  brands: { topHits: "Top-Hits der neuesten Pokémon-Sets" },
   product: {
     onlyLeft: "Nur noch {n}",
     addToCart: "In den Warenkorb",

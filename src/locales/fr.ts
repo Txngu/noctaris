@@ -57,6 +57,7 @@ const fr: Dict = {
     riftbound: "Riftbound",
   },
   hero: {
+    topHits: "Top hits :",
     kicker: "Trading Cards. More than a hobby.",
     title1: "Ton univers",
     title2a: "des ",
@@ -114,7 +115,6 @@ const fr: Dict = {
     accText: "Accessoires premium pour collectionneurs. Classeurs, sleeves, deck boxes et plus.",
     accCta: "Voir",
   },
-  brands: { topHits: "Top hits des derniers sets Pokémon" },
   product: {
     onlyLeft: "Plus que {n}",
     addToCart: "Ajouter au panier",
