@@ -260,3 +260,35 @@ export async function fetchMyCollection(db: SupabaseClient) {
     wants: (wants.data as unknown as { card_id: number; card: RawCard }[]).map((r) => ({ card_id: r.card_id, card: flatten(r.card) })),
   };
 }
+
+/** Rarest card types of modern Pokémon sets, best first ("top hits"). */
+const TOP_RARITIES = ["Mega Hyper Rare", "Special illustration rare", "Hyper rare", "Illustration rare"];
+
+/** Top hits of the newest Pokémon sets (EU): the rarest cards of the 3 latest sets that have cards and images. */
+export async function fetchTopHits(db: SupabaseClient, limit = 18) {
+  const { data: sets, error: e1 } = await db
+    .from("tcg_sets")
+    .select("id,name,names,name_noctaris,release_date")
+    .eq("game", "pokemon")
+    .eq("region", "eu")
+    .eq("lang", "en")
+    .gt("cards_available", 0)
+    .not("release_date", "is", null)
+    .order("release_date", { ascending: false })
+    .limit(3);
+  if (e1) throw e1;
+  if (!sets?.length) return [];
+  const { data, error } = await db
+    .from("tcg_cards")
+    .select("id,name,names,number,number_sort,rarity,image_small,image_large,set_id")
+    .in("set_id", sets.map((s) => s.id))
+    .in("rarity", TOP_RARITIES)
+    .not("image_small", "is", null)
+    .limit(300);
+  if (error) throw error;
+  const setOf = new Map(sets.map((s, i) => [s.id, { set: s as Pick<TcgSet, "id" | "name" | "names" | "name_noctaris">, age: i }]));
+  return ((data ?? []) as Pick<TcgCard, "id" | "name" | "names" | "number" | "number_sort" | "rarity" | "image_small" | "image_large" | "set_id">[])
+    .map((c) => ({ ...c, set: setOf.get(c.set_id)!.set, age: setOf.get(c.set_id)!.age, rank: TOP_RARITIES.indexOf(c.rarity ?? "") }))
+    .sort((a, b) => a.rank - b.rank || a.age - b.age || (b.number_sort ?? 0) - (a.number_sort ?? 0))
+    .slice(0, limit);
+}

@@ -71,7 +71,6 @@ export const NAV: NavItem[] = [
           { label: "nav.sleeves", to: "/zubehoer/sleeves" },
           { label: "nav.toploaders", to: "/zubehoer/toploader" },
           { label: "nav.binders", to: "/zubehoer/binder" },
-          { label: "kinds.binder_pages", to: "/zubehoer/binder-seiten" },
           { label: "nav.deckboxes", to: "/zubehoer/deckboxen" },
           { label: "nav.playmats", to: "/zubehoer/playmats" },
           { label: "kinds.storage_box", to: "/zubehoer/aufbewahrung" },

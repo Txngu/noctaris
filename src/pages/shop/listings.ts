@@ -7,7 +7,7 @@ type T = (key: string, vars?: Record<string, string | number>) => string;
 
 /** Accessory category pages: /zubehoer/<slug>. */
 export const KIND_SLUG: Record<string, string> = {
-  sleeves: "sleeves", toploader: "toploader", binder: "binder", "binder-seiten": "binder_pages", deckboxen: "deckbox",
+  sleeves: "sleeves", toploader: "toploader", binder: "binder", deckboxen: "deckbox",
   playmats: "playmat", aufbewahrung: "storage_box", kartenschutz: "card_protection",
 };
 

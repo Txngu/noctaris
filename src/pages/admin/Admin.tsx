@@ -10,9 +10,10 @@ import { InventoryDashboard } from "./inventory/InventoryDashboard";
 import { ImportWizard } from "./inventory/ImportWizard";
 import { LuBoxes, LuFileSpreadsheet, LuImageOff, LuMailCheck, LuClipboardCheck, LuBellRing } from "react-icons/lu";
 import { MissingImages } from "./tools/MissingImages";
+import { SetImages } from "./tools/SetImages";
 import { RestockMails } from "./tools/RestockMails";
 import { Attention, AttentionBanner, LEGACY_CONDITIONS, useAttentionCount } from "./tools/Attention";
-import { LuTriangleAlert } from "react-icons/lu";
+import { LuTriangleAlert, LuImage } from "react-icons/lu";
 
 /** Admin pages that are not simple tables. */
 const PAGES = {
@@ -20,6 +21,7 @@ const PAGES = {
   attention: { icon: LuTriangleAlert, title: "Needs attention", el: () => <Attention /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
   images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },
+  setimages: { icon: LuImage, title: "Set images", el: () => <SetImages /> },
   restock: { icon: LuMailCheck, title: "Restock e-mails", el: () => <RestockMails /> },
 };
 import { useI18n } from "../../lib/i18n";

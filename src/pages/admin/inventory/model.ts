@@ -173,7 +173,7 @@ const SEALED_TYPE: [RegExp, string][] = [
   [/^(andere|other|sonstiges|misc)$/i, "other"],
 ];
 const ACC_TYPE: [RegExp, string][] = [
-  [/sleeve|hülle/i, "sleeves"], [/toploader|case|semi ?rigid/i, "toploader"], [/binder ?(pages?|seiten)|pages?/i, "binder_pages"],
+  [/sleeve|hülle/i, "sleeves"], [/toploader|case|semi ?rigid/i, "toploader"], [/binder ?(pages?|seiten)|pages?/i, "binder"],
   [/binder|ordner|album/i, "binder"], [/deck ?box/i, "deckbox"], [/playmat|spielmatte/i, "playmat"], [/storage|aufbewahr|box/i, "storage_box"],
   [/protect|schutz/i, "card_protection"],
 ];

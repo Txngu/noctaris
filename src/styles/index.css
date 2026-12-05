@@ -170,3 +170,13 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Endless scrolling rows (game names, top hits) */
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.marquee-track { animation: marquee linear infinite; }
+.marquee:hover .marquee-track, .marquee:focus-within .marquee-track { animation-play-state: paused; }
+.marquee { mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+@media (prefers-reduced-motion: reduce) { .marquee-track { animation: none; } }
+
+/* Some fonts draw "fi"/"fl" as one glyph that loses the dot of the i (e.g. "Häufige") – keep letters separate. */
+html { font-variant-ligatures: no-common-ligatures; }
