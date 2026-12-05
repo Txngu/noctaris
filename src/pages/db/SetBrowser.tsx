@@ -55,62 +55,65 @@ function RegionTabs({ region, onChange }: { region: Region; onChange: (r: "eu" |
   );
 }
 
-/** Set artwork: logo → symbol → printed code. Never a made-up image. */
+/** Set logo in the original language (from the card database) → printed code. Never a made-up image. */
 function SetArt({ set }: { set: TcgSet }) {
-  const src = set.logo_url ?? set.symbol_url;
-  if (src) return <CardImage src={src} alt="" className="h-full w-full bg-transparent" imgClassName="p-1" />;
+  if (set.logo_url) return <CardImage src={set.logo_url} alt="" className="h-full w-full bg-transparent" imgClassName="p-1.5" />;
   return (
     <span className="grid h-full w-full place-items-center">
-      <span className="rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[15px] font-extrabold tracking-wide text-muted">
+      <span className="rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[17px] font-extrabold tracking-wide text-muted">
         {set.code ?? set.external_id}
       </span>
     </span>
   );
 }
 
+/** Set tile (layout inspired by collector sites): name in the site language on top, original logo, date + progress. */
 function SetTile({ set, owned, inStock }: { set: TcgSet; owned?: number; inStock?: number }) {
   const { t, lang } = useI18n();
   const completeness = setCompleteness(set);
   const expected = set.card_count_total ?? set.card_count_official;
   const date = formatDate(set.release_date, lang);
-  const pct = owned && set.cards_available ? Math.min(100, Math.round((owned / set.cards_available) * 100)) : 0;
+  const total = set.cards_available || expected || 0;
+  const have = owned ?? 0;
+  const pct = have && total ? Math.min(100, Math.round((have / total) * 100)) : 0;
+  const code = set.code ?? (set.region === "as" ? set.external_id : null);
+  const unofficial = set.region === "as" && !set.names?.[lang] && !!set.name_noctaris;
+  const untranslated = set.region === "as" && !set.names?.[lang] && !set.name_noctaris;
 
   return (
     <Link
       to={`/karten/set/${set.id}`}
-      className="group flex h-full flex-col rounded-tile border border-line bg-surface p-4 shadow-tile transition hover:border-brand/30 hover:shadow-pop"
+      className="group flex h-full flex-col overflow-hidden rounded-tile border border-line bg-surface shadow-tile transition hover:border-brand/30 hover:shadow-pop"
     >
-      <span className="block h-[72px] rounded-[8px] bg-sunken/60 transition-colors group-hover:bg-tint/60">
+      <span className="flex items-start gap-2 px-3.5 pt-3">
+        {set.symbol_url && <img src={set.symbol_url} alt="" loading="lazy" className="mt-0.5 h-4 w-5 shrink-0 object-contain" onError={(e) => (e.currentTarget.style.display = "none")} />}
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 text-[14.5px] font-bold leading-snug group-hover:text-brand">{localName(set, lang)}</span>
+          {unofficial && <span title={t("db.noctarisNameLong")} className="mt-0.5 block truncate text-[11.5px] text-faint">{set.name} · <span className="font-semibold">{t("db.noctarisName")}</span></span>}
+          {untranslated && <AsSetNameNote set={set} lang={lang} className="mt-1" />}
+        </span>
+        {code && <span className="shrink-0 rounded-[5px] bg-sunken px-1.5 py-0.5 text-[11px] font-bold text-muted">{code}</span>}
+      </span>
+      <span className="mx-3.5 mt-2.5 block h-[78px] rounded-[8px] bg-sunken/60 transition-colors group-hover:bg-tint/60">
         <SetArt set={set} />
       </span>
-      <span className="mt-3 line-clamp-2 text-[15px] font-bold leading-snug">{localName(set, lang)}</span>
-      <AsSetNameNote set={set} lang={lang} className="mt-1.5 self-start" />
-      <span className="mt-1 text-[12.5px] text-muted">
-        {[set.code ?? (set.region === "as" ? set.external_id : null), date ?? t("db.unknownDate")].filter(Boolean).join(" · ")}
+      <span className="flex items-center justify-between gap-2 px-3.5 pt-2.5 text-[12px] text-muted">
+        <span>{date ?? t("db.unknownDate")}</span>
+        {!!inStock && <span className="rounded-[6px] bg-ok/15 px-1.5 py-0.5 text-[11px] font-bold text-ok">{t("db.setInStock", { n: inStock })}</span>}
       </span>
-      {set.series && <span className="mt-0.5 line-clamp-1 text-[12.5px] text-faint">{set.series}</span>}
-      {!!inStock && <span className="mt-1.5 self-start rounded-[6px] bg-ok/15 px-2 py-0.5 text-[11.5px] font-bold text-ok">{t("db.setInStock", { n: inStock })}</span>}
-      <span className="mt-auto pt-3">
-        {completeness === "partial" ? (
-          <span className="inline-flex rounded-[6px] bg-low/15 px-2 py-1 text-[11.5px] font-bold text-[#a16207] dark:text-low">
+      <span className="mt-auto px-3.5 pb-3.5 pt-2.5">
+        {completeness === "partial" && (
+          <span className="mb-2 inline-flex rounded-[6px] bg-low/15 px-2 py-0.5 text-[11px] font-bold text-[#a16207] dark:text-low">
             {t("db.incomplete", { a: set.cards_available, b: expected ?? "?" })}
           </span>
-        ) : (
-          <span className="inline-flex rounded-[6px] bg-sunken px-2 py-1 text-[11.5px] font-bold text-muted">
-            {completeness === "complete" ? t("db.complete", { n: set.cards_available }) : t("db.cardsAvailable", { n: set.cards_available })}
-          </span>
         )}
-        {owned !== undefined && owned > 0 && (
-          <span className="mt-2.5 block">
-            <span className="flex justify-between text-[11.5px] font-semibold text-muted">
-              <span>{t("db.progress", { a: owned, b: set.cards_available })}</span>
-              <span>{pct}%</span>
-            </span>
-            <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-sunken">
-              <span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
-            </span>
-          </span>
-        )}
+        <span className="flex justify-between text-[11.5px] font-semibold text-muted">
+          <span>{have}/{total}</span>
+          <span>{pct}%</span>
+        </span>
+        <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-sunken">
+          <span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
+        </span>
       </span>
     </Link>
   );
@@ -235,7 +238,7 @@ export function SetBrowser({ game }: { game: string }) {
           {q.status === "offline" && <StateNotice kind="offline" title={t("state.notConnectedTitle")} text={t("state.notConnectedText")} />}
           {q.status === "error" && <StateNotice kind="error" title={t("state.error")} action={<button onClick={q.retry} className={button({ variant: "outline" })}>{t("state.retry")}</button>} />}
           {q.status === "loading" && (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6" aria-busy="true">
+            <ul className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true">
               {Array.from({ length: 12 }, (_, i) => <li key={i} className="h-[220px] animate-pulse rounded-tile bg-sunken" />)}
             </ul>
           )}
@@ -243,7 +246,7 @@ export function SetBrowser({ game }: { game: string }) {
           {q.status === "ok" && sets.length > 0 && filtered.length === 0 && <StateNotice kind="empty" title={t("db.noSetsFound")} text={t("db.noSetsFoundText")} />}
           {q.status === "ok" && filtered.length > 0 && (
             <>
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+              <ul className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {filtered.slice(0, limit).map((s) => (
                   <li key={s.id}>
                     <SetTile inStock={stockBySet?.get(s.id)} set={s} owned={ownedBySet?.get(s.id)} />

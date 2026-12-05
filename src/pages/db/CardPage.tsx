@@ -4,17 +4,16 @@ import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
 import { formatPrice } from "../../lib/format";
 import { useQuery } from "../../data/useQuery";
-import { CONDITIONS, asNameInfo, fetchCard, localName, type Condition, type PriceRow } from "../../data/catalog";
+import { CONDITIONS, asNameInfo, fetchCard, localName, type Condition } from "../../data/catalog";
 import { DbHeader } from "../../components/db/DbHeader";
-import { formatDate } from "../../components/db/Price";
 import { useMyCards } from "../../components/db/useMyCards";
 import { langLabel } from "../../components/db/games";
 import { NoTranslation } from "../../components/db/NoTranslation";
 import { CardOffers } from "../../components/shop/CardOffers";
 import { AddToBinder } from "../../components/db/AddToBinder";
-import { useIsAdmin } from "../../lib/useIsAdmin";
+import { useShopStock } from "../../components/db/useShopStock";
 import { term } from "../../data/terms";
-import { FinishBadge, FinishSheen, printingsOf } from "../../components/ui/Finish";
+import { FinishBadge, FinishSheen, finishOf, printingsOf } from "../../components/ui/Finish";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { CardImage } from "../../components/ui/CardImage";
 import { Select } from "../../components/ui/Field";
@@ -22,104 +21,31 @@ import { button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
 import { Placeholder } from "../Placeholder";
 
-function euro(v: number | null | undefined, lang: Parameters<typeof formatPrice>[1]) {
-  return v == null ? null : formatPrice(Math.round(Number(v) * 100), lang);
-}
-
-function PricePanel({ price, game }: { price: PriceRow | null; game: string }) {
+/** Our own price for this card: cheapest copy we have in stock (never a market price). */
+function OurPricePanel({ cardId }: { cardId: number }) {
   const { t, lang } = useI18n();
-  if (!price) {
-    return (
-      <div className="rounded-tile border border-line bg-surface p-5">
-        <p className="flex items-center justify-between gap-2 text-[13px] font-semibold uppercase tracking-wide text-faint">{t("db.marketPrice")} <span className="rounded bg-low/20 px-1.5 py-0.5 text-[10.5px] normal-case text-[#a16207]">{t("db.internalOnly")}</span></p>
-        <p className="mt-1 text-[18px] font-bold text-muted">{t("db.noPrice")}</p>
-      </div>
-    );
-  }
-  const rows: [string, string | null][] = [
-    [t("db.lowPrice"), euro(price.eur_low, lang)],
-    [t("db.avgPrice"), euro(price.eur_avg, lang)],
-    [t("db.foilPrice"), euro(price.eur_foil, lang)],
-  ];
-  const source = price.source === "cardmarket" ? "Cardmarket" : price.source === "tcgplayer" ? "TCGplayer" : price.source === "lorcast" ? "Lorcast" : price.source;
+  const ids = useMemo(() => [cardId], [cardId]);
+  const { ready, stock } = useShopStock(ids);
+  const s = stock.get(cardId);
   return (
     <div className="rounded-tile border border-line bg-surface p-5">
-      <p className="flex items-center justify-between gap-2 text-[13px] font-semibold uppercase tracking-wide text-faint">{t("db.marketPrice")} <span className="rounded bg-low/20 px-1.5 py-0.5 text-[10.5px] normal-case text-[#a16207]">{t("db.internalOnly")}</span></p>
-      <p className="mt-1 text-[32px] font-extrabold leading-none tracking-tight">
-        {price.eur_market != null ? (
-          <>
-            {price.converted && "≈ "}
-            {euro(price.eur_market, lang)}
-          </>
-        ) : (
-          <span className="text-[18px] text-muted">{t("db.noPrice")}</span>
-        )}
-      </p>
-      <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-4 text-[13px]">
-        {rows.map(([label, v]) => (
-          <div key={label}>
-            <dt className="text-muted">{label}</dt>
-            <dd className="mt-0.5 font-bold">{v ?? "—"}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="mt-4 space-y-1.5 rounded-[8px] bg-sunken px-3 py-2.5 text-[12.5px] text-muted">
-        <p>
-          <b className="text-ink">{t("db.priceSource")}:</b> {source}
-          {game === "magic" && " (via Scryfall)"}
-          {price.converted && ` – ${t("db.convertedFrom", { cur: price.original_currency })}`}
-        </p>
-        <p>
-          {price.source_updated_at ? (
-            <><b className="text-ink">{t("db.priceUpdated")}:</b> {formatDate(price.source_updated_at, lang)}</>
-          ) : (
-            <><b className="text-ink">{t("db.priceFetched")}:</b> {formatDate(price.fetched_at, lang)}</>
-          )}
-        </p>
-        {price.scope === "card_name" && (
-          <p className="flex gap-1.5"><LuInfo className="mt-0.5 size-3.5 shrink-0" /> {t("db.perNameLong")}</p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** Weekly EUR history as a small line chart. */
-function History({ points }: { points: { week: string; eur_market: number | null }[] }) {
-  const { t, lang } = useI18n();
-  const data = points.filter((p) => p.eur_market != null).map((p) => ({ x: p.week, y: Number(p.eur_market) }));
-  return (
-    <div className="rounded-tile border border-line bg-surface p-5">
-      <p className="text-[15px] font-bold">{t("db.history")}</p>
-      {data.length < 2 ? (
-        <p className="mt-2 text-[13px] text-muted">{t("db.historyEmpty")}</p>
+      <p className="text-[13px] font-semibold uppercase tracking-wide text-faint">{t("db.ourPriceTitle")}</p>
+      {!ready ? (
+        <div className="mt-2 h-9 w-32 animate-pulse rounded bg-sunken" />
+      ) : s ? (
+        <>
+          <p className="mt-1 text-[32px] font-extrabold tracking-tight">{t("db.fromPrice", { price: formatPrice(s.minCents, lang) })}</p>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-[13.5px]">
+            <span className="font-semibold text-ok">{t("db.inStockShort", { n: s.units })}</span>
+            {s.finishes.map((v) => <FinishBadge key={v} finish={finishOf(v)} label={v} />)}
+          </p>
+          <p className="mt-3 border-t border-line pt-3 text-[12.5px] text-muted">{t("db.ourPriceNote")}</p>
+        </>
       ) : (
-        (() => {
-          const W = 560, H = 150, P = 8;
-          const ys = data.map((d) => d.y);
-          const min = Math.min(...ys), max = Math.max(...ys);
-          const sx = (i: number) => P + (i / (data.length - 1)) * (W - 2 * P);
-          const sy = (y: number) => (max === min ? H / 2 : H - P - ((y - min) / (max - min)) * (H - 2 * P));
-          const d = data.map((p, i) => `${i ? "L" : "M"}${sx(i).toFixed(1)},${sy(p.y).toFixed(1)}`).join(" ");
-          return (
-            <figure className="mt-3">
-              <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full" role="img" aria-label={t("db.history")}>
-                <path d={`${d} L${sx(data.length - 1)},${H} L${sx(0)},${H} Z`} className="fill-brand/10" />
-                <path d={d} className="fill-none stroke-brand" strokeWidth="2.5" strokeLinejoin="round" />
-                {data.map((p, i) => (
-                  <circle key={p.x} cx={sx(i)} cy={sy(p.y)} r="3" className="fill-brand">
-                    <title>{`${formatDate(p.x, lang)}: ${euro(p.y, lang)}`}</title>
-                  </circle>
-                ))}
-              </svg>
-              <figcaption className="mt-1 flex justify-between text-[12px] text-muted">
-                <span>{formatDate(data[0].x, lang)}</span>
-                <span>min {euro(min, lang)} · max {euro(max, lang)}</span>
-                <span>{formatDate(data[data.length - 1].x, lang)}</span>
-              </figcaption>
-            </figure>
-          );
-        })()
+        <>
+          <p className="mt-1 text-[22px] font-extrabold tracking-tight text-muted">{t("db.notInStock")}</p>
+          <p className="mt-1 text-[13px] text-muted">{t("db.notInStockNote")}</p>
+        </>
       )}
     </div>
   );
@@ -212,7 +138,6 @@ const DETAIL_LABELS: Record<string, string> = {
 
 export function CardPage({ id }: { id: number }) {
   const { t, lang } = useI18n();
-  const isAdmin = useIsAdmin();
   const q = useQuery(`card-${id}`, (db) => fetchCard(db, id));
 
   if (q.status === "ok" && !q.data) return <Placeholder notFound />;
@@ -227,7 +152,7 @@ export function CardPage({ id }: { id: number }) {
     );
   }
 
-  const { card, set, price, history } = q.data;
+  const { card, set } = q.data;
   const name = localName(card, lang);
   const as = asNameInfo(card, lang);
   const details = Object.entries(card.details ?? {}).filter(([k, v]) => DETAIL_LABELS[k] && v != null && v !== "" && !(Array.isArray(v) && !v.length));
@@ -285,11 +210,10 @@ export function CardPage({ id }: { id: number }) {
           )}
         </div>
         <div className="space-y-4">
+          {/* Only our own prices are ever shown – no market prices, not even for admins. */}
+          <OurPricePanel cardId={card.id} />
           <CardOffers cardId={card.id} region={set?.region ?? null} game={card.game} />
-          {/* Market data is for the shop team only – customers only ever see our own prices. */}
-          {isAdmin && <PricePanel price={price} game={card.game} />}
           <CollectionBox cardId={card.id} />
-          {isAdmin && <History points={history} />}
           {details.length > 0 && (
             <div className="rounded-tile border border-line bg-surface p-5">
               <p className="text-[15px] font-bold">{t("db.details")}</p>

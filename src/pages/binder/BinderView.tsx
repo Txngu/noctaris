@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  LuChevronLeft, LuChevronRight, LuHeart, LuMinus, LuPlus, LuTrash2, LuArrowLeft, LuArrowRight, LuSearch, LuX, LuPencil, LuExternalLink, LuLoaderCircle, LuShoppingBag,
+  LuChevronLeft, LuChevronRight, LuChevronsLeft, LuChevronsRight, LuHeart, LuMinus, LuPlus, LuTrash2, LuArrowLeft, LuArrowRight, LuSearch, LuX, LuPencil,
+  LuExternalLink, LuLoaderCircle, LuShoppingBag, LuArrowLeftRight, LuLayoutGrid, LuPanelRightClose, LuPanelRightOpen, LuBookOpen,
 } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
@@ -8,7 +9,7 @@ import { supabase } from "../../lib/supabase";
 import { Link, navigate } from "../../lib/router";
 import { formatPrice } from "../../lib/format";
 import { useQuery } from "../../data/useQuery";
-import { addToBinder, deleteBinder, fetchBinder, moveInBinder, removeFromBinder, searchCards, updateBinder, type BinderCard, type CardHit } from "../../data/binders";
+import { GRIDS, deleteBinder, fetchBinder, moveInBinder, optionsOf, removeFromBinder, swapInBinder, updateBinder, type Binder, type BinderCard } from "../../data/binders";
 import { CONDITIONS, localName, type Condition } from "../../data/catalog";
 import { term } from "../../data/terms";
 import { useMyCards } from "../../components/db/useMyCards";
@@ -19,92 +20,70 @@ import { CardImage } from "../../components/ui/CardImage";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink, button } from "../../components/ui/Button";
 import { Placeholder } from "../Placeholder";
+import { AddCards } from "./AddCards";
 import { cn } from "../../lib/cn";
 
-const GRID: Record<number, string> = { 4: "grid-cols-2", 9: "grid-cols-3", 12: "grid-cols-4" };
+type Opts = ReturnType<typeof optionsOf>;
 
-/** One plastic pocket: always the real card image when there is one. */
-function Pocket({ card, owned, wanted, dim, onOpen, onAdd }: { card?: BinderCard; owned: number; wanted: boolean; dim: boolean; onOpen?: () => void; onAdd?: () => void }) {
+/** One pocket: real card image, our price, owned count, "missing" badge. */
+function Pocket({ card, owned, wanted, missing, price, opts, picked, onClick }: {
+  card: BinderCard; owned: number; wanted: boolean; missing: boolean; price: number | null; opts: Opts; picked: boolean; onClick: () => void;
+}) {
   const { t, lang } = useI18n();
-  const base = "relative aspect-[63/88] rounded-[5px]";
-  if (!card) {
-    return onAdd ? (
-      <button onClick={onAdd} aria-label={t("binder.addCard")} className={cn(base, "grid place-items-center border border-dashed border-[#c9c2e6] text-[#8a82b3] transition hover:border-brand hover:text-brand dark:border-white/15")}>
-        <LuPlus className="size-5" />
-      </button>
-    ) : (
-      <span className={cn(base, "block border border-dashed border-[#ddd8f0] dark:border-white/10")} aria-hidden="true" />
-    );
-  }
   const name = localName(card, lang);
   const printings = printingsOf(card.details);
+  const dim = missing && opts.dim_missing;
   return (
     <button
-      onClick={onOpen}
+      onClick={onClick}
       aria-label={`${name} #${card.number ?? ""} – ${owned ? `×${owned}` : t("binder.missing")}`}
-      className={cn(base, "group block overflow-hidden bg-[#ebe8f6] shadow-[0_1px_2px_rgba(20,10,60,0.18)] transition hover:-translate-y-0.5 hover:shadow-[0_6px_14px_-6px_rgba(20,10,60,0.45)] focus-visible:ring-[3px] focus-visible:ring-brand dark:bg-white/5")}
+      className={cn(
+        "group relative block aspect-[63/88] overflow-hidden rounded-[4.5%/3.2%] bg-white/5 transition hover:z-10 hover:-translate-y-0.5 hover:shadow-[0_10px_20px_-8px_rgba(0,0,0,0.7)] focus-visible:ring-[3px] focus-visible:ring-brand",
+        picked && "ring-[3px] ring-[#facc15]",
+      )}
     >
-      <CardImage src={card.image_small ?? card.image_large} alt="" label={`${name} · #${card.number ?? "—"}`} fit="cover" className={cn("size-full transition", dim && "opacity-35 grayscale")} />
+      <CardImage src={card.image_small ?? card.image_large} alt="" label={`${name} · #${card.number ?? "—"}`} fit="cover" className={cn("size-full transition", dim && "opacity-30 grayscale")} />
       {!dim && printings.length === 1 && <FinishSheen finish={printings[0]} />}
-      <span className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_40%,rgba(255,255,255,0.28)_50%,transparent_60%)] opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
-      {owned > 0 && <span className="absolute left-1 top-1 rounded-[4px] bg-brand px-1 py-px text-[10px] font-bold text-white shadow">×{owned}</span>}
-      {dim && <span className="absolute inset-x-1 bottom-1 rounded-[4px] bg-[#1b1a2e]/75 px-1 py-px text-center text-[9.5px] font-bold text-white">#{card.number} · {t("binder.missing")}</span>}
-      {wanted && <LuHeart className="absolute right-1 top-1 size-3.5 fill-brand text-white drop-shadow" />}
+      {owned > 0 && <span className="absolute left-[4%] top-[3%] rounded-[4px] bg-brand px-1 py-px text-[10px] font-bold leading-tight text-white shadow">×{owned}</span>}
+      {wanted && <LuHeart className="absolute right-[4%] top-[3%] size-3.5 fill-[#f472b6] text-white drop-shadow" />}
+      {missing && opts.show_badge && <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 bg-black/60 py-0.5 text-center text-[9.5px] font-extrabold uppercase tracking-wider text-white">{t("binder.missing")}</span>}
+      {opts.show_prices && price != null && <span className="absolute bottom-[3%] left-[4%] rounded-[4px] bg-[#0b0a16]/85 px-1 py-px text-[10px] font-bold leading-tight text-[#86efac]">{formatPrice(price, lang)}</span>}
     </button>
   );
 }
 
-function AddCards({ binderId, existing, onAdded, onClose }: { binderId: string; existing: Set<number>; onAdded: () => void; onClose: () => void }) {
+function EmptyPocket({ onAdd }: { onAdd?: () => void }) {
+  const { t } = useI18n();
+  return onAdd ? (
+    <button onClick={onAdd} aria-label={t("binder.addCards")} className="grid aspect-[63/88] place-items-center rounded-[4.5%/3.2%] border border-dashed border-white/20 text-white/40 transition hover:border-brand hover:text-white">
+      <LuPlus className="size-5" />
+    </button>
+  ) : (
+    <span className="block aspect-[63/88] rounded-[4.5%/3.2%] border border-dashed border-white/10" aria-hidden="true" />
+  );
+}
+
+/** First page of the binder: name, numbers, progress. */
+function Cover({ binder, cards, owned, inShop }: { binder: Binder; cards: number; owned: number; inShop: number }) {
   const { t, lang } = useI18n();
-  const [term_, setTerm] = useState("");
-  const [hits, setHits] = useState<CardHit[] | null>(null);
-  const [busy, setBusy] = useState<number | null>(null);
-  const [added, setAdded] = useState<Set<number>>(new Set());
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
-  useEffect(() => {
-    if (!supabase || term_.trim().length < 2) return setHits(null);
-    const h = window.setTimeout(() => searchCards(supabase!, term_).then(setHits).catch(() => setHits([])), 300);
-    return () => window.clearTimeout(h);
-  }, [term_]);
-  const add = async (id: number) => {
-    if (!supabase) return;
-    setBusy(id);
-    try {
-      await addToBinder(supabase, binderId, id);
-      setAdded((s) => new Set(s).add(id));
-      onAdded();
-    } finally {
-      setBusy(null);
-    }
-  };
+  const pages = Math.max(1, Math.ceil(cards / binder.slots));
+  const pct = cards ? Math.round((owned / cards) * 100) : 0;
   return (
-    <div className="anim-pop rounded-tile border border-line bg-surface p-4 shadow-pop">
-      <div className="flex items-center gap-2">
-        <label className="relative flex-1">
-          <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
-          <input ref={input} value={term_} onChange={(e) => setTerm(e.target.value)} placeholder={t("binder.searchPh")} aria-label={t("binder.addCard")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-9 pr-3 text-[14px]" />
-        </label>
-        <button onClick={onClose} aria-label={t("header.close")} className="grid size-11 place-items-center rounded-[8px] hover:bg-sunken"><LuX className="size-5" /></button>
-      </div>
-      {hits && (
-        <ul className="mt-3 grid max-h-[46vh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-5 lg:grid-cols-7">
-          {hits.map((c) => {
-            const has = existing.has(c.id) || added.has(c.id);
-            return (
-              <li key={c.id}>
-                <button disabled={has || busy === c.id} onClick={() => add(c.id)} className="w-full rounded-[8px] border border-line p-1.5 text-left transition hover:border-brand disabled:opacity-60">
-                  <CardImage src={c.image_small} alt="" fit="cover" className="aspect-[63/88] rounded-[4px]" />
-                  <span className="mt-1 block truncate text-[11.5px] font-bold">{localName(c, lang)}</span>
-                  <span className="block truncate text-[10.5px] text-muted">{c.set ? localName(c.set, lang) : ""} #{c.number}</span>
-                  <span className="mt-0.5 block text-[10.5px] font-semibold text-brand">{has ? `✓ ${t("binder.inBinder")}` : busy === c.id ? "…" : `+ ${t("binder.add")}`}</span>
-                </button>
-              </li>
-            );
-          })}
-          {!hits.length && <li className="col-span-full py-4 text-center text-[13px] text-muted">{t("binder.noHits")}</li>}
-        </ul>
+    <div className="flex h-full flex-col items-center justify-center px-6 py-10 text-center text-white">
+      {binder.category && <span className="mb-3 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white/80">{binder.category}</span>}
+      <h2 className="text-[26px] font-extrabold leading-tight tracking-tight sm:text-[32px]">{binder.name}</h2>
+      {binder.set && <p className="mt-1 text-[13.5px] text-white/60">{localName(binder.set, lang)}</p>}
+      <p className="mt-3 flex items-center gap-4 text-[13.5px] text-white/75">
+        <span><b className="text-white">{cards}</b> {t("binder.cardsWord")}</span>
+        <span><b className="text-white">{pages}</b> {t("binder.pagesWord")}</span>
+      </p>
+      {binder.kind !== "custom" && (
+        <div className="mt-6 w-full max-w-[260px]">
+          <p className="flex justify-between text-[12px] font-semibold text-white/70"><span>{t("binder.ownedOf", { a: owned, b: cards })}</span><span>{pct}%</span></p>
+          <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} /></span>
+        </div>
       )}
+      {inShop > 0 && <p className="mt-5 rounded-full bg-[#86efac]/15 px-3 py-1 text-[12px] font-semibold text-[#86efac]">{t("binder.inShopN", { n: inShop })}</p>}
     </div>
   );
 }
@@ -116,21 +95,28 @@ export function BinderView({ id }: { id: string }) {
   const q = useQuery(`binder-${id}-${rev}`, (db) => fetchBinder(db, id), { cache: false });
   const [last, setLast] = useState<NonNullable<Awaited<ReturnType<typeof fetchBinder>>> | null>(null);
   useEffect(() => { if (q.status === "ok" && q.data) setLast(q.data); }, [q]);
-  // Keep showing the last state while reloading → no flicker, page and scroll stay where they are.
+  // Keep showing the last state while reloading → no flicker, the page stays where it is.
   const data = q.status === "ok" ? q.data : last;
   const cards = useMemo(() => data?.cards ?? [], [data]);
   const ids = useMemo(() => cards.map((c) => c.id), [cards]);
   const my = useMyCards(ids);
   const shop = useShopStock(ids);
-  const [spread, setSpread] = useState(0);
+
+  const [view, setView] = useState(0);
   const [dir, setDir] = useState<"next" | "prev">("next");
   const [open, setOpen] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
+  const [reorder, setReorder] = useState(false);
+  const [pick, setPick] = useState<number | null>(null);
+  const [find, setFind] = useState<string | null>(null);
+  const [panel, setPanel] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 1024px)").matches);
+  const [touchX, setTouchX] = useState<number | null>(null);
   const [onlyMissing, setOnlyMissing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [cond, setCond] = useState<Condition>("NM");
+  const [optsLocal, setOptsLocal] = useState<Opts | null>(null);
   const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches);
   useEffect(() => {
     const m = window.matchMedia("(min-width: 900px)");
@@ -139,34 +125,97 @@ export function BinderView({ id }: { id: string }) {
     return () => m.removeEventListener("change", f);
   }, []);
   useEffect(() => {
-    if (open == null) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
+    const k = (e: KeyboardEvent) => {
+      if (open != null || adding || (e.target as HTMLElement)?.closest("input,select,textarea")) { if (e.key === "Escape") setOpen(null); return; }
+      if (e.key === "ArrowRight") setView((v) => v + 1);
+      if (e.key === "ArrowLeft") setView((v) => Math.max(0, v - 1));
+    };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
-  }, [open]);
+  }, [open, adding]);
 
   if (ready && !user) return <div className="container-x py-10"><StateNotice kind="empty" title={t("binder.loginTitle")} text={t("binder.loginText")} action={<ButtonLink to="/konto">{t("db.login")}</ButtonLink>} /></div>;
   if (q.status === "offline") return <div className="container-x py-10"><StateNotice kind="offline" title={t("state.notConnectedTitle")} text={t("state.notConnectedText")} /></div>;
   if (q.status === "error" && !data) return <div className="container-x py-10"><StateNotice kind="error" title={t("state.error")} action={<button onClick={q.retry} className={button({ variant: "outline" })}>{t("state.retry")}</button>} /></div>;
   if (q.status === "ok" && !q.data) return <Placeholder notFound />;
-  if (!data) return <div className="container-x py-10"><div className="mx-auto aspect-[16/9] max-w-[760px] animate-pulse rounded-[18px] bg-sunken" /></div>;
+  if (!data) return <div className="container-x py-10"><div className="mx-auto aspect-[16/9] max-w-[1000px] animate-pulse rounded-[18px] bg-sunken" /></div>;
 
   const { binder } = data;
-  const isSet = binder.kind === "set";
+  const opts = optsLocal ?? optionsOf(binder);
+  const custom = binder.kind === "custom";
   const per = binder.slots;
-  const shown = isSet && onlyMissing ? cards.filter((c) => my.ownedQty(c.id) === 0) : cards;
-  const totalSlots = isSet ? shown.length : shown.length + 1; // custom: always one free pocket
-  const pages = Math.max(1, Math.ceil(totalSlots / per));
+  const cols = binder.cols || Math.round(Math.sqrt(per));
+  const shown = !custom && onlyMissing ? cards.filter((c) => my.ownedQty(c.id) === 0) : cards;
+  const slotCount = custom ? shown.length + 1 : shown.length; // custom binder: always one free pocket
+  const pages = Math.max(1, Math.ceil(slotCount / per));
+  // Sheets: 0 = cover, 1..pages = pages. Desktop shows two sheets side by side (cover + page 1, page 2 + 3 …).
   const perView = wide ? 2 : 1;
-  const views = Math.ceil(pages / perView);
-  const view = Math.min(spread, views - 1);
+  const sheets = pages + 1;
+  const views = Math.ceil(sheets / perView);
+  const v = Math.min(view, views - 1);
   const owned = cards.filter((c) => my.ownedQty(c.id) > 0).length;
+  const inShop = cards.filter((c) => shop.stock.has(c.id)).length;
   const reload = () => setRev((r) => r + 1);
-  const go = (v: number) => {
-    setDir(v > view ? "next" : "prev");
-    setSpread(Math.max(0, Math.min(views - 1, v)));
+  const go = (to: number) => { const n = Math.max(0, Math.min(views - 1, to)); setDir(n >= v ? "next" : "prev"); setView(n); };
+  const viewOfPage = (p: number) => Math.floor((p + 1) / perView); // page index (0-based) → view
+  const firstPageInView = Math.max(0, v * perView - 1); // 0-based page index shown in this view
+  const saveOpts = async (patch: Partial<Opts>) => {
+    const next = { ...opts, ...patch };
+    setOptsLocal(next);
+    if (supabase) await updateBinder(supabase, binder.id, { options: next }).catch(() => undefined);
+  };
+  const setGrid = async (c: number, r: number) => {
+    if (!supabase) return;
+    await updateBinder(supabase, binder.id, { cols: c, slots: c * r });
+    setView(0);
+    reload();
   };
 
+  const clickCard = async (c: BinderCard) => {
+    if (!reorder) return setOpen(c.id);
+    if (pick == null) return setPick(c.id);
+    if (pick === c.id) return setPick(null);
+    const a = cards.find((x) => x.id === pick);
+    setPick(null);
+    if (!a || !supabase) return;
+    setBusy(true);
+    try { await swapInBinder(supabase, binder.id, { id: a.id, position: a.position }, { id: c.id, position: c.position }); reload(); } finally { setBusy(false); }
+  };
+
+  const findHits = find && find.trim().length >= 2 ? shown.filter((c) => [c.name, localName(c, lang), c.number ?? ""].some((s) => s.toLowerCase().includes(find.trim().toLowerCase()))) : [];
+
+  const sheet = (s: number) => {
+    if (s === 0) return <Cover binder={binder} cards={cards.length} owned={owned} inShop={inShop} />;
+    const p = s - 1;
+    const start = p * per;
+    return (
+      <div className="flex h-full flex-col p-2.5 sm:p-3.5">
+        <div className="grid flex-1 content-start gap-1.5 sm:gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+          {Array.from({ length: per }, (_, i) => {
+            const c = shown[start + i];
+            if (!c) return <EmptyPocket key={`e${i}`} onAdd={custom && start + i === shown.length ? () => setAdding(true) : undefined} />;
+            const qty = my.ownedQty(c.id);
+            return (
+              <Pocket
+                key={c.id}
+                card={c}
+                owned={qty}
+                wanted={my.wants.has(c.id)}
+                missing={!custom && my.signedIn && qty === 0}
+                price={shop.stock.get(c.id)?.minCents ?? null}
+                opts={opts}
+                picked={pick === c.id || findHits[0]?.id === c.id}
+                onClick={() => clickCard(c)}
+              />
+            );
+          })}
+        </div>
+        <p className="mt-2 text-center text-[10.5px] font-semibold text-white/40">{t("binder.page", { n: p + 1 })}</p>
+      </div>
+    );
+  };
+
+  // ─── Card preview ─────────────────────────────────────────────
   const card = open != null ? cards.find((c) => c.id === open) ?? null : null;
   const cardIndex = card ? cards.indexOf(card) : -1;
   const order = cards.map((c) => c.id);
@@ -191,100 +240,161 @@ export function BinderView({ id }: { id: string }) {
     await deleteBinder(supabase, binder.id);
     navigate("/binder");
   };
-
-  const page = (p: number) => {
-    const start = p * per;
-    const slots = Array.from({ length: per }, (_, i) => shown[start + i]);
-    return (
-      <div key={p} className="min-w-0 flex-1 rounded-[8px] bg-[#f7f5fd] p-2.5 shadow-[0_1px_3px_rgba(10,5,40,0.35)] dark:bg-[#18162c] sm:p-3">
-        <div className={cn("grid gap-1.5 sm:gap-2", GRID[per])}>
-          {slots.map((c, i) =>
-            c ? (
-              <Pocket key={c.id} card={c} owned={my.ownedQty(c.id)} wanted={my.wants.has(c.id)} dim={isSet && my.signedIn && my.ownedQty(c.id) === 0} onOpen={() => setOpen(c.id)} />
-            ) : (
-              <Pocket key={`e${i}`} owned={0} wanted={false} dim={false} onAdd={!isSet && start + i === shown.length ? () => setAdding(true) : undefined} />
-            ),
-          )}
-        </div>
-        <p className="mt-1.5 text-center text-[10.5px] font-semibold text-faint">{t("binder.page", { n: p + 1 })}</p>
-      </div>
-    );
-  };
-
   const items = card ? my.items.filter((i) => i.card_id === card.id) : [];
-  const setOf = card ? (isSet ? binder.set : card.set) : null;
+  const setOf = card ? (binder.kind === "set" ? binder.set : card.set) : null;
   const origLang = card ? (typeof card.details?.orig_lang === "string" ? (card.details.orig_lang as string) : setOf?.region === "as" ? setOf.lang : null) : null;
   const offer = card ? shop.stock.get(card.id) : undefined;
 
+  const tool = (label: string, Icon: typeof LuPlus, onClick: () => void, active = false, show = true) =>
+    show && (
+      <button key={label} onClick={onClick} title={label} aria-label={label} aria-pressed={active} className={cn("grid size-10 place-items-center rounded-[9px] transition", active ? "bg-brand text-white" : "text-white/70 hover:bg-white/10 hover:text-white")}>
+        <Icon className="size-[18px]" />
+      </button>
+    );
+  const toggleRow = (label: string, value: boolean, onChange: (v: boolean) => void) => (
+    <label className="flex cursor-pointer items-center justify-between gap-3 py-1.5 text-[13px]">
+      {label}
+      <button type="button" role="switch" aria-checked={value} onClick={() => onChange(!value)} className={cn("relative h-5 w-9 shrink-0 rounded-full transition", value ? "bg-brand" : "bg-line")}>
+        <span className={cn("absolute top-0.5 size-4 rounded-full bg-white shadow transition-all", value ? "left-[18px]" : "left-0.5")} />
+      </button>
+    </label>
+  );
+
   return (
-    <div className="container-x py-6 md:py-8">
-      <nav className="flex items-center gap-1.5 text-[13px] text-muted" aria-label="Breadcrumb">
-        <Link to="/binder" className="hover:text-brand">{t("binder.title")}</Link> <LuChevronRight className="size-3.5" /> <span className="text-ink">{binder.name}</span>
-      </nav>
+    <div className="bg-[#0f0e1a] text-white">
+      <div className="mx-auto max-w-[1600px] px-3 py-4 sm:px-5 md:py-6">
+        <nav className="flex items-center gap-1.5 text-[13px] text-white/55" aria-label="Breadcrumb">
+          <Link to="/binder" className="hover:text-white">{t("binder.title")}</Link> <LuChevronRight className="size-3.5" /> <span className="truncate text-white">{binder.name}</span>
+        </nav>
 
-      <header className="mx-auto mt-3 flex max-w-[760px] flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          {editing ? (
-            <span className="flex items-center gap-2">
-              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} aria-label={t("binder.name")} className="h-11 rounded-[8px] border border-line bg-surface px-3 text-[20px] font-extrabold" />
-              <button onClick={saveName} className={button({ size: "sm" })}>{t("binder.save")}</button>
-            </span>
-          ) : (
-            <h1 className="flex items-center gap-2 text-[26px] font-extrabold tracking-tight md:text-[30px]">
-              {binder.name}
-              <button onClick={() => { setName(binder.name); setEditing(true); }} aria-label={t("binder.rename")} className="grid size-9 place-items-center rounded-[8px] text-faint hover:bg-sunken hover:text-ink"><LuPencil className="size-4" /></button>
-            </h1>
-          )}
-          <p className="mt-1 text-[14px] text-muted">
-            {binder.category && <span className="mr-2 rounded-full bg-tint px-2.5 py-0.5 text-[12px] font-bold text-tint-ink">{binder.category}</span>}
-            {isSet && binder.set ? (
-              <><Link to={`/karten/set/${binder.set.id}`} className="font-semibold text-brand hover:underline">{localName(binder.set, lang)}</Link> · {t("binder.ownedOf", { a: owned, b: cards.length })}</>
-            ) : t("binder.cardsN", { n: cards.length })}
-          </p>
-          {isSet && cards.length > 0 && <span className="mt-2 block h-1.5 w-64 max-w-full overflow-hidden rounded-full bg-sunken"><span className="block h-full rounded-full bg-brand transition-[width]" style={{ width: `${Math.round((owned / cards.length) * 100)}%` }} /></span>}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {isSet ? (
-            <label className="flex h-9 items-center gap-2 rounded-[8px] border border-line px-3 text-[13px] font-semibold">
-              <input type="checkbox" checked={onlyMissing} onChange={(e) => { setOnlyMissing(e.target.checked); setSpread(0); }} className="size-4 accent-[#6d3bf5]" /> {t("binder.onlyMissing")}
-            </label>
-          ) : (
-            <button onClick={() => setAdding((a) => !a)} className={button({ size: "sm" })}><LuPlus className="size-4" /> {t("binder.addCard")}</button>
-          )}
-          <button onClick={del} className={button({ variant: "ghost", size: "sm" })}><LuTrash2 className="size-4" /> {t("binder.delete")}</button>
-        </div>
-      </header>
+        <div className={cn("mt-3 grid gap-4", panel ? "lg:grid-cols-[52px_1fr_300px]" : "lg:grid-cols-[52px_1fr]")}>
+          {/* Tools */}
+          <div className="flex gap-1 self-start rounded-[12px] border border-white/10 bg-white/[0.04] p-1.5 lg:sticky lg:top-4 lg:flex-col">
+            {tool(t("binder.addCards"), LuPlus, () => setAdding(true), adding, custom)}
+            {tool(t("binder.reorder"), LuArrowLeftRight, () => { setReorder((r) => !r); setPick(null); }, reorder, custom)}
+            {tool(t("binder.searchIn"), LuSearch, () => setFind((f) => (f == null ? "" : null)), find != null)}
+            {tool(t("binder.overview"), LuLayoutGrid, () => go(0))}
+            <span className="flex-1" />
+            {tool(panel ? t("binder.hidePanel") : t("binder.showPanel"), panel ? LuPanelRightClose : LuPanelRightOpen, () => setPanel((p) => !p))}
+          </div>
 
-      {adding && !isSet && (
-        <div className="mx-auto mt-4 max-w-[760px]">
-          <AddCards binderId={binder.id} existing={new Set(ids)} onAdded={reload} onClose={() => setAdding(false)} />
+          {/* Binder */}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button disabled={v === 0} onClick={() => go(0)} aria-label={t("binder.first")} className="grid size-9 place-items-center rounded-[8px] border border-white/10 hover:bg-white/10 disabled:opacity-30"><LuChevronsLeft className="size-4" /></button>
+              <button disabled={v === 0} onClick={() => go(v - 1)} aria-label={t("binder.prev")} className="grid size-9 place-items-center rounded-[8px] border border-white/10 hover:bg-white/10 disabled:opacity-30"><LuChevronLeft className="size-4" /></button>
+              <select value={v} onChange={(e) => go(Number(e.target.value))} aria-label={t("binder.jump")} className="h-9 rounded-[8px] border border-white/10 bg-[#1a1830] px-2.5 text-[13px] font-semibold text-white">
+                {Array.from({ length: views }, (_, i) => {
+                  const a = i * perView, b = Math.min(sheets - 1, a + perView - 1);
+                  const label = (s: number) => (s === 0 ? t("binder.coverShort") : String(s));
+                  return <option key={i} value={i}>{a === b ? label(a) : `${label(a)}–${label(b)}`} / {pages}</option>;
+                })}
+              </select>
+              <button disabled={v >= views - 1} onClick={() => go(v + 1)} aria-label={t("binder.next")} className="grid size-9 place-items-center rounded-[8px] border border-white/10 hover:bg-white/10 disabled:opacity-30"><LuChevronRight className="size-4" /></button>
+              <button disabled={v >= views - 1} onClick={() => go(views - 1)} aria-label={t("binder.last")} className="grid size-9 place-items-center rounded-[8px] border border-white/10 hover:bg-white/10 disabled:opacity-30"><LuChevronsRight className="size-4" /></button>
+            </div>
+
+            {find != null && (
+              <div className="mx-auto mt-3 flex max-w-[480px] items-center gap-2">
+                <label className="relative flex-1">
+                  <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-white/40" />
+                  <input autoFocus value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && findHits[0]) go(viewOfPage(Math.floor(shown.indexOf(findHits[0]) / per))); }} placeholder={t("binder.searchInPh")} className="h-10 w-full rounded-[8px] border border-white/15 bg-[#1a1830] pl-9 pr-3 text-[13.5px] text-white placeholder:text-white/40" />
+                </label>
+                {findHits.length > 0 && <button onClick={() => go(viewOfPage(Math.floor(shown.indexOf(findHits[0]) / per)))} className={button({ size: "sm" })}>{t("binder.goTo")}</button>}
+                {find.trim().length >= 2 && <span className="text-[12px] text-white/60">{findHits.length ? t("binder.hitsN", { n: findHits.length }) : t("binder.noHits")}</span>}
+              </div>
+            )}
+            {reorder && <p className="mt-3 text-center text-[13px] font-semibold text-[#facc15]">{pick == null ? t("binder.reorderHint1") : t("binder.reorderHint2")}</p>}
+
+            <div className="relative mt-4 flex items-center gap-2">
+              <button disabled={v === 0} onClick={() => go(v - 1)} aria-label={t("binder.prev")} className="hidden size-10 shrink-0 place-items-center rounded-[10px] border border-white/10 hover:bg-white/10 disabled:opacity-20 sm:grid"><LuChevronLeft className="size-5" /></button>
+              <section
+                aria-label={binder.name}
+                className="min-w-0 flex-1 touch-pan-y"
+                onTouchStart={(e) => setTouchX(e.touches[0].clientX)}
+                onTouchEnd={(e) => {
+                  if (touchX == null) return;
+                  const dx = e.changedTouches[0].clientX - touchX;
+                  setTouchX(null);
+                  if (Math.abs(dx) > 50) go(dx < 0 ? v + 1 : v - 1); // swipe to turn the page
+                }}
+              >
+                <div key={`${v}-${perView}-${onlyMissing}-${cols}`} className={cn("grid gap-3", perView === 2 ? "grid-cols-2" : "grid-cols-1", dir === "next" ? "anim-next" : "anim-prev")}>
+                  {Array.from({ length: perView }, (_, k) => v * perView + k).map((s) => (
+                    <div key={s} className={cn("min-h-[300px] rounded-[12px] border border-white/10 bg-[#17152a] shadow-[0_20px_40px_-20px_rgba(0,0,0,0.8)]", s >= sheets && "opacity-0")}>
+                      {s < sheets && sheet(s)}
+                    </div>
+                  ))}
+                </div>
+              </section>
+              <button disabled={v >= views - 1} onClick={() => go(v + 1)} aria-label={t("binder.next")} className="hidden size-10 shrink-0 place-items-center rounded-[10px] border border-white/10 hover:bg-white/10 disabled:opacity-20 sm:grid"><LuChevronRight className="size-5" /></button>
+            </div>
+            {my.error && <p className="mt-3 text-center text-[13px] text-[#fca5a5]">{t("db.saveError")}</p>}
+            {busy && <p className="mt-2 flex justify-center"><LuLoaderCircle className="size-5 animate-spin text-white/60" /></p>}
+          </div>
+
+          {/* Side panel */}
+          {panel && (
+            <aside className="space-y-4 self-start rounded-[12px] border border-white/10 bg-[#17152a] p-4 text-white lg:sticky lg:top-4">
+              <div>
+                {editing ? (
+                  <span className="flex items-center gap-2">
+                    <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} aria-label={t("binder.name")} className="h-10 min-w-0 flex-1 rounded-[8px] border border-white/15 bg-[#0f0e1a] px-2.5 text-[15px] font-bold text-white" />
+                    <button onClick={saveName} className={button({ size: "sm" })}>{t("binder.save")}</button>
+                  </span>
+                ) : (
+                  <h1 className="flex items-start justify-between gap-2 text-[19px] font-extrabold leading-tight">
+                    {binder.name}
+                    <button onClick={() => { setName(binder.name); setEditing(true); }} aria-label={t("binder.rename")} className="grid size-8 shrink-0 place-items-center rounded-[7px] text-white/50 hover:bg-white/10 hover:text-white"><LuPencil className="size-4" /></button>
+                  </h1>
+                )}
+                {binder.kind === "set" && binder.set && <Link to={`/karten/set/${binder.set.id}`} className="mt-1 inline-flex items-center gap-1 text-[12.5px] text-white/60 hover:text-white"><LuBookOpen className="size-3.5" /> {localName(binder.set, lang)}</Link>}
+              </div>
+
+              <section>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-white/45">{t("binder.overviewTitle")}</p>
+                {binder.kind !== "custom" ? (
+                  <>
+                    <p className="mt-2 flex justify-between text-[13px]"><span>{t("binder.ownedOf", { a: owned, b: cards.length })}</span><b>{cards.length ? Math.round((owned / cards.length) * 100) : 0}%</b></p>
+                    <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full bg-brand transition-[width]" style={{ width: `${cards.length ? (owned / cards.length) * 100 : 0}%` }} /></span>
+                    <div className="mt-2">{toggleRow(t("binder.onlyMissing"), onlyMissing, (x) => { setOnlyMissing(x); setView(0); })}</div>
+                  </>
+                ) : <p className="mt-2 text-[13px]">{t("binder.cardsN", { n: cards.length })}</p>}
+                <p className="mt-1 text-[12.5px] text-[#86efac]">{t("binder.inShopN", { n: inShop })}</p>
+              </section>
+
+              <section>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-white/45">{t("binder.gridSize")}</p>
+                <div className="mt-2 grid grid-cols-4 gap-1.5">
+                  {GRIDS.map(([c, r]) => (
+                    <button key={`${c}x${r}`} onClick={() => setGrid(c, r)} aria-pressed={cols === c && per === c * r} className={cn("h-8 rounded-[7px] border text-[12.5px] font-semibold", cols === c && per === c * r ? "border-brand bg-brand/20 text-white" : "border-white/10 text-white/70 hover:bg-white/10")}>{c}×{r}</button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[11.5px] text-white/45">{t("binder.perPage", { n: per })}</p>
+              </section>
+
+              <section>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-white/45">{t("binder.display")}</p>
+                <div className="mt-1">
+                  {binder.kind !== "custom" && toggleRow(t("binder.dimMissing"), opts.dim_missing, (x) => saveOpts({ dim_missing: x }))}
+                  {binder.kind !== "custom" && toggleRow(t("binder.showBadge"), opts.show_badge, (x) => saveOpts({ show_badge: x }))}
+                  {toggleRow(t("binder.showPrices"), opts.show_prices, (x) => saveOpts({ show_prices: x }))}
+                </div>
+              </section>
+
+              <button onClick={del} className="flex items-center gap-2 text-[13px] font-semibold text-[#fca5a5] hover:underline"><LuTrash2 className="size-4" /> {t("binder.delete")}</button>
+            </aside>
+          )}
         </div>
+      </div>
+
+      {adding && custom && (
+        <AddCards binderId={binder.id} existing={new Set(ids)} pageStart={firstPageInView * per} onAdded={reload} onClose={() => setAdding(false)} />
       )}
 
-      <section aria-label={binder.name} className="mx-auto mt-5 max-w-[760px] rounded-[16px] p-2.5 shadow-pop sm:p-4" style={{ background: "linear-gradient(150deg,#3b2392,#1d1150 70%)" }}>
-        <div key={`${view}-${perView}-${onlyMissing}`} className={cn("relative flex gap-2.5 sm:gap-5", dir === "next" ? "anim-next" : "anim-prev")}>
-          {Array.from({ length: perView }, (_, k) => view * perView + k).map((p) => (p < pages ? page(p) : <div key={`blank${p}`} className="min-w-0 flex-1 rounded-[8px] bg-[#f7f5fd]/10" aria-hidden="true" />))}
-          {wide && pages > 1 && (
-            <span className="pointer-events-none absolute inset-y-3 left-1/2 flex -translate-x-1/2 flex-col justify-around" aria-hidden="true">
-              {[0, 1, 2].map((i) => <span key={i} className="block size-2.5 rounded-full bg-[#0f0930] ring-2 ring-[#9c8de0]/50" />)}
-            </span>
-          )}
-        </div>
-        <div className="mt-2.5 flex items-center justify-between gap-2 text-white">
-          <button disabled={view === 0} onClick={() => go(view - 1)} aria-label={t("binder.prev")} className="grid size-9 place-items-center rounded-full bg-white/10 transition hover:bg-white/20 disabled:opacity-30"><LuChevronLeft className="size-5" /></button>
-          <span className="flex flex-wrap items-center justify-center gap-1">
-            {views <= 12 ? Array.from({ length: views }, (_, v) => (
-              <button key={v} onClick={() => go(v)} aria-label={t("binder.pageOf", { a: v * perView + 1, n: pages })} aria-current={v === view} className={cn("h-2 rounded-full transition-all", v === view ? "w-6 bg-white" : "w-2 bg-white/35 hover:bg-white/60")} />
-            )) : <span className="text-[12.5px] font-semibold text-white/80">{t("binder.pageOf", { a: view * perView + 1, n: pages })}</span>}
-          </span>
-          <button disabled={view >= views - 1} onClick={() => go(view + 1)} aria-label={t("binder.next")} className="grid size-9 place-items-center rounded-full bg-white/10 transition hover:bg-white/20 disabled:opacity-30"><LuChevronRight className="size-5" /></button>
-        </div>
-      </section>
-      {my.error && <p className="mx-auto mt-3 max-w-[760px] text-[13px] text-sale">{t("db.saveError")}</p>}
-
-      {/* Card preview – a layer above the binder, the binder page stays where it is */}
+      {/* Card preview – above the binder, the page stays where it is */}
       {card && (
-        <div role="dialog" aria-modal="true" aria-label={localName(card, lang)} className="fixed inset-0 z-[70] grid place-items-center bg-[#0b0a16]/70 p-3 backdrop-blur-[2px]" onClick={() => setOpen(null)}>
+        <div role="dialog" aria-modal="true" aria-label={localName(card, lang)} className="fixed inset-0 z-[70] grid place-items-center bg-[#0b0a16]/70 p-3 text-ink backdrop-blur-[2px]" onClick={() => setOpen(null)}>
           <div className="anim-pop relative grid max-h-[92dvh] w-full max-w-[760px] gap-5 overflow-y-auto rounded-[18px] bg-surface p-4 shadow-pop sm:grid-cols-[260px_1fr] sm:p-6" onClick={(e) => e.stopPropagation()}>
             <button onClick={() => setOpen(null)} aria-label={t("header.close")} className="absolute right-3 top-3 z-10 grid size-10 place-items-center rounded-full bg-sunken hover:bg-line"><LuX className="size-5" /></button>
             <div className="relative mx-auto w-full max-w-[260px] overflow-hidden rounded-[4.5%/3.2%] shadow-[0_20px_40px_-16px_rgba(20,10,60,0.5)]">
@@ -322,7 +432,6 @@ export function BinderView({ id }: { id: string }) {
                   <select value={cond} onChange={(e) => setCond(e.target.value as Condition)} aria-label={t("db.condition")} className="h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px]">
                     {CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
-                  <Link to="/zustaende" className="text-[12px] font-semibold text-brand hover:underline">{t("cond.whichMine")}</Link>
                   <button
                     onClick={() => {
                       const cur = items.find((i) => i.condition === cond && !i.foil);
@@ -336,6 +445,7 @@ export function BinderView({ id }: { id: string }) {
                     <LuHeart className={cn("size-4", my.wants.has(card.id) && "fill-brand")} /> {t("binder.want")}
                   </button>
                 </div>
+                <Link to="/zustaende" className="mt-2 inline-block text-[12px] font-semibold text-brand hover:underline">{t("cond.whichMine")}</Link>
               </div>
 
               {offer && (
@@ -344,18 +454,13 @@ export function BinderView({ id }: { id: string }) {
                 </Link>
               )}
 
-              {!isSet && (
+              {custom && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
                   <button disabled={busy || cardIndex <= 0} onClick={() => moveTo(cardIndex - 1)} aria-label={t("binder.moveLeft")} className={button({ variant: "ghost", size: "sm" })}><LuArrowLeft className="size-4" /></button>
                   <button disabled={busy || cardIndex >= cards.length - 1} onClick={() => moveTo(cardIndex + 1)} aria-label={t("binder.moveRight")} className={button({ variant: "ghost", size: "sm" })}><LuArrowRight className="size-4" /></button>
                   <label className="flex items-center gap-1.5">
                     {t("binder.moveToPage")}
-                    <select
-                      value={Math.floor(cardIndex / per)}
-                      disabled={busy}
-                      onChange={(e) => moveTo(Number(e.target.value) * per)}
-                      className="h-9 rounded-[8px] border border-line bg-surface px-2"
-                    >
+                    <select value={Math.floor(cardIndex / per)} disabled={busy} onChange={(e) => moveTo(Number(e.target.value) * per)} className="h-9 rounded-[8px] border border-line bg-surface px-2">
                       {Array.from({ length: Math.max(1, Math.ceil(cards.length / per)) }, (_, p) => <option key={p} value={p}>{t("binder.page", { n: p + 1 })}</option>)}
                     </select>
                   </label>

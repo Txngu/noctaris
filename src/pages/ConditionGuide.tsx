@@ -1,4 +1,5 @@
-import { LuCheck, LuTriangleAlert, LuShieldCheck, LuLightbulb, LuSquareDashed, LuScanLine, LuSparkles, LuRotateCcw, LuRuler } from "react-icons/lu";
+import { useState } from "react";
+import { LuChevronDown, LuCheck, LuTriangleAlert, LuShieldCheck, LuLightbulb, LuSquareDashed, LuScanLine, LuSparkles, LuRotateCcw, LuRuler } from "react-icons/lu";
 import { useI18n, pick } from "../lib/i18n";
 import { useQuery } from "../data/useQuery";
 import { PageHero } from "../components/layout/PageHero";
@@ -6,6 +7,7 @@ import { StateNotice } from "../components/ui/StateNotice";
 import { CardImage } from "../components/ui/CardImage";
 import { button } from "../components/ui/Button";
 import { cn } from "../lib/cn";
+import { WearCard, type WearLevel } from "../components/WearCard";
 
 type Row = {
   code: string; sort: number; confirmed: boolean; images: string[];
@@ -47,6 +49,77 @@ function SelfCheck() {
   );
 }
 
+const LEVELS: WearLevel[] = ["NM", "EX", "GD", "LP", "PO"];
+const DEFECTS = ["whitening", "corners", "scratches", "clouding", "dent", "bend", "crease", "stain", "water", "ink", "altered"] as const;
+
+/** See a card in each condition: drawn example (or our real photos), next to a Near Mint card, plus a corner close-up. */
+function Compare({ rows }: { rows: Row[] }) {
+  const { t, lang } = useI18n();
+  const [lv, setLv] = useState<WearLevel>("EX");
+  const row = rows.find((r) => r.code === lv);
+  const photos = row?.images ?? [];
+  return (
+    <section aria-labelledby="cmp-title" className="mb-8 rounded-tile border border-line bg-surface p-5 shadow-tile md:p-6">
+      <h2 id="cmp-title" className="text-[20px] font-extrabold tracking-tight">{t("cond.compareTitle")}</h2>
+      <p className="mt-1 text-[14.5px] text-muted">{t("cond.compareIntro")}</p>
+      <div role="tablist" aria-label={t("cond.scale")} className="mt-4 flex flex-wrap gap-2">
+        {LEVELS.map((l) => (
+          <button key={l} role="tab" aria-selected={lv === l} onClick={() => setLv(l)} className={cn("flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13.5px] font-bold transition", lv === l ? "border-transparent text-white shadow-tile" : "border-line bg-surface hover:border-brand/40", lv === l && (TONE[l] ?? "bg-brand"))}>
+            {l}
+          </button>
+        ))}
+      </div>
+      <div className="mt-5 grid items-start gap-6 md:grid-cols-[1fr_1fr_1.1fr]">
+        <figure className="text-center">
+          <WearCard level="NM" className="mx-auto w-full max-w-[210px] drop-shadow-[0_12px_20px_rgba(20,10,60,0.25)]" />
+          <figcaption className="mt-2 text-[13px] font-semibold text-muted">NM · {t("cond.reference")}</figcaption>
+        </figure>
+        <figure className="text-center">
+          <WearCard key={lv} level={lv} className="anim-pop mx-auto w-full max-w-[210px] drop-shadow-[0_12px_20px_rgba(20,10,60,0.25)]" />
+          <figcaption className="mt-2 text-[13px] font-bold">{lv}{row ? ` · ${pick(row, "name", lang)}` : ""}</figcaption>
+        </figure>
+        <div>
+          <p className="text-[13px] font-bold">{t("cond.cornerZoom")}</p>
+          <div className="mt-2 grid grid-cols-2 gap-3">
+            <figure><WearCard level="NM" zoom="corner" className="w-full rounded-[10px] border border-line" /><figcaption className="mt-1 text-center text-[12px] text-muted">NM</figcaption></figure>
+            <figure><WearCard key={lv} level={lv} zoom="corner" className="w-full rounded-[10px] border border-line" /><figcaption className="mt-1 text-center text-[12px] font-bold">{lv}</figcaption></figure>
+          </div>
+          <p className="mt-3 rounded-[10px] bg-sunken/70 p-3 text-[13.5px] leading-snug">{t(`cond.visual_${lv}`)}</p>
+          {row && pick(row, "summary", lang) && <p className="mt-2 text-[13.5px] text-muted">{pick(row, "summary", lang)}</p>}
+        </div>
+      </div>
+      {photos.length > 0 && (
+        <div className="mt-5">
+          <p className="text-[13px] font-bold">{t("cond.realPhotos", { c: lv })}</p>
+          <ul className="mt-2 flex gap-3 overflow-x-auto no-scrollbar">
+            {photos.map((src) => <li key={src} className="shrink-0"><a href={src} target="_blank" rel="noreferrer"><CardImage src={src} alt={`${lv} – ${t("cond.example")}`} fit="cover" className="h-44 w-32 rounded-[8px]" /></a></li>)}
+          </ul>
+        </div>
+      )}
+      <p className="mt-4 text-[12px] text-faint">{t("cond.illustrationNote")}</p>
+    </section>
+  );
+}
+
+/** A–Z of common defects (what they are – the grade is set by our scale). */
+function Glossary() {
+  const { t } = useI18n();
+  return (
+    <section aria-labelledby="gl-title" className="mt-8">
+      <h2 id="gl-title" className="text-[20px] font-extrabold tracking-tight">{t("cond.glossaryTitle")}</h2>
+      <p className="mt-1 text-[14.5px] text-muted">{t("cond.glossaryIntro")}</p>
+      <dl className="mt-4 grid gap-3 md:grid-cols-2">
+        {[...DEFECTS].sort((a, b) => t(`cond.def_${a}`).localeCompare(t(`cond.def_${b}`))).map((d) => (
+          <div key={d} className="rounded-[10px] border border-line bg-surface p-4">
+            <dt className="text-[14.5px] font-bold">{t(`cond.def_${d}`)}</dt>
+            <dd className="mt-1 text-[13.5px] leading-snug text-muted">{t(`cond.def_${d}Text`)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 const TONE: Record<string, string> = { NM: "bg-ok", EX: "bg-[#4fa36a]", GD: "bg-[#c9a227]", LP: "bg-[#d97b2b]", PO: "bg-sale" };
 
 /** Noctaris' own condition scale – texts come from admin (only confirmed ones are public). */
@@ -63,6 +136,7 @@ export function ConditionGuide() {
       <PageHero compact crumbs={[{ label: t("nav.more") }, { label: t("cond.title") }]} titleA="" titleB={t("cond.title")} text={t("cond.intro")} />
       <div className="container-x py-8">
         <SelfCheck />
+        {q.status !== "loading" && <Compare rows={rows} />}
         {q.status === "loading" && <div className="h-60 animate-pulse rounded-tile bg-sunken" />}
         {q.status === "error" && <StateNotice kind="error" title={t("state.error")} action={<button onClick={q.retry} className={button({ variant: "outline" })}>{t("state.retry")}</button>} />}
         {q.status === "offline" && <StateNotice kind="offline" title={t("state.notConnectedTitle")} text={t("state.notConnectedText")} />}
@@ -82,14 +156,16 @@ export function ConditionGuide() {
             </ol>
             <ul className="mt-6 space-y-4">
               {rows.map((r) => (
-                <li key={r.code} id={`cond-${r.code}`} className="scroll-mt-24 rounded-tile border border-line bg-surface p-5 shadow-tile md:p-6">
-                  <div className="flex flex-wrap items-center gap-3">
+                <li key={r.code} id={`cond-${r.code}`} className="scroll-mt-24">
+                 <details open className="group rounded-tile border border-line bg-surface p-5 shadow-tile md:p-6">
+                  <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 [&::-webkit-details-marker]:hidden">
                     <span className={cn("grid h-12 min-w-12 place-items-center rounded-[12px] px-2 text-[17px] font-extrabold text-white", TONE[r.code] ?? "bg-brand")}>{r.code}</span>
                     <div>
                       <h2 className="text-[20px] font-extrabold tracking-tight">{pick(r, "name", lang)}</h2>
                       {pick(r, "summary", lang) && <p className="text-[14.5px] text-muted">{pick(r, "summary", lang)}</p>}
                     </div>
-                  </div>
+                    <LuChevronDown className="ml-auto size-5 text-faint transition group-open:rotate-180" />
+                  </summary>
                   <div className="mt-4 grid gap-4 md:grid-cols-2">
                     {pick(r, "wear", lang) && (
                       <div className="rounded-[10px] bg-ok/8 p-4">
@@ -111,12 +187,14 @@ export function ConditionGuide() {
                       ))}
                     </ul>
                   )}
+                 </details>
                 </li>
               ))}
             </ul>
             <p className="mt-6 flex items-start gap-2 text-[13px] text-muted"><LuShieldCheck className="mt-0.5 size-4 shrink-0" /> {t("cond.note")}</p>
           </>
         )}
+        {q.status !== "loading" && <Glossary />}
       </div>
     </>
   );
