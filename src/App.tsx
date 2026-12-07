@@ -48,6 +48,7 @@ import { Binders } from "./pages/binder/Binders";
 import { ConditionGuide } from "./pages/ConditionGuide";
 import { Unsubscribe } from "./pages/Unsubscribe";
 import { BinderView } from "./pages/binder/BinderView";
+import { BinderPrint } from "./pages/binder/BinderPrint";
 
 function Page() {
   const { path, query } = useLocation();
@@ -88,6 +89,10 @@ function Page() {
 }
 
 export function App() {
+  const { path } = useLocation();
+  // Binder print / PDF view: only the binder pages, no shop header or footer.
+  const print = /^\/binder\/([0-9a-f-]{36})\/print$/i.exec(path);
+  if (print) return <BinderPrint id={print[1]} />;
   return (
     <div className="flex min-h-dvh flex-col">
       {/* Skip link: a button, because "#main" would be read as a route by the hash router. */}

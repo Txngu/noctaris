@@ -385,12 +385,16 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "free_shipping_label", label: "Shown as" },
         { key: "return_days", label: "Return days" },
         { key: "singles_min_cents", label: "Single Cards list from", render: (r) => eur(r.singles_min_cents) },
+        { key: "binder_max", label: "Binders / account" },
       ],
       fields: [
         { key: "free_shipping_from_cents", label: "Free shipping from", type: "money", required: true },
         { key: "free_shipping_label", label: "Free shipping countries (label)", type: "text", required: true, help: "Shown in the top bar, e.g. LU/DE" },
         { key: "return_days", label: "Return period (days)", type: "number", required: true },
         { key: "singles_min_cents", label: "Single Cards list: minimum price", type: "money", required: true, help: "Cheaper single cards (bulk) are not shown in the normal Single Cards list. They stay in stock, can be found on the card pages and with the switch \"Show cheaper cards\"." },
+        { key: "binder_max", label: "Binders per account", type: "number", required: true, help: "Free accounts. Existing binders are never deleted when you lower this." },
+        { key: "binder_max_cards", label: "Cards per binder", type: "number", required: true },
+        { key: "binder_max_pages", label: "Pages per binder", type: "number", required: true },
       ],
     },
     pages: {

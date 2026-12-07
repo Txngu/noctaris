@@ -1,0 +1,148 @@
+// State of one open binder: the saved version from the database and the draft being edited.
+// Nothing is "saved" until binder_save confirms it. A copy of the draft is kept in this browser so a closed tab
+// or crash does not lose work (offered again when the binder is opened).
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { supabase } from "../../lib/supabase";
+import {
+  fetchBinder3, fetchCardsById, fetchHistory, fetchLimits, fetchPrices, priceKey, saveBinder, saveErrorKey,
+  type BinderEvent, type BinderRow, type CardInfo, type Draft, type HistoryRow, type Limits, type PriceRow, type Slot,
+} from "../../data/binder3";
+
+const backupKey = (id: string) => `noc-binder-draft-${id}`;
+type Backup = { version: number; draft: Draft; events: BinderEvent[] };
+
+export function useBinderEditor(id: string) {
+  const [binder, setBinder] = useState<BinderRow | null>(null);
+  const [saved, setSaved] = useState<Draft | null>(null);
+  const [draft, setDraftState] = useState<Draft | null>(null);
+  const [version, setVersion] = useState(0);
+  const [cards, setCards] = useState<Map<number, CardInfo>>(new Map());
+  const [limits, setLimits] = useState<Limits>({ binder_max: 3, binder_max_cards: 500, binder_max_pages: 100 });
+  const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [status, setStatus] = useState<"loading" | "ok" | "missing" | "error">("loading");
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState<{ kind: "ok" | "error"; key: string } | null>(null);
+  const [restore, setRestore] = useState<Backup | null>(null);
+  const [prices, setPrices] = useState<Map<string, PriceRow>>(new Map());
+  const events = useRef<BinderEvent[]>([]);
+  const saveId = useRef<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!supabase) return setStatus("error");
+    try {
+      const [res, lim] = await Promise.all([fetchBinder3(supabase, id), fetchLimits(supabase)]);
+      setLimits(lim);
+      if (!res) return setStatus("missing");
+      setBinder(res.binder);
+      setSaved(res.draft);
+      setDraftState(res.draft);
+      setVersion(res.binder.version);
+      setCards(res.cards);
+      events.current = [];
+      setStatus("ok");
+      fetchHistory(supabase, id).then(setHistory).catch(() => undefined);
+      try {
+        const b = JSON.parse(localStorage.getItem(backupKey(id)) ?? "null") as Backup | null;
+        if (b && b.version === res.binder.version && JSON.stringify(b.draft) !== JSON.stringify(res.draft)) setRestore(b);
+        else localStorage.removeItem(backupKey(id));
+      } catch { /* storage not available */ }
+    } catch {
+      setStatus("error");
+    }
+  }, [id]);
+  useEffect(() => { load(); }, [load]);
+
+  const dirty = useMemo(() => !!draft && !!saved && JSON.stringify(draft) !== JSON.stringify(saved), [draft, saved]);
+
+  // Browser backup of unsaved work + warning when leaving the page.
+  useEffect(() => {
+    if (!draft || status !== "ok") return;
+    try {
+      if (dirty) localStorage.setItem(backupKey(id), JSON.stringify({ version, draft, events: events.current } satisfies Backup));
+      else localStorage.removeItem(backupKey(id));
+    } catch { /* full or blocked */ }
+  }, [draft, dirty, id, version, status]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  /** Change the draft; `ev` is recorded in the binder history when the change is saved. */
+  const change = useCallback((next: Draft, ev?: BinderEvent | BinderEvent[]) => {
+    setDraftState(next);
+    if (ev) events.current.push(...(Array.isArray(ev) ? ev : [ev]));
+    setSaveMsg(null);
+  }, []);
+
+  const learn = useCallback((list: CardInfo[]) => {
+    if (!list.length) return;
+    setCards((m) => {
+      const n = new Map(m);
+      for (const c of list) n.set(c.id, c);
+      return n;
+    });
+  }, []);
+
+  const save = useCallback(async () => {
+    if (!supabase || !draft || saving) return false;
+    setSaving(true);
+    setSaveMsg(null);
+    saveId.current ??= crypto.randomUUID(); // same id on a retry → saved only once
+    try {
+      const v = await saveBinder(supabase, id, version, saveId.current, draft, events.current);
+      saveId.current = null;
+      events.current = [];
+      setVersion(v);
+      setSaved(draft);
+      setBinder((b) => (b ? { ...b, name: draft.name, updated_at: new Date().toISOString() } : b));
+      try { localStorage.removeItem(backupKey(id)); } catch { /* ignore */ }
+      setSaveMsg({ kind: "ok", key: "bnd.saved" });
+      fetchHistory(supabase, id).then(setHistory).catch(() => undefined);
+      return true;
+    } catch (e) {
+      const key = saveErrorKey(String((e as Error).message));
+      if (key !== "bnd.errGeneric") saveId.current = null;
+      setSaveMsg({ kind: "error", key });
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }, [draft, id, saving, version]);
+
+  const revert = useCallback(() => {
+    if (!saved) return;
+    setDraftState(saved);
+    events.current = [];
+    saveId.current = null;
+    try { localStorage.removeItem(backupKey(id)); } catch { /* ignore */ }
+    setSaveMsg({ kind: "ok", key: "bnd.reverted" });
+  }, [id, saved]);
+
+  const applyRestore = useCallback(async () => {
+    if (!restore || !supabase) return;
+    const missing = [...new Set(restore.draft.items.map((s) => s.card_id))].filter((c) => !cards.has(c));
+    if (missing.length) learn(await fetchCardsById(supabase, missing).catch(() => []));
+    setDraftState(restore.draft);
+    events.current = restore.events ?? [];
+    setRestore(null);
+  }, [cards, learn, restore]);
+  const dropRestore = useCallback(() => {
+    try { localStorage.removeItem(backupKey(id)); } catch { /* ignore */ }
+    setRestore(null);
+  }, [id]);
+
+  // Our prices for the cards in the binder (only when stocked; NM first, else cheapest).
+  const priceSig = useMemo(() => [...new Set((draft?.items ?? []).map((s) => priceKey(s.card_id, s.lang, s.variant)))].sort().join(","), [draft]);
+  useEffect(() => {
+    if (!supabase || !draft || !priceSig) return;
+    const t = window.setTimeout(() => {
+      fetchPrices(supabase!, draft.items.map((s) => ({ card_id: s.card_id, lang: s.lang, variant: s.variant }))).then(setPrices).catch(() => undefined);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [priceSig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const priceOf = useCallback((s: Pick<Slot, "card_id" | "lang" | "variant">) => prices.get(priceKey(s.card_id, s.lang, s.variant)) ?? null, [prices]);
+
+  return { binder, saved, draft, version, cards, limits, history, status, saving, saveMsg, restore, dirty, change, learn, save, revert, applyRestore, dropRestore, priceOf, reload: load };
+}

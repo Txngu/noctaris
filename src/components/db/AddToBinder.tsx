@@ -4,23 +4,22 @@ import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 import { Link } from "../../lib/router";
-import { addToBinder, fetchMyBinders, type Binder } from "../../data/binders";
+import { fetchMyBinders3, saveErrorKey, type BinderSummary } from "../../data/binder3";
 import { button } from "../ui/Button";
 
-/** "Put this card into one of my binders" (custom binders only – set binders fill themselves). */
-export function AddToBinder({ cardId }: { cardId: number }) {
+/** "Put this card into one of my binders": next free position (never overwrites, skips locked pages). */
+export function AddToBinder({ cardId, lang: cardLang = "" }: { cardId: number; lang?: string }) {
   const { t } = useI18n();
   const { user } = useAuth();
-  const [binders, setBinders] = useState<Binder[] | null>(null);
+  const [binders, setBinders] = useState<BinderSummary[] | null>(null);
   const [pick, setPick] = useState("");
   const [done, setDone] = useState(false);
-  const [err, setErr] = useState(false);
+  const [err, setErr] = useState("");
   useEffect(() => {
     if (!user || !supabase) return;
-    fetchMyBinders(supabase).then((b) => {
-      const custom = b.filter((x) => x.kind === "custom");
-      setBinders(custom);
-      setPick(custom[0]?.id ?? "");
+    fetchMyBinders3(supabase).then((b) => {
+      setBinders(b);
+      setPick(b[0]?.id ?? "");
     }).catch(() => setBinders([]));
   }, [user]);
   if (!user || !binders) return null;
@@ -29,14 +28,11 @@ export function AddToBinder({ cardId }: { cardId: number }) {
   }
   const add = async () => {
     if (!supabase || !pick) return;
-    setErr(false);
-    try {
-      await addToBinder(supabase, pick, cardId);
-      setDone(true);
-      window.setTimeout(() => setDone(false), 2000);
-    } catch {
-      setErr(true);
-    }
+    setErr("");
+    const { error } = await supabase.rpc("binder_append", { p_binder: pick, p_card: cardId, p_variant: "normal", p_lang: cardLang });
+    if (error) return setErr(t(saveErrorKey(error.message)));
+    setDone(true);
+    window.setTimeout(() => setDone(false), 2000);
   };
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -47,7 +43,7 @@ export function AddToBinder({ cardId }: { cardId: number }) {
       <button onClick={add} className={button({ variant: "outline", size: "sm" })}>
         {done ? <LuCheck className="size-4 text-ok" /> : null} {done ? t("binder.added") : t("binder.addToBinder")}
       </button>
-      {err && <span className="text-[12.5px] text-sale">{t("db.saveError")}</span>}
+      {err && <span className="text-[12.5px] text-sale">{err}</span>}
     </div>
   );
 }

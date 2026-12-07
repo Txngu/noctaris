@@ -1,344 +1,284 @@
-import { useEffect, useMemo, useState } from "react";
-import { LuBookOpen, LuPlus, LuLibrary, LuLoaderCircle, LuX, LuSearch, LuChevronRight, LuChevronLeft } from "react-icons/lu";
+// "My binders": overview of every binder (collected / missing / capacity) and the Create binder window.
+// Master Set and Pokémon binders are only filled after the customer has reviewed the selection.
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { LuPlus, LuLoaderCircle, LuSearch, LuTrash2, LuLock, LuBookOpen, LuLayers, LuSparkles, LuSquareDashed, LuArrowLeft, LuCheck } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 import { Link, navigate } from "../../lib/router";
-import { useQuery } from "../../data/useQuery";
-import { GRIDS, createBinder, fetchMyBinders, fetchPokemonCards, findPokemon, type Binder } from "../../data/binders";
-import { AS_LANGS, fetchSetCards, fetchSets, localName, TCG_GAMES, type TcgGame } from "../../data/catalog";
+import { cn } from "../../lib/cn";
+import { findPokemon } from "../../data/binders";
+import {
+  COLORS, DEFAULT_OPTS, VARIANTS, createBinder3, deleteBinder3, fetchLimits, fetchMyBinders3, fetchPokemonCards3, fetchSetCards3, fetchSets3, saveBinder, saveErrorKey, variantsOf,
+  type BinderSummary, type CardInfo, type Draft, type Limits, type SetRow3, type Variant,
+} from "../../data/binder3";
+import * as Ops from "../../data/binderOps";
 import { CardImage } from "../../components/ui/CardImage";
-import { GAME_STYLE, langLabel } from "../../components/db/games";
 import { PageHero } from "../../components/layout/PageHero";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink, button } from "../../components/ui/Button";
-import { cn } from "../../lib/cn";
+import { Confirm, Dialog, useRelTime } from "./ui";
 
-const field = "h-11 w-full rounded-[8px] border border-line bg-surface px-3 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10";
+const field = "h-10 w-full rounded-[8px] border border-line bg-surface px-3 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10";
 
-type Start = Binder["kind"];
+export function Binders() {
+  const { t } = useI18n();
+  const { user, ready } = useAuth();
+  const [list, setList] = useState<BinderSummary[] | null>(null);
+  const [limits, setLimits] = useState<Limits | null>(null);
+  const [err, setErr] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [del, setDel] = useState<BinderSummary | null>(null);
+  const load = useCallback(() => {
+    if (!supabase || !user) return;
+    setErr(false);
+    Promise.all([fetchMyBinders3(supabase), fetchLimits(supabase)]).then(([b, l]) => { setList(b); setLimits(l); }).catch(() => setErr(true));
+  }, [user]);
+  useEffect(load, [load]);
 
-/** New binder in two steps: 1. what kind (empty / master set / one Pokémon), 2. set or Pokémon, grid size, name – with a live preview of the first page. */
-function NewBinder({ onDone, onClose }: { onDone: (id: string) => void; onClose: () => void }) {
+  const crumbs = [{ label: t("header.account"), to: "/konto" }, { label: t("bnd.myBinders") }];
+  if (!ready) return null;
+  if (!user) return (<><PageHero crumbs={crumbs} titleA={t("bnd.titleA")} titleB={t("bnd.titleB")} /><div className="container-x py-12"><StateNotice kind="empty" title={t("bnd.loginTitle")} text={t("bnd.loginText")} action={<ButtonLink to="/konto">{t("bnd.login")}</ButtonLink>} /></div></>);
+  const atLimit = !!list && !!limits && list.length >= limits.binder_max;
+  return (
+    <>
+      <PageHero crumbs={crumbs} titleA={t("bnd.titleA")} titleB={t("bnd.titleB")} text={t("bnd.listIntro")} />
+      <div className="container-x py-8">
+        <div className="mb-5 flex flex-wrap items-center gap-3">
+          {list && limits && <p className="text-[14px] text-muted"><b className="text-ink">{list.length}</b> / {limits.binder_max} {t("bnd.bindersWord")} · {t("bnd.limitNote", { cards: limits.binder_max_cards, pages: limits.binder_max_pages })}</p>}
+          <button disabled={!list || atLimit} onClick={() => setCreating(true)} className={cn(button(), "ml-auto")}><LuPlus className="size-4" />{t("bnd.create")}</button>
+        </div>
+        {atLimit && <p className="mb-4 rounded-[10px] bg-sunken px-4 py-3 text-[13.5px] text-muted">{t("bnd.atLimit", { n: limits!.binder_max })}</p>}
+        {err && <StateNotice kind="error" title={t("bnd.loadError")} action={<button onClick={load} className={button()}>{t("bnd.retry")}</button>} />}
+        {!list && !err && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="h-[300px] animate-pulse rounded-tile bg-sunken" />)}</div>}
+        {list && !list.length && <StateNotice kind="empty" title={t("bnd.noneYet")} text={t("bnd.noneYetText")} action={<button onClick={() => setCreating(true)} className={button()}><LuPlus className="size-4" />{t("bnd.create")}</button>} />}
+        {list && list.length > 0 && <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{list.map((b) => <BinderTile key={b.id} b={b} onDelete={() => setDel(b)} />)}</ul>}
+      </div>
+      {creating && limits && <CreateBinder limits={limits} onClose={() => setCreating(false)} onDone={(id) => navigate(`/binder/${id}`)} />}
+      {del && (
+        <Confirm danger title={t("bnd.deleteTitle", { name: del.name })} text={t("bnd.deleteText")} confirm={t("bnd.deleteYes")} onNo={() => setDel(null)}
+          onYes={async () => { if (supabase) await deleteBinder3(supabase, del.id).catch(() => undefined); setDel(null); load(); }} />
+      )}
+    </>
+  );
+}
+
+function BinderTile({ b, onDelete }: { b: BinderSummary; onDelete: () => void }) {
+  const { t } = useI18n();
+  const rel = useRelTime();
+  const collected = b.occupied - b.missing;
+  const cap = b.pages * b.slots;
+  const pct = b.occupied ? Math.round((collected / b.occupied) * 100) : 0;
+  const r = rel(b.updated_at);
+  return (
+    <li className="group flex flex-col overflow-hidden rounded-tile border border-line bg-surface shadow-tile">
+      <Link to={`/binder/${b.id}`} className="relative block h-[150px] overflow-hidden" style={{ background: COLORS[b.color] ?? COLORS.navy }} aria-label={b.name}>
+        {b.cover ? (
+          <CardImage src={b.cover} alt="" fit="contain" className="absolute inset-0 m-auto h-[130px] w-auto drop-shadow-xl" />
+        ) : b.preview.length ? (
+          <span className="absolute inset-0 m-auto grid h-[130px] w-[100px] grid-cols-3 gap-[3px]">{b.preview.map((src, i) => <CardImage key={i} src={src} alt="" fit="cover" className="aspect-[63/88] w-full rounded-[2px]" />)}</span>
+        ) : <span className="grid h-full place-items-center text-white/40"><LuBookOpen className="size-10" /></span>}
+        <span className="absolute left-2 top-2 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-semibold text-white">{b.cover ? t("bnd.thumbChosenShort") : t("bnd.thumbPreviewShort")}</span>
+      </Link>
+      <div className="flex flex-1 flex-col p-4">
+        <div className="flex items-start gap-2">
+          <Link to={`/binder/${b.id}`} className="min-w-0 flex-1"><h2 className="truncate text-[16px] font-extrabold hover:text-brand">{b.name}</h2></Link>
+          <span className="flex items-center gap-1 rounded-full bg-sunken px-2 py-0.5 text-[11px] font-semibold text-muted"><LuLock className="size-3" />{t("bnd.private")}</span>
+        </div>
+        {b.description && <p className="mt-1 line-clamp-2 text-[13px] text-muted">{b.description}</p>}
+        <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-[12px]">
+          <div className="rounded-[8px] bg-sunken py-1.5"><dt className="text-muted">{t("bnd.collected")}</dt><dd className="text-[15px] font-bold text-[#15803d]">{collected}</dd></div>
+          <div className="rounded-[8px] bg-sunken py-1.5"><dt className="text-muted">{t("bnd.missingLabel")}</dt><dd className="text-[15px] font-bold text-[#b91c1c]">{b.missing}</dd></div>
+          <div className="rounded-[8px] bg-sunken py-1.5"><dt className="text-muted">{t("bnd.capacity")}</dt><dd className="text-[15px] font-bold">{cap}</dd></div>
+        </dl>
+        <p className="mt-3 flex justify-between text-[12px] text-muted"><span>{t("bnd.collectedOf", { a: collected, b: b.occupied })}</span><span>{pct}%</span></p>
+        <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-sunken"><span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} /></span>
+        <p className="mt-3 flex flex-wrap items-center gap-x-2 text-[12px] text-muted">
+          <span>{b.cols}×{b.slots / b.cols} · {t("bnd.pagesN", { n: b.pages })} · {t("bnd.emptyN", { n: cap - b.occupied })}</span>
+          <time dateTime={b.updated_at} title={r.exact} className="ml-auto">{t("bnd.updated", { when: r.rel })}</time>
+        </p>
+        <div className="mt-3 flex gap-2">
+          <ButtonLink to={`/binder/${b.id}`} size="sm" className="flex-1">{t("bnd.open")}</ButtonLink>
+          <button onClick={onDelete} aria-label={t("bnd.deleteTitle", { name: b.name })} className={cn(button({ variant: "outline", size: "sm" }), "text-[#b91c1c]")}><LuTrash2 className="size-4" /></button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+type Kind = "custom" | "set" | "pokemon";
+function CreateBinder({ limits, onClose, onDone }: { limits: Limits; onClose: () => void; onDone: (id: string) => void }) {
   const { t, lang } = useI18n();
-  const [step, setStep] = useState(1);
-  const [kind, setKind] = useState<Start>("custom");
+  const [step, setStep] = useState<"basics" | "pick" | "review">("basics");
   const [name, setName] = useState("");
-  const [category, setCategory] = useState("");
-  const [grid, setGrid] = useState<readonly [number, number]>([3, 3]);
-  const [game, setGame] = useState<TcgGame>("pokemon");
-  const [region, setRegion] = useState<"eu" | "as">("eu");
-  const [asLang, setAsLang] = useState("ja");
-  const [setSearch, setSetSearch] = useState("");
-  const [setId, setSetId] = useState<number | null>(null);
+  const [desc, setDesc] = useState("");
+  const [kind, setKind] = useState<Kind>("custom");
+  const [lng, setLng] = useState<"en" | "ja">("en");
+  const [sets, setSets] = useState<SetRow3[] | null>(null);
+  const [sq, setSq] = useState("");
+  const [set, setSet] = useState<SetRow3 | null>(null);
   const [poke, setPoke] = useState("");
   const [hits, setHits] = useState<Awaited<ReturnType<typeof findPokemon>> | null>(null);
   const [dex, setDex] = useState<{ dex: number; name: string } | null>(null);
+  const [cards, setCards] = useState<CardInfo[] | null>(null);
+  const [variants, setVariants] = useState<Variant[]>(["normal"]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const r = game === "pokemon" ? region : "global";
-  const dataLang = r === "as" ? asLang : "en";
-  const sets = useQuery(`binder-sets-${game}-${r}-${dataLang}`, (db) => fetchSets(db, game, r, dataLang));
-  const setList = (sets.status === "ok" ? sets.data : []).filter((s) => s.cards_available > 0 && (!setSearch.trim() || [localName(s, lang), s.name, s.code ?? "", s.external_id].some((v) => v.toLowerCase().includes(setSearch.trim().toLowerCase()))));
-  const chosenSet = sets.status === "ok" ? sets.data.find((s) => s.id === setId) ?? null : null;
+
+  useEffect(() => { if (kind === "set" && supabase) { setSets(null); fetchSets3(supabase, lng).then(setSets).catch(() => setSets([])); } }, [kind, lng]);
   useEffect(() => {
     if (!supabase || poke.trim().length < 2) return setHits(null);
     const h = window.setTimeout(() => findPokemon(supabase!, poke).then(setHits).catch(() => setHits([])), 300);
     return () => window.clearTimeout(h);
   }, [poke]);
-  // Preview of the first page (real cards of the chosen set / Pokémon).
-  const preview = useQuery(`binder-prev-${kind}-${setId}-${dex?.dex}-${region}-${dataLang}`, async (db) => {
-    if (kind === "set" && setId) return (await fetchSetCards(db, setId)).slice(0, 36);
-    if (kind === "pokemon" && dex) return (await fetchPokemonCards(db, dex.dex, region, dataLang)).slice(0, 36);
-    return [];
-  });
-  const prevCards = preview.status === "ok" ? preview.data : [];
-  const suggested = kind === "set" && chosenSet ? localName(chosenSet, lang) : kind === "pokemon" && dex ? t("binder.pokemonBinderName", { name: dex.name }) : "";
-  const per = grid[0] * grid[1];
-  const ready = kind === "custom" || (kind === "set" && setId) || (kind === "pokemon" && dex);
+  useEffect(() => {
+    if (!supabase) return;
+    setCards(null);
+    if (kind === "set" && set) fetchSetCards3(supabase, set.id).then(setCards).catch(() => setCards([]));
+    if (kind === "pokemon" && dex) fetchPokemonCards3(supabase, dex.dex, lng).then(setCards).catch(() => setCards([]));
+  }, [kind, set, dex, lng]);
 
-  const submit = async () => {
-    const finalName = (name.trim() || suggested || t("binder.namePh")).slice(0, 60);
-    if (!supabase || !ready) return;
+  const setList = useMemo(() => (sets ?? []).filter((s) => !sq.trim() || [s.name, s.name_noctaris ?? "", s.code ?? ""].some((v) => v.toLowerCase().includes(sq.trim().toLowerCase()))).slice(0, 60), [sets, sq]);
+  const plan = useMemo(() => Ops.planSet(cards ?? [], variants), [cards, variants]);
+  const counts = useMemo(() => Object.fromEntries(VARIANTS.map((v) => [v, (cards ?? []).filter((c) => variantsOf(c).includes(v)).length])) as Record<Variant, number>, [cards]);
+  const pages = Math.max(1, Math.ceil(plan.copies.length / 9));
+  const tooBig = plan.copies.length > limits.binder_max_cards || pages > limits.binder_max_pages;
+
+  const create = async () => {
+    if (!supabase || busy) return;
     setBusy(true);
     setErr("");
     try {
-      const id = await createBinder(supabase, {
-        name: finalName, kind, set_id: kind === "set" ? setId : null, slots: per, cols: grid[0], category: category.trim() || null,
-        dex_id: kind === "pokemon" ? dex?.dex ?? null : null, region: kind === "custom" ? null : r === "global" ? null : r, lang: kind === "pokemon" ? dataLang : null,
-      });
-      onDone(id);
-    } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : String(e2));
+      const b = await createBinder3(supabase, { name: name.trim(), description: desc.trim(), kind });
+      if (kind !== "custom") {
+        const draft: Draft = {
+          name: name.trim(), description: desc.trim(), color: "navy", cols: 3, slots: 9, pages, options: DEFAULT_OPTS, page_meta: [],
+          items: plan.copies.map((c, i) => ({ pos: i, card_id: c.card.id, variant: c.variant, lang: lng, missing: false, flipped: false, locked: false })),
+        };
+        try {
+          await saveBinder(supabase, b.id, b.version, crypto.randomUUID(), draft, [{ action: "set_added", detail: { set: kind === "set" ? set?.name_noctaris ?? set?.name : dex?.name, cards: plan.copies.length, placement: "replace" } }]);
+        } catch (e) {
+          await deleteBinder3(supabase, b.id).catch(() => undefined); // never leave a half-filled binder behind
+          throw e;
+        }
+      }
+      onDone(b.id);
+    } catch (e) {
+      setErr(t(saveErrorKey(String((e as Error).message))));
       setBusy(false);
     }
   };
 
-  const kinds: { k: Start; tag: string }[] = [{ k: "custom", tag: t("binder.tagBlank") }, { k: "set", tag: t("binder.tagSet") }, { k: "pokemon", tag: t("binder.tagPokemon") }];
-
-  return (
-    <div role="dialog" aria-modal="true" aria-label={t("binder.new")} className="fixed inset-0 z-[70] grid place-items-center bg-[#0b0a16]/70 p-2 text-ink backdrop-blur-[2px] sm:p-4" onClick={onClose}>
-      <div className="anim-pop flex max-h-[94dvh] w-full max-w-[980px] flex-col overflow-hidden rounded-[16px] bg-surface shadow-pop" onClick={(e) => e.stopPropagation()}>
-        <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
-          <h2 className="flex items-center gap-3 text-[17px] font-extrabold">
-            {t("binder.new")}
-            <span className="flex items-center gap-2 text-[12.5px] font-semibold text-muted">
-              <span className={cn("grid size-5 place-items-center rounded-full text-[11px] text-white", step === 1 ? "bg-brand" : "bg-ok")}>1</span> {t("binder.stepStart")}
-              <span className="h-px w-5 bg-line" />
-              <span className={cn("grid size-5 place-items-center rounded-full text-[11px]", step === 2 ? "bg-brand text-white" : "bg-sunken text-muted")}>2</span> {t("binder.stepConfigure")}
-            </span>
-          </h2>
-          <button onClick={onClose} aria-label={t("header.close")} className="grid size-9 place-items-center rounded-full hover:bg-sunken"><LuX className="size-5" /></button>
-        </header>
-
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
-          {step === 1 ? (
-            <div className="space-y-4">
-              <p className="text-[13px] font-bold">{t("binder.startWith")}</p>
-              <div className="grid gap-3 sm:grid-cols-3">
-                {kinds.map(({ k, tag }) => (
-                  <button key={k} onClick={() => setKind(k)} aria-pressed={kind === k} className={cn("relative rounded-[12px] border-2 p-4 text-left transition", kind === k ? "border-brand bg-tint/40" : "border-line hover:border-brand/40")}>
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-faint">{tag}</span>
-                    <span className="mt-1 block text-[15px] font-extrabold">{t(`binder.kind_${k}`)}</span>
-                    <span className="mt-1 block text-[13px] leading-snug text-muted">{t(`binder.kind_${k}Text`)}</span>
-                    <span className={cn("absolute right-3 top-3 size-4 rounded-full border-2", kind === k ? "border-brand bg-brand shadow-[inset_0_0_0_2px_white]" : "border-line")} />
-                  </button>
-                ))}
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-[13px] font-semibold">
-                  {t("binder.name")} <span className="font-normal text-faint">{kind !== "custom" ? t("binder.nameAuto") : ""}</span>
-                  <input maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("binder.namePh")} className={cn(field, "mt-1")} />
-                </label>
-                <label className="block text-[13px] font-semibold">
-                  {t("binder.category")}
-                  <input maxLength={40} value={category} onChange={(e) => setCategory(e.target.value)} placeholder={t("binder.categoryPh")} className={cn(field, "mt-1")} />
-                </label>
-              </div>
-            </div>
-          ) : (
-            <div className="grid gap-6 md:grid-cols-[1fr_300px]">
-              <div className="min-w-0 space-y-4">
-                {kind !== "custom" && (
-                  <>
-                    {kind === "set" && (
-                      <label className="block text-[13px] font-semibold">
-                        {t("binder.game")}
-                        <select value={game} onChange={(e) => { setGame(e.target.value as TcgGame); setSetId(null); }} className={cn(field, "mt-1")}>
-                          {TCG_GAMES.map((g) => <option key={g} value={g}>{t(`games.${g}`)}</option>)}
-                        </select>
-                      </label>
-                    )}
-                    {game === "pokemon" && (
-                      <div>
-                        <p className="text-[13px] font-semibold">{t("binder.cardLanguage")}</p>
-                        <div className="mt-1 grid grid-cols-2 gap-1 rounded-[10px] bg-sunken p-1 text-[13.5px] font-semibold">
-                          {(["eu", "as"] as const).map((x) => (
-                            <button key={x} onClick={() => { setRegion(x); setSetId(null); setDex(null); }} aria-pressed={region === x} className={cn("rounded-[8px] py-2", region === x ? "bg-surface text-brand shadow-tile" : "text-muted")}>{x === "eu" ? t("db.regionEuShort") : t("db.regionAsShort")}</button>
-                          ))}
-                        </div>
-                        {region === "as" && (
-                          <select value={asLang} onChange={(e) => { setAsLang(e.target.value); setSetId(null); }} aria-label={t("db.language")} className={cn(field, "mt-2")}>
-                            {AS_LANGS.map((l) => <option key={l} value={l}>{langLabel(l, lang)}</option>)}
-                          </select>
-                        )}
-                      </div>
-                    )}
-                  </>
-                )}
-
-                {kind === "set" && (
-                  <div>
-                    <p className="text-[13px] font-semibold">{t("binder.whichSet")}</p>
-                    {chosenSet ? (
-                      <div className="mt-1 flex items-center gap-3 rounded-[10px] border-2 border-brand/50 bg-tint/30 p-3">
-                        {chosenSet.logo_url && <img src={chosenSet.logo_url} alt="" className="h-9 w-20 object-contain" />}
-                        <span className="min-w-0 flex-1"><b className="block truncate text-[14px]">{localName(chosenSet, lang)}</b><span className="text-[12px] text-muted">{chosenSet.release_date?.slice(0, 4)} · {t("binder.cardsN", { n: chosenSet.cards_available })}</span></span>
-                        <button onClick={() => setSetId(null)} className="text-[13px] font-semibold text-brand hover:underline">{t("binder.change")}</button>
-                      </div>
-                    ) : (
-                      <>
-                        <label className="relative mt-1 block">
-                          <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
-                          <input autoFocus value={setSearch} onChange={(e) => setSetSearch(e.target.value)} placeholder={t("binder.searchSets")} className={cn(field, "pl-9")} />
-                        </label>
-                        <ul className="mt-2 max-h-[300px] divide-y divide-line overflow-y-auto rounded-[10px] border border-line">
-                          {sets.status === "loading" && <li className="p-4"><div className="h-6 animate-pulse rounded bg-sunken" /></li>}
-                          {setList.slice(0, 200).map((s) => (
-                            <li key={s.id}>
-                              <button onClick={() => setSetId(s.id)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-sunken">
-                                <span className="grid h-8 w-14 shrink-0 place-items-center">{s.logo_url ? <img src={s.logo_url} alt="" loading="lazy" className="max-h-8 max-w-14 object-contain" /> : <span className="text-[11px] font-bold text-muted">{s.code ?? s.external_id}</span>}</span>
-                                <span className="min-w-0 flex-1"><b className="block truncate text-[13.5px]">{localName(s, lang)}</b><span className="text-[12px] text-muted">{s.release_date?.slice(0, 4)} · {t("binder.cardsN", { n: s.cards_available })}</span></span>
-                                <LuChevronRight className="size-4 text-faint" />
-                              </button>
-                            </li>
-                          ))}
-                          {sets.status === "ok" && !setList.length && <li className="p-4 text-[13px] text-muted">{t("binder.noHits")}</li>}
-                        </ul>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {kind === "pokemon" && (
-                  <div>
-                    <p className="text-[13px] font-semibold">{t("binder.whichPokemon")}</p>
-                    {dex ? (
-                      <div className="mt-1 flex items-center justify-between gap-3 rounded-[10px] border-2 border-brand/50 bg-tint/30 p-3">
-                        <b className="text-[14px]">{dex.name} <span className="font-normal text-muted">#{dex.dex}</span></b>
-                        <button onClick={() => setDex(null)} className="text-[13px] font-semibold text-brand hover:underline">{t("binder.change")}</button>
-                      </div>
-                    ) : (
-                      <>
-                        <label className="relative mt-1 block">
-                          <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
-                          <input autoFocus value={poke} onChange={(e) => setPoke(e.target.value)} placeholder={t("binder.pokemonPh")} className={cn(field, "pl-9")} />
-                        </label>
-                        {hits && (
-                          <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                            {hits.map((h) => (
-                              <li key={h.dex}>
-                                <button onClick={() => setDex({ dex: h.dex, name: localName(h, lang) })} className="w-full rounded-[10px] border border-line p-1.5 text-left hover:border-brand">
-                                  <CardImage src={h.image} alt="" fit="cover" className="aspect-[63/88] rounded-[5px]" />
-                                  <span className="mt-1 block truncate text-[12.5px] font-bold">{localName(h, lang)}</span>
-                                  <span className="text-[11px] text-muted">#{h.dex}</span>
-                                </button>
-                              </li>
-                            ))}
-                            {!hits.length && <li className="col-span-full text-[13px] text-muted">{t("binder.noHits")}</li>}
-                          </ul>
-                        )}
-                      </>
-                    )}
-                  </div>
-                )}
-
-                <div>
-                  <p className="text-[13px] font-semibold">{t("binder.gridSize")}</p>
-                  <div className="mt-1 grid grid-cols-4 gap-1.5 sm:grid-cols-7">
-                    {GRIDS.map((g) => (
-                      <button key={g.join("x")} onClick={() => setGrid(g)} aria-pressed={grid === g || (grid[0] === g[0] && grid[1] === g[1])} className={cn("h-10 rounded-[8px] border text-[13.5px] font-semibold", grid[0] === g[0] && grid[1] === g[1] ? "border-brand bg-tint text-tint-ink" : "border-line hover:bg-sunken")}>{g[0]} × {g[1]}</button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <aside className="space-y-3">
-                <label className="block text-[13px] font-semibold">
-                  {t("binder.name")}
-                  <input maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder={suggested || t("binder.namePh")} className={cn(field, "mt-1")} />
-                </label>
-                <div className="rounded-[12px] bg-[#17152a] p-3">
-                  <p className="text-[12px] font-bold text-white/70">{t("binder.firstPage")}</p>
-                  <div className="mt-2 grid gap-1" style={{ gridTemplateColumns: `repeat(${grid[0]}, minmax(0, 1fr))` }}>
-                    {Array.from({ length: per }, (_, i) => {
-                      const c = prevCards[i];
-                      return c ? <CardImage key={i} src={c.image_small} alt="" label={`#${c.number ?? ""}`} fit="cover" className="aspect-[63/88] rounded-[3px]" /> : <span key={i} className="block aspect-[63/88] rounded-[3px] bg-white/[0.06]" />;
-                    })}
-                  </div>
-                  <p className="mt-2 text-[11.5px] text-white/50">
-                    {kind === "custom" ? t("binder.previewBlank") : prevCards.length ? t("binder.pageOf", { a: 1, n: Math.max(1, Math.ceil((kind === "set" ? chosenSet?.cards_available ?? 0 : prevCards.length) / per)) }) : t("binder.previewPick")}
-                  </p>
-                </div>
-              </aside>
-            </div>
-          )}
-          {err && <p className="mt-3 text-[13px] text-sale">{t("db.saveError")}</p>}
-        </div>
-
-        <footer className="flex items-center justify-between gap-3 border-t border-line px-5 py-3">
-          {step === 2 ? <button onClick={() => setStep(1)} className={button({ variant: "ghost", size: "sm" })}><LuChevronLeft className="size-4" /> {t("binder.back")}</button> : <span className="hidden text-[12.5px] text-muted sm:block">{t("binder.changeLater")}</span>}
-          <span className="flex gap-2">
-            <button onClick={onClose} className={button({ variant: "outline", size: "sm" })}>{t("binder.cancel")}</button>
-            {step === 1 ? (
-              <button onClick={() => setStep(2)} className={button({ size: "sm" })}>{t("binder.continue")} <LuChevronRight className="size-4" /></button>
-            ) : (
-              <button disabled={busy || !ready} onClick={submit} className={button({ size: "sm" })}>
-                {busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuPlus className="size-4" />} {t("binder.create")}
-              </button>
-            )}
-          </span>
-        </footer>
-      </div>
+  const kindBtn = (k: Kind, icon: React.ReactNode) => (
+    <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k} className={cn("flex items-start gap-3 rounded-[10px] border p-3 text-left", kind === k ? "border-brand bg-tint/40" : "border-line hover:border-brand/40")}>
+      <span className="mt-0.5 text-brand [&_svg]:size-5">{icon}</span>
+      <span><b className="block text-[14px]">{t(`bnd.kind.${k}`)}</b><span className="text-[12.5px] text-muted">{t(`bnd.kind.${k}Hint`)}</span></span>
+    </button>
+  );
+  const langToggle = (
+    <div role="tablist" aria-label={t("bnd.cardLanguage")} className="flex w-fit rounded-[9px] border border-line p-0.5 text-[13px] font-semibold">
+      {(["en", "ja"] as const).map((l) => <button key={l} role="tab" aria-selected={lng === l} onClick={() => { setLng(l); setSet(null); }} className={cn("rounded-[7px] px-3 py-1", lng === l ? "bg-brand text-white" : "text-muted")}>{t(`bnd.lang.${l}`)}</button>)}
     </div>
   );
-}
 
-function BinderCover({ b }: { b: Binder }) {
-  const { t, lang } = useI18n();
-  const count = b.kind === "set" ? b.set?.cards_available ?? 0 : b.binder_cards?.[0]?.count ?? 0;
-  const style = b.set ? GAME_STYLE[b.set.game] : null;
-  return (
-    <Link
-      to={`/binder/${b.id}`}
-      className="group relative flex aspect-[4/5] flex-col justify-between overflow-hidden rounded-[14px] border border-black/10 p-5 text-white shadow-tile transition hover:-translate-y-0.5 hover:shadow-pop"
-      style={{ background: style?.bg ?? "linear-gradient(150deg,#4b2bb8 0%,#2a1670 55%,#140a3a 100%)" }}
-    >
-      {/* spine + stitching */}
-      <span className="absolute inset-y-0 left-0 w-5 bg-black/25" aria-hidden="true" />
-      <span className="absolute inset-3 left-8 rounded-[10px] border border-dashed border-white/25" aria-hidden="true" />
-      <span className="relative pl-4">
-        {b.category && <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide">{b.category}</span>}
-      </span>
-      <span className="relative pl-4">
-        <span className="block text-[20px] font-extrabold leading-tight drop-shadow">{b.name}</span>
-        <span className="mt-1 block text-[12.5px] text-white/80">
-          {b.kind === "set" && b.set ? localName(b.set, lang) : t(`binder.kind_${b.kind}`)} · {b.kind === "pokemon" ? `#${b.dex_id}` : t("binder.cardsN", { n: count })} · {b.cols}×{Math.round(b.slots / (b.cols || 3))}
-        </span>
-      </span>
-    </Link>
-  );
-}
-
-export function Binders() {
-  const { t } = useI18n();
-  const { user, ready } = useAuth();
-  const q = useQuery(`binders-${user?.id ?? "anon"}`, (db) => (user ? fetchMyBinders(db) : Promise.resolve([])), { cache: false });
-  const [showNew, setShowNew] = useState(false);
-  const binders = q.status === "ok" ? q.data : [];
-  const groups = useMemo(() => {
-    const m = new Map<string, Binder[]>();
-    for (const b of binders) m.set(b.category ?? "", [...(m.get(b.category ?? "") ?? []), b]);
-    return [...m].sort((a, b) => (a[0] === "" ? 1 : b[0] === "" ? -1 : a[0].localeCompare(b[0])));
-  }, [binders]);
-
-  return (
+  const footer = step === "basics" ? (
     <>
-      <PageHero compact crumbs={[{ label: t("db.nav"), to: "/karten" }, { label: t("binder.title") }]} titleA="" titleB={t("binder.title")} text={t("binder.intro")} />
-      <div className="container-x py-8">
-        {!ready ? (
-          <div className="h-40 animate-pulse rounded-tile bg-sunken" />
-        ) : !user ? (
-          <StateNotice kind="empty" title={t("binder.loginTitle")} text={t("binder.loginText")} action={<ButtonLink to="/konto">{t("db.login")}</ButtonLink>} />
-        ) : q.status === "error" ? (
-          <StateNotice kind="error" title={t("state.error")} action={<button onClick={q.retry} className={button({ variant: "outline" })}>{t("state.retry")}</button>} />
-        ) : q.status === "offline" ? (
-          <StateNotice kind="offline" title={t("state.notConnectedTitle")} text={t("state.notConnectedText")} />
-        ) : (
-          <div className="space-y-8">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="flex items-center gap-2 text-[15px] font-bold"><LuLibrary className="size-5 text-brand" /> {t("binder.countN", { n: binders.length })}</p>
-              <div className="flex gap-2">
-                <ButtonLink to="/wunschliste" variant="outline" size="sm">{t("nav.wishlist")}</ButtonLink>
-                <button onClick={() => setShowNew(true)} className={button({ size: "sm" })}><LuPlus className="size-4" /> {t("binder.new")}</button>
-              </div>
-            </div>
-            {q.status === "ok" && !binders.length && !showNew && (
-              <StateNotice kind="empty" title={t("binder.noneYet")} text={t("binder.noneYetText")} action={<button onClick={() => setShowNew(true)} className={button({ size: "md" })}><LuPlus className="size-4" /> {t("binder.createFirstBtn")}</button>} />
-            )}
-            {showNew && <NewBinder onDone={(id) => navigate(`/binder/${id}`)} onClose={() => setShowNew(false)} />}
-            {q.status === "loading" && <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">{[0, 1, 2].map((i) => <div key={i} className="aspect-[4/5] animate-pulse rounded-[14px] bg-sunken" />)}</div>}
-            {groups.map(([cat, list]) => (
-              <section key={cat || "-"}>
-                <h2 className="mb-3 flex items-center gap-2 text-[16px] font-extrabold"><LuBookOpen className="size-4 text-faint" /> {cat || t("binder.noCategory")}</h2>
-                <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-                  {list.map((b) => <li key={b.id}><BinderCover b={b} /></li>)}
-                </ul>
-              </section>
-            ))}
-          </div>
-        )}
-      </div>
+      <button onClick={onClose} className={button({ variant: "ghost", size: "sm" })}>{t("bnd.cancel")}</button>
+      {kind === "custom"
+        ? <button disabled={!name.trim() || busy} onClick={create} className={button({ size: "sm" })}>{busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuCheck className="size-4" />}{t("bnd.createBtn")}</button>
+        : <button disabled={!name.trim()} onClick={() => setStep("pick")} className={button({ size: "sm" })}>{t("bnd.next")}</button>}
     </>
+  ) : step === "pick" ? (
+    <>
+      <button onClick={() => setStep("basics")} className={button({ variant: "ghost", size: "sm" })}><LuArrowLeft className="size-4" />{t("bnd.back")}</button>
+      <button disabled={!cards || !plan.copies.length} onClick={() => setStep("review")} className={button({ size: "sm" })}>{t("bnd.continueReview", { n: plan.copies.length })}</button>
+    </>
+  ) : (
+    <>
+      <button onClick={() => setStep("pick")} className={button({ variant: "ghost", size: "sm" })}><LuArrowLeft className="size-4" />{t("bnd.back")}</button>
+      <button disabled={busy || tooBig} onClick={create} className={button({ size: "sm" })}>{busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuCheck className="size-4" />}{t("bnd.createFill", { n: plan.copies.length })}</button>
+    </>
+  );
+
+  return (
+    <Dialog title={t("bnd.createTitle")} onClose={onClose} wide footer={footer}>
+      {step === "basics" && (
+        <div className="space-y-4">
+          <label className="block text-[13px] font-semibold">{t("bnd.name")} *<input autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} className={cn(field, "mt-1 font-normal")} /></label>
+          <label className="block text-[13px] font-semibold">{t("bnd.description")} <span className="font-normal text-muted">({t("bnd.optional")})</span><textarea value={desc} maxLength={300} rows={2} onChange={(e) => setDesc(e.target.value)} className={cn(field, "mt-1 h-auto py-2 font-normal")} /></label>
+          <fieldset><legend className="mb-2 text-[13px] font-semibold">{t("bnd.type")}</legend>
+            <div className="grid gap-2 sm:grid-cols-3">{kindBtn("custom", <LuSquareDashed />)}{kindBtn("set", <LuLayers />)}{kindBtn("pokemon", <LuSparkles />)}</div>
+          </fieldset>
+        </div>
+      )}
+      {step === "pick" && (
+        <div className="space-y-4">
+          {langToggle}
+          {kind === "set" && (
+            <div>
+              <label className="relative block"><span className="sr-only">{t("bnd.searchSets")}</span>
+                <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+                <input value={sq} onChange={(e) => setSq(e.target.value)} placeholder={t("bnd.searchSetsPh")} className={cn(field, "pl-9")} />
+              </label>
+              <ul className="mt-2 max-h-[220px] overflow-y-auto rounded-[10px] border border-line">
+                {!sets && <li className="p-3 text-muted">{t("bnd.loading")}</li>}
+                {setList.map((s) => (
+                  <li key={s.id}><button onClick={() => setSet(s)} aria-pressed={set?.id === s.id} className={cn("flex w-full items-center gap-3 px-3 py-2 text-left text-[13.5px] hover:bg-sunken", set?.id === s.id && "bg-tint/50")}>
+                    <span className="grid h-7 w-12 shrink-0 place-items-center">{s.logo_url && <img src={s.logo_url} alt="" className="max-h-7 max-w-12 object-contain" />}</span>
+                    <span className="min-w-0 flex-1 truncate font-semibold">{s.name_noctaris ?? s.name}</span>
+                    <span className="shrink-0 text-[12px] text-muted">{s.series} · {s.release_date?.slice(0, 4)}</span>
+                  </button></li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {kind === "pokemon" && (
+            <div>
+              <input value={poke} onChange={(e) => setPoke(e.target.value)} placeholder={t("bnd.pokemonPh")} aria-label={t("bnd.pokemonPh")} className={field} />
+              <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {(hits ?? []).map((h) => (
+                  <li key={h.dex}><button onClick={() => setDex({ dex: h.dex, name: h.names?.[lang] ?? h.name })} aria-pressed={dex?.dex === h.dex} className={cn("w-full rounded-[10px] border p-1.5 text-center text-[12.5px] font-semibold", dex?.dex === h.dex ? "border-brand bg-tint/40" : "border-line")}>
+                    <CardImage src={h.image} alt="" className="aspect-[63/88] w-full rounded-[5px]" /><span className="mt-1 block truncate">{h.names?.[lang] ?? h.name}</span>
+                  </button></li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {(set || dex) && (
+            <div>
+              <h3 className="mb-2 text-[13px] font-semibold">{t("bnd.variants")}</h3>
+              {!cards ? <p className="text-muted"><LuLoaderCircle className="mr-1 inline size-4 animate-spin" />{t("bnd.loading")}</p> : (
+                <div className="flex flex-wrap gap-2">
+                  {VARIANTS.filter((v) => counts[v] > 0).map((v) => (
+                    <label key={v} className="flex cursor-pointer items-center gap-2 rounded-[9px] border border-line px-3 py-1.5 text-[13.5px]">
+                      <input type="checkbox" checked={variants.includes(v)} onChange={(e) => setVariants((cur) => (e.target.checked ? [...cur, v] : cur.filter((x) => x !== v)))} className="size-4 accent-[#6d3bf5]" />
+                      {t(`bnd.var.${v}`)} <span className="text-muted">({counts[v]})</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+              {plan.noData > 0 && <p className="mt-1.5 text-[12px] text-[#b45309]">{t("bnd.variantsNoData", { n: plan.noData })}</p>}
+            </div>
+          )}
+        </div>
+      )}
+      {step === "review" && (
+        <div className="space-y-3">
+          <p className="text-[14px]"><b>{name}</b> – {kind === "set" ? set?.name_noctaris ?? set?.name : dex?.name} ({t(`bnd.lang.${lng}`)})</p>
+          <dl className="grid grid-cols-3 gap-2 text-center text-[12.5px]">
+            <div className="rounded-[8px] bg-sunken py-2"><dt className="text-muted">{t("bnd.cardsSelected")}</dt><dd className="text-[18px] font-bold">{plan.copies.length}</dd></div>
+            <div className="rounded-[8px] bg-sunken py-2"><dt className="text-muted">{t("bnd.pagesWordCap")}</dt><dd className="text-[18px] font-bold">{pages}</dd></div>
+            <div className="rounded-[8px] bg-sunken py-2"><dt className="text-muted">{t("bnd.variants")}</dt><dd className="text-[13px] font-bold">{variants.map((v) => t(`bnd.var.${v}`)).join(", ")}</dd></div>
+          </dl>
+          <ul className="grid max-h-[220px] grid-cols-6 gap-1.5 overflow-y-auto sm:grid-cols-9">
+            {plan.copies.slice(0, 90).map((c, i) => <li key={i}><CardImage src={c.card.image_small} alt={c.card.name} fit="cover" className="aspect-[63/88] w-full rounded-[3px]" /></li>)}
+          </ul>
+          {plan.copies.length > 90 && <p className="text-[12px] text-muted">{t("bnd.andMore", { n: plan.copies.length - 90 })}</p>}
+          {tooBig && <p className="rounded-[9px] bg-sale/10 p-3 text-[13px] text-sale">{t("bnd.overLimit", { cards: limits.binder_max_cards, pages: limits.binder_max_pages })}</p>}
+          <p className="text-[12.5px] text-muted">{t("bnd.createReviewHint")}</p>
+        </div>
+      )}
+      {err && <p className="mt-3 rounded-[9px] bg-sale/10 p-3 text-[13px] text-sale">{err}</p>}
+    </Dialog>
   );
 }
