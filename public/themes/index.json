@@ -15,6 +15,11 @@
       "id": "soft-lavender",
       "name": "Soft Lavender",
       "file": "soft-lavender.json"
+    },
+    {
+      "id": "noctaris-mix",
+      "name": "Noctaris Mix",
+      "file": "noctaris-mix.json"
     }
   ]
 }
