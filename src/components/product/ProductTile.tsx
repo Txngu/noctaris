@@ -78,6 +78,12 @@ export function ProductTile({ product, className }: { product: Product; classNam
             <LangFlag code={product.card_language ?? product.product_language} className="shrink-0 rounded-[5px] bg-sunken px-1.5 py-0.5 text-[10.5px] text-muted" />
           )}
         </p>
+        {product.kind === "graded" && product.grader && (
+          <p className="mt-1 flex items-center gap-1.5">
+            <span className="rounded-[5px] bg-[linear-gradient(150deg,#f5d77a,#b8891f)] px-1.5 py-0.5 text-[11px] font-extrabold text-[#3b2a05]">{product.grader} {product.grade ?? ""}</span>
+            {product.cert_number && <span className="truncate text-[11px] text-faint">#{product.cert_number}</span>}
+          </p>
+        )}
         <h3 className="mt-0.5 line-clamp-2 text-[14px] font-bold leading-snug">
           <Link to={href} className="after:absolute after:inset-0 after:content-['']">
             {name}

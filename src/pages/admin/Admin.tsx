@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { LuPackage, LuReceipt, LuCalendarDays, LuLandmark, LuMapPin, LuPercent, LuTruck, LuSettings, LuFileText, LuStar, LuMail, LuNewspaper, LuShieldAlert, LuUsers } from "react-icons/lu";
+import { LuPackage, LuReceipt, LuCalendarDays, LuLandmark, LuMapPin, LuPercent, LuTruck, LuSettings, LuFileText, LuStar, LuMail, LuNewspaper, LuShieldAlert, LuUsers, LuLifeBuoy } from "react-icons/lu";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 import { Link, navigate, useLocation } from "../../lib/router";
@@ -14,11 +14,13 @@ import { SetImages } from "./tools/SetImages";
 import { Featured } from "./tools/Featured";
 import { RestockMails } from "./tools/RestockMails";
 import { Attention, AttentionBanner, LEGACY_CONDITIONS, useAttentionCount } from "./tools/Attention";
-import { LuTriangleAlert, LuImage, LuSparkle } from "react-icons/lu";
+import { LuTriangleAlert, LuImage, LuSparkle, LuLibrary } from "react-icons/lu";
+import { SetInventory } from "./tools/SetInventory";
 
 /** Admin pages that are not simple tables. */
 const PAGES = {
   inventory: { icon: LuBoxes, title: "Inventory", el: () => <div className="space-y-4"><AttentionBanner /><InventoryDashboard /></div> },
+  setstock: { icon: LuLibrary, title: "Inventory by set", el: () => <SetInventory /> },
   attention: { icon: LuTriangleAlert, title: "Needs attention", el: () => <Attention /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
   images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },
@@ -382,11 +384,13 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "free_shipping_from_cents", label: "Free shipping from", render: (r) => eur(r.free_shipping_from_cents) },
         { key: "free_shipping_label", label: "Shown as" },
         { key: "return_days", label: "Return days" },
+        { key: "singles_min_cents", label: "Single Cards list from", render: (r) => eur(r.singles_min_cents) },
       ],
       fields: [
         { key: "free_shipping_from_cents", label: "Free shipping from", type: "money", required: true },
         { key: "free_shipping_label", label: "Free shipping countries (label)", type: "text", required: true, help: "Shown in the top bar, e.g. LU/DE" },
         { key: "return_days", label: "Return period (days)", type: "number", required: true },
+        { key: "singles_min_cents", label: "Single Cards list: minimum price", type: "money", required: true, help: "Cheaper single cards (bulk) are not shown in the normal Single Cards list. They stay in stock, can be found on the card pages and with the switch \"Show cheaper cards\"." },
       ],
     },
     pages: {
@@ -455,6 +459,34 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "message", label: "Message", type: "readonly" },
       ],
     },
+    tickets: {
+      icon: LuLifeBuoy,
+      table: "support_tickets",
+      title: "Support tickets",
+      order: { column: "created_at" },
+      canCreate: false,
+      canDelete: false,
+      columns: [
+        { key: "number", label: "Ticket" },
+        { key: "created_at", label: "Date", render: (r) => date(r.created_at) },
+        { key: "name", label: "Name" },
+        { key: "email", label: "Email" },
+        { key: "topic", label: "Topic" },
+        { key: "status", label: "Status", render: (r) => pill(String(r.status), r.status === "open" ? "warn" : r.status === "answered" ? "ok" : "muted") },
+        { key: "email_status", label: "Confirmation mail", render: (r) => pill(r.email_status === "sent" ? "sent" : r.email_status === "failed" ? "failed" : "not sent", r.email_status === "sent" ? "ok" : r.email_status === "failed" ? "warn" : "muted") },
+      ],
+      fields: [
+        { key: "status", label: "Status", type: "select", options: [{ value: "open", label: "Open" }, { value: "answered", label: "Answered" }, { value: "closed", label: "Closed" }] },
+        { key: "admin_note", label: "Internal note", type: "textarea", wide: true },
+        { key: "number", label: "Ticket", type: "readonly" },
+        { key: "name", label: "Name", type: "readonly" },
+        { key: "email", label: "Email (answer to this address)", type: "readonly" },
+        { key: "topic", label: "Topic", type: "readonly" },
+        { key: "order_ref", label: "Order number", type: "readonly" },
+        { key: "message", label: "Message", type: "readonly" },
+      ],
+      beforeSave: (v: Record<string, unknown>) => ({ ...v, updated_at: new Date().toISOString() }),
+    },
     newsletter: {
       icon: LuNewspaper,
       table: "newsletter",
@@ -503,8 +535,8 @@ export function Admin() {
   }
 
   return (
-    <div className="container-x grid gap-6 py-6 lg:grid-cols-[220px_1fr]">
-      <nav aria-label="Admin" className="self-start rounded-tile border border-line bg-surface p-2 shadow-tile lg:sticky lg:top-[130px]">
+    <div className="container-x grid grid-cols-[minmax(0,1fr)] gap-6 py-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <nav aria-label="Admin" className="min-w-0 self-start rounded-tile border border-line bg-surface p-2 shadow-tile lg:sticky lg:top-[130px]">
         <p className="flex items-center gap-2 px-3 py-2 text-[12px] font-bold uppercase tracking-wide text-faint"><LuShieldAlert className="size-4" /> Admin</p>
         <ul className="no-scrollbar flex gap-1 overflow-x-auto lg:block lg:space-y-0.5">
           {[...Object.entries(PAGES), ...Object.entries(resources)].map(([key, r]) => {

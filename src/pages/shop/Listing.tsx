@@ -31,6 +31,8 @@ export type ListingConfig = {
   heroGame?: TcgGame;
   /** Sealed pages: chips for each product type, and the heading follows the chosen type. */
   sealedTypes?: boolean;
+  /** Same chips for another set of product types (e.g. the Accessories page), in this order. */
+  typeChips?: string[];
 };
 
 const PER_PAGE = 24;
@@ -123,7 +125,9 @@ export function Listing({ config }: { config: ListingConfig }) {
   }, [all, price, sets, kinds, games, avail, sort, lang, langs, brands, needle]);
 
   // Sealed type chips: every type that has products here, in a fixed sensible order.
-  const sealedKinds = KIND_ORDER.filter((k) => all.some((p) => p.kind === k));
+  const chipOrder = config.typeChips ?? (config.sealedTypes ? KIND_ORDER : []);
+  const sealedKinds = chipOrder.filter((k) => all.some((p) => p.kind === k));
+  const chips = !!(config.sealedTypes || config.typeChips);
   const kindPlural = (k: string) => (t(`kindsPlural.${k}`) !== `kindsPlural.${k}` ? t(`kindsPlural.${k}`) : t(`kinds.${k}`));
 
   const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
@@ -190,9 +194,9 @@ export function Listing({ config }: { config: ListingConfig }) {
         <GameHero game={config.heroGame} productCount={q.status === "ok" ? all.length : undefined} />
       ) : (
         <PageHero
-          crumbs={config.sealedTypes && kinds.length === 1 ? [...config.crumbs, { label: kindPlural(kinds[0]) }] : config.crumbs}
-          titleA={config.sealedTypes && kinds.length === 1 ? (config.scope.game ? `${t(`games.${config.scope.game}`)} ` : "") : config.titleA}
-          titleB={config.sealedTypes && kinds.length === 1 ? kindPlural(kinds[0]) : config.titleB}
+          crumbs={chips && kinds.length === 1 ? [...config.crumbs, { label: kindPlural(kinds[0]) }] : config.crumbs}
+          titleA={chips && kinds.length === 1 ? (config.scope.game ? `${t(`games.${config.scope.game}`)} ` : "") : config.titleA}
+          titleB={chips && kinds.length === 1 ? kindPlural(kinds[0]) : config.titleB}
           text={config.text}
           art={config.art}
         />
@@ -202,7 +206,7 @@ export function Listing({ config }: { config: ListingConfig }) {
         <aside className="hidden self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px] lg:block">{panel}</aside>
 
         <div className="min-w-0">
-          {config.sealedTypes && sealedKinds.length > 1 && (
+          {chips && sealedKinds.length > 0 && (
             <div role="tablist" aria-label={t("list.type")} className="no-scrollbar -mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1">
               {[null, ...sealedKinds].map((k) => {
                 const on = k ? kinds.length === 1 && kinds[0] === k : kinds.length === 0;
@@ -217,7 +221,7 @@ export function Listing({ config }: { config: ListingConfig }) {
                       on ? "border-brand bg-brand text-white shadow-tile" : "border-line bg-surface text-ink hover:border-brand/40 hover:text-brand",
                     )}
                   >
-                    {k ? kindPlural(k) : t("list.sealedTypeAll")}
+                    {k ? kindPlural(k) : config.typeChips ? t("list.accAll") : t("list.sealedTypeAll")}
                     <span className={cn("ml-1.5 text-[12px]", on ? "text-white/80" : "text-faint")}>{k ? kindCounts.get(k) ?? 0 : all.length}</span>
                   </button>
                 );

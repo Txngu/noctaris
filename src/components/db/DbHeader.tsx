@@ -1,3 +1,4 @@
+import { useAuth } from "../../lib/auth";
 import type { ReactNode } from "react";
 import { LuChevronRight, LuLibrary } from "react-icons/lu";
 import { Link } from "../../lib/router";
@@ -10,6 +11,8 @@ export type Crumb = { label: string; to?: string };
 /** Page head used by every Kartendatenbank page: breadcrumb, title, optional side slot. */
 export function DbHeader({ crumbs, title, children, side }: { crumbs: Crumb[]; title: ReactNode; children?: ReactNode; side?: ReactNode }) {
   const { t } = useI18n();
+  // My collection is only reachable for signed-in customers (account area).
+  const { user } = useAuth();
   return (
     <header className="border-b border-line bg-surface">
       <div className="container-x py-6 md:py-8">
@@ -31,11 +34,11 @@ export function DbHeader({ crumbs, title, children, side }: { crumbs: Crumb[]; t
             <h1 className="text-[28px] font-extrabold leading-tight tracking-tight md:text-[36px]">{title}</h1>
             {children}
           </div>
-          {side ?? (
+          {side ?? (user && (
             <Link to="/sammlung" className={cn(button({ variant: "outline", size: "md" }))}>
               <LuLibrary className="size-[18px]" /> {t("db.collection")}
             </Link>
-          )}
+          ))}
         </div>
       </div>
     </header>

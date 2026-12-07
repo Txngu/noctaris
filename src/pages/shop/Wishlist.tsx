@@ -81,8 +81,8 @@ function CardWishes() {
     if (!supabase) return;
     setBusy(w.card_id);
     try {
-      const { data: cur } = await supabase.from("collection_items").select("quantity").match({ user_id: user.id, card_id: w.card_id, condition: "NM", foil: false }).maybeSingle();
-      await setQuantity(supabase, user.id, { card_id: w.card_id, condition: "NM", foil: false, quantity: ((cur as { quantity: number } | null)?.quantity ?? 0) + 1 });
+      const { data: cur } = await supabase.from("collection_items").select("quantity").match({ user_id: user.id, card_id: w.card_id, condition: "NM", foil: false, lang: "" }).maybeSingle();
+      await setQuantity(supabase, user.id, { card_id: w.card_id, condition: "NM", foil: false, lang: "", quantity: ((cur as { quantity: number } | null)?.quantity ?? 0) + 1 });
       if (w.quantity > 1) await setWantQty(supabase, user.id, w.card_id, w.quantity - 1);
       else await setWanted(supabase, user.id, w.card_id, false);
       setMoved(w.card_id);
@@ -160,10 +160,16 @@ export function Wishlist() {
   const { query } = useLocation();
   const tab = query.get("tab") === "produkte" ? "products" : "cards";
   const { wishlist } = useStore();
+  const { user, ready } = useAuth();
   return (
     <>
-      <PageHero compact crumbs={[{ label: t("wish.title") }]} titleA="" titleB={t("wish.title")} text={t("wish.intro")} />
+      <PageHero compact crumbs={[{ label: t("header.account"), to: "/konto" }, { label: t("wish.title") }]} titleA="" titleB={t("wish.title")} text={t("wish.intro")} />
       <div className="container-x py-8">
+        {/* The wishlist belongs to the customer account – guests are asked to log in. */}
+        {!ready ? <div className="h-40 animate-pulse rounded-tile bg-sunken" /> : !user ? (
+          <StateNotice kind="empty" title={t("wish.loginTitle")} text={t("wish.loginText")} action={<ButtonLink to="/konto">{t("db.login")}</ButtonLink>} />
+        ) : (
+        <>
         <div role="tablist" className="mb-6 flex gap-2 border-b border-line">
           {([["cards", t("wish.tabCards"), "/wunschliste"], ["products", `${t("wish.tabProducts")}${wishlist.length ? ` (${wishlist.length})` : ""}`, "/wunschliste?tab=produkte"]] as const).map(([k, label, to]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => navigate(to)} className={cn("relative flex items-center gap-2 px-1 pb-3 text-[15px] font-bold", tab === k ? "text-brand" : "text-muted hover:text-ink")}>
@@ -174,6 +180,8 @@ export function Wishlist() {
         </div>
         <div className="mb-5"><NotifyToggle /></div>
         {tab === "cards" ? <CardWishes /> : <ProductWishes />}
+        </>
+        )}
       </div>
     </>
   );

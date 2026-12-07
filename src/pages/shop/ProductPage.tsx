@@ -365,7 +365,8 @@ export function ProductPage({ slug }: { slug: string }) {
     [t("pdp.number"), p.card_number],
     [t("pdp.rarity"), p.rarity],
     [t("pdp.condition"), p.condition],
-    [t("pdp.grade"), p.grader ? `${p.grader} ${p.grade ?? ""}` : null],
+    [t("pdp.grade"), p.grader ? `${p.grader} ${p.grade ?? ""}${p.grade_label ? ` · ${p.grade_label}` : ""}` : null],
+    [t("pdp.cert"), p.kind === "graded" ? p.cert_number : null],
   ];
 
   return (

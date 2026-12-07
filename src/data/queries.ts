@@ -39,10 +39,16 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   free_shipping_from_cents: 10000,
   return_days: 30,
   free_shipping_label: "LU/DE",
+  singles_min_cents: 100,
 };
 
 export async function fetchSettings(db: SupabaseClient): Promise<ShopSettings> {
-  const { data, error } = await db.from("shop_settings").select("free_shipping_from_cents,return_days,free_shipping_label").eq("id", 1).maybeSingle();
-  if (error) throw error;
-  return (data as ShopSettings) ?? DEFAULT_SETTINGS;
+  const { data, error } = await db.from("shop_settings").select("free_shipping_from_cents,return_days,free_shipping_label,singles_min_cents").eq("id", 1).maybeSingle();
+  if (error) {
+    // Before shop9.sql the minimum-price column does not exist yet – load the rest.
+    const old = await db.from("shop_settings").select("free_shipping_from_cents,return_days,free_shipping_label").eq("id", 1).maybeSingle();
+    if (old.error) throw old.error;
+    return { ...DEFAULT_SETTINGS, ...(old.data as Partial<ShopSettings>) };
+  }
+  return { ...DEFAULT_SETTINGS, ...((data as Partial<ShopSettings>) ?? {}) };
 }

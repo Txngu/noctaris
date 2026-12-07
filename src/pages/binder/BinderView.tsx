@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LuChevronLeft, LuChevronRight, LuChevronsLeft, LuChevronsRight, LuHeart, LuMinus, LuPlus, LuTrash2, LuArrowLeft, LuArrowRight, LuSearch, LuX, LuPencil,
-  LuExternalLink, LuLoaderCircle, LuShoppingBag, LuArrowLeftRight, LuLayoutGrid, LuPanelRightClose, LuPanelRightOpen, LuBookOpen,
+  LuExternalLink, LuLoaderCircle, LuShoppingBag, LuArrowLeftRight, LuLayoutGrid, LuPanelRightClose, LuPanelRightOpen, LuBookOpen, LuMapPin, LuMove,
 } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
@@ -177,6 +177,7 @@ export function BinderView({ id }: { id: string }) {
   }, []);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPick(null);
       if (open != null || adding || (e.target as HTMLElement)?.closest("input,select,textarea")) { if (e.key === "Escape") setOpen(null); return; }
       if (e.key === "ArrowRight") setView((v) => v + 1);
       if (e.key === "ArrowLeft") setView((v) => Math.max(0, v - 1));
@@ -204,7 +205,7 @@ export function BinderView({ id }: { id: string }) {
   const maxPos = shown.reduce((m, c) => Math.max(m, posOf(c)), -1);
   const firstFree = (() => { let i = 0; while (bySlot.has(i)) i++; return i; })();
   // Custom: always one free pocket after the last card, and one extra page while dragging (to move cards further back).
-  const slotCount = custom ? Math.max(maxPos + 2, firstFree + 1) + (drag ? per : 0) : shown.length;
+  const slotCount = custom ? Math.max(maxPos + 2, firstFree + 1) + (drag || pick != null ? per : 0) : shown.length;
   const pages = Math.max(1, Math.ceil(slotCount / per));
   // Sheets: 0 = cover, 1..pages = pages. Desktop shows two sheets side by side (cover + page 1, page 2 + 3 …).
   const perView = wide ? 2 : 1;
@@ -261,15 +262,26 @@ export function BinderView({ id }: { id: string }) {
     dragRef.current = { id: c.id, img: c.image_small ?? c.image_large, sx: e.clientX, sy: e.clientY, started: false, pointer: e.pointerType, over: null };
   };
 
+  // Move mode: a card is "in the hand" (pick). The next click on any slot puts it there – an occupied slot swaps.
+  const startMove = (c: BinderCard, toPage?: number) => {
+    setPick(c.id);
+    setOpen(null);
+    if (toPage != null && toPage >= 0) {
+      // Not clamped by go(): picking a card up adds a free page at the end, which exists from the next render on.
+      const target = viewOfPage(toPage);
+      if (target !== v) { setDir(target > v ? "next" : "prev"); setView(target); }
+    }
+  };
+  const dropAt = async (slot: number) => {
+    const id = pick;
+    setPick(null);
+    if (id != null) await placeCard(id, slot);
+  };
   const clickCard = async (c: BinderCard) => {
     if (justDragged.current) return;
-    if (!reorder) return setOpen(c.id);
-    if (pick == null) return setPick(c.id);
-    if (pick === c.id) return setPick(null);
-    const a = cards.find((x) => x.id === pick);
-    setPick(null);
-    if (!a) return;
-    await placeCard(a.id, posOf(c));
+    if (pick != null) return pick === c.id ? setPick(null) : dropAt(posOf(c));
+    if (reorder && custom) return setPick(c.id);
+    setOpen(c.id);
   };
 
   const findHits = find && find.trim().length >= 2 ? shown.filter((c) => [c.name, localName(c, lang), c.number ?? ""].some((s) => s.toLowerCase().includes(find.trim().toLowerCase()))) : [];
@@ -284,11 +296,20 @@ export function BinderView({ id }: { id: string }) {
           {Array.from({ length: per }, (_, i) => {
             const slot = start + i;
             const c = bySlot.get(slot);
-            if (!c) return <EmptyPocket key={`e${i}`} slot={custom ? slot : undefined} over={drag?.over === slot} onAdd={custom && !drag && slot === firstFree ? () => !justDragged.current && setAdding(true) : undefined} />;
+            if (!c) {
+              if (custom && pick != null) {
+                return (
+                  <button key={`e${i}`} data-slot={slot} onClick={() => dropAt(slot)} aria-label={t("binder.placeHere", { n: slot + 1 })} className="grid aspect-[63/88] place-items-center rounded-[4.5%/3.2%] border-2 border-dashed border-[#facc15]/60 text-[#facc15] transition hover:bg-[#facc15]/10">
+                    <LuMapPin className="size-5" />
+                  </button>
+                );
+              }
+              return <EmptyPocket key={`e${i}`} slot={custom ? slot : undefined} over={drag?.over === slot} onAdd={custom && !drag && slot === firstFree ? () => !justDragged.current && setAdding(true) : undefined} />;
+            }
             const qty = my.ownedQty(c.id);
             return (
+              <div key={c.id} className="group/pocket relative grid">
               <Pocket
-                key={c.id}
                 slot={slot}
                 onDragStart={custom ? startDrag : undefined}
                 dragging={drag?.id === c.id}
@@ -303,6 +324,16 @@ export function BinderView({ id }: { id: string }) {
                 picked={pick === c.id || findHits[0]?.id === c.id}
                 onClick={() => clickCard(c)}
               />
+              {/* Move to the previous/next page: picks the card up and turns the page – then click the slot. */}
+              {custom && pick == null && !drag && (
+                <span className="pointer-events-none absolute inset-x-[4%] bottom-[16%] flex justify-between opacity-0 transition group-hover/pocket:opacity-100 group-focus-within/pocket:opacity-100">
+                  {p > 0 ? (
+                    <button onClick={() => startMove(c, p - 1)} aria-label={t("binder.movePrevPage", { name: localName(c, lang) })} className="pointer-events-auto grid size-7 place-items-center rounded-full bg-[#0b0a16]/85 text-white shadow hover:bg-brand"><LuArrowLeft className="size-4" /></button>
+                  ) : <span />}
+                  <button onClick={() => startMove(c, p + 1)} aria-label={t("binder.moveNextPage", { name: localName(c, lang) })} className="pointer-events-auto grid size-7 place-items-center rounded-full bg-[#0b0a16]/85 text-white shadow hover:bg-brand"><LuArrowRight className="size-4" /></button>
+                </span>
+              )}
+              </div>
             );
           })}
         </div>
@@ -398,7 +429,17 @@ export function BinderView({ id }: { id: string }) {
                 {find.trim().length >= 2 && <span className="text-[12px] text-white/60">{findHits.length ? t("binder.hitsN", { n: findHits.length }) : t("binder.noHits")}</span>}
               </div>
             )}
-            {reorder && <p className="mt-3 text-center text-[13px] font-semibold text-[#facc15]">{pick == null ? t("binder.reorderHint1") : t("binder.reorderHint2")}</p>}
+            {pick != null && (() => {
+              const mc = cards.find((x) => x.id === pick);
+              return (
+                <div role="status" className="sticky top-[124px] z-20 mx-auto mt-3 flex max-w-[620px] items-center gap-3 rounded-[12px] border border-[#facc15]/50 bg-[#2a2410] px-3 py-2 text-[13px] text-[#fde68a] shadow-lg">
+                  <CardImage src={mc?.image_small ?? null} alt="" fit="cover" className="h-12 w-9 shrink-0 rounded-[3px]" />
+                  <span className="min-w-0 flex-1"><b className="block truncate text-white">{mc ? localName(mc, lang) : ""}</b>{t("binder.movingHint")}</span>
+                  <button onClick={() => setPick(null)} className="rounded-[8px] border border-[#facc15]/40 px-2.5 py-1.5 font-semibold hover:bg-[#facc15]/10">{t("binder.cancel")}</button>
+                </div>
+              );
+            })()}
+            {reorder && pick == null && <p className="mt-3 text-center text-[13px] font-semibold text-[#facc15]">{t("binder.reorderHint1")}</p>}
             {custom && !reorder && cards.length > 1 && <p className="mt-3 hidden text-center text-[12px] text-white/45 lg:block">{t("binder.dragHint")}</p>}
 
             <div className="relative mt-4 flex items-center gap-2">
@@ -563,6 +604,7 @@ export function BinderView({ id }: { id: string }) {
 
               {custom && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
+                  <button disabled={busy} onClick={() => startMove(card)} className={button({ variant: "outline", size: "sm" })}><LuMove className="size-4" /> {t("binder.moveCard")}</button>
                   <button disabled={busy || cardSlot <= 0} onClick={() => card && placeCard(card.id, cardSlot - 1)} aria-label={t("binder.moveLeft")} className={button({ variant: "ghost", size: "sm" })}><LuArrowLeft className="size-4" /></button>
                   <button disabled={busy} onClick={() => card && placeCard(card.id, cardSlot + 1)} aria-label={t("binder.moveRight")} className={button({ variant: "ghost", size: "sm" })}><LuArrowRight className="size-4" /></button>
                   <label className="flex items-center gap-1.5">

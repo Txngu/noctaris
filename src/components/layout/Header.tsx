@@ -52,7 +52,7 @@ function HeaderAction({ to, icon, label, badge }: { to: string; icon: ReactNode;
   );
 }
 
-export function Header({ compact = false }: { compact?: boolean }) {
+export function Header() {
   const { t } = useI18n();
   const { cartCount, wishlist } = useStore();
   const [menu, setMenu] = useState(false);
@@ -60,7 +60,7 @@ export function Header({ compact = false }: { compact?: boolean }) {
 
   return (
     <header className="bg-surface">
-      <div className={`container-x flex items-center gap-3 transition-[height] duration-200 md:gap-8 ${compact ? "h-[60px] md:h-[64px]" : "h-[68px] md:h-24"}`}>
+      <div className="container-x flex h-[64px] items-center gap-3 md:h-[76px] md:gap-8">
         <button
           className="-ml-1 grid size-10 place-items-center rounded-lg text-ink hover:bg-sunken lg:hidden"
           onClick={() => setMenu(true)}
@@ -70,8 +70,8 @@ export function Header({ compact = false }: { compact?: boolean }) {
         </button>
 
         <Link to="/" aria-label="Noctaris – Startseite" className="shrink-0">
-          <span className={compact ? "" : "md:hidden"}><Logo compact /></span>
-          {!compact && <span className="hidden md:inline"><Logo /></span>}
+          <span className="md:hidden"><Logo compact /></span>
+          <span className="hidden md:inline"><Logo /></span>
         </Link>
 
         <SearchBox className="hidden flex-1 md:block md:max-w-[560px] lg:ml-6" />

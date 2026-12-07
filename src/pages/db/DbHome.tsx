@@ -1,3 +1,4 @@
+import { useAuth } from "../../lib/auth";
 import { LuArrowRight, LuLibrary } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
@@ -44,8 +45,7 @@ function GameTile({ id, stats }: { id: TcgGame; stats?: GameStats }) {
         )}
         <span className="mt-3 flex items-center justify-between text-[12px] text-white/70">
           <span>
-            {t("db.source")}: {stats?.source ?? "—"}
-            {stats?.last_sync && ` · ${formatDate(stats.last_sync, lang)}`}
+            {stats?.last_sync ? t("db.updated", { date: formatDate(stats.last_sync, lang) ?? "" }) : ""}
           </span>
           <span className="grid size-9 place-items-center rounded-full bg-white text-[#12122a] transition-transform group-hover:translate-x-0.5">
             <LuArrowRight className="size-4" />
@@ -58,6 +58,8 @@ function GameTile({ id, stats }: { id: TcgGame; stats?: GameStats }) {
 
 export function DbHome() {
   const { t } = useI18n();
+  // My collection is only reachable for signed-in customers (account area).
+  const { user } = useAuth();
   const q = useQuery("tcg-game-stats", fetchGameStats);
   const byId = new Map(q.status === "ok" ? q.data.map((g) => [g.id, g]) : []);
 
@@ -71,9 +73,11 @@ export function DbHome() {
             {t("db.title1")} <span className="text-brand dark:text-[#a98bff]">{t("db.title2")}</span>
           </h1>
           <p className="mt-4 max-w-xl text-[16px] leading-relaxed text-muted">{t("db.intro")}</p>
-          <Link to="/sammlung" className={`${button({ variant: "outline", size: "lg" })} mt-7`}>
-            <LuLibrary className="size-5" /> {t("db.collection")}
-          </Link>
+          {user && (
+            <Link to="/sammlung" className={`${button({ variant: "outline", size: "lg" })} mt-7`}>
+              <LuLibrary className="size-5" /> {t("db.collection")}
+            </Link>
+          )}
         </div>
       </section>
 

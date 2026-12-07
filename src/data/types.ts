@@ -75,6 +75,8 @@ export type ShopSettings = {
   free_shipping_from_cents: number;
   return_days: number;
   free_shipping_label: string;
+  /** Single cards cheaper than this are left out of the normal Single Cards list (bulk). */
+  singles_min_cents: number;
 };
 
 export type ShippingRate = {

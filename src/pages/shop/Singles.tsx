@@ -1,3 +1,5 @@
+import { useSettings } from "../../data/useSettings";
+import { LuAward } from "react-icons/lu";
 import { LangFlag, langKey } from "../../components/ui/LangFlag";
 import { langLabel } from "../../components/db/games";
 import { FinishBadge, FinishSheen, finishOf } from "../../components/ui/Finish";
@@ -104,10 +106,19 @@ export function Singles() {
   const spiel = query.get("spiel");
   const game = spiel && (GAMES as string[]).includes(spiel) ? (spiel as Game) : null;
   const q = useQuery("singles-all", (db) => fetchScope(db, { kinds: ["single", "graded"] }));
-  const all = q.status === "ok" ? q.data : [];
+  const loaded = q.status === "ok" ? q.data : [];
+  const settings = useSettings();
+  const minCents = settings.singles_min_cents ?? 100;
+  const [name, setName] = useState("");
+  const [showCheap, setShowCheap] = useState(false);
+  // Graded cards have their own page. Bulk (below the owner's minimum price) is left out of normal browsing,
+  // but a name search or the switch still finds it – nothing is deleted.
+  const graded = loaded.filter((p) => p.kind === "graded");
+  const raw = loaded.filter((p) => p.kind === "single");
+  const cheapCount = raw.filter((p) => p.price_cents < minCents).length;
+  const all = showCheap || name.trim() ? raw : raw.filter((p) => p.price_cents >= minCents);
   const inGame = game ? all.filter((p) => p.game === game) : all;
 
-  const [name, setName] = useState("");
   const [setFilter, setSetFilter] = useState("");
   const [langs, setLangs] = useState<string[]>([]);
   const [conds, setConds] = useState<string[]>([]);
@@ -120,7 +131,7 @@ export function Singles() {
 
   useEffect(() => setPrice([0, maxPrice]), [maxPrice]);
   useEffect(() => { setSetFilter(""); setLangs([]); setConds([]); setRars([]); setName(""); }, [game]);
-  useEffect(() => setPage(1), [name, setFilter, langs, conds, rars, price, sort, game]);
+  useEffect(() => setPage(1), [name, setFilter, langs, conds, rars, price, sort, game, showCheap]);
 
   const priceOn = price[1] > 0 && (price[0] > 0 || price[1] < maxPrice);
   const pass = (p: Product, skip?: string) =>
@@ -140,7 +151,7 @@ export function Singles() {
   const condCounts = counts("cond", (p) => p.condition);
   const rarCounts = counts("rar", (p) => p.rarity);
   const toggle = (list: string[], set: (v: string[]) => void) => (v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const reset = () => { setName(""); setSetFilter(""); setLangs([]); setConds([]); setRars([]); setPrice([0, maxPrice]); };
+  const reset = () => { setName(""); setSetFilter(""); setLangs([]); setConds([]); setRars([]); setPrice([0, maxPrice]); setShowCheap(false); };
 
   const filtered = useMemo(() => {
     const list = inGame.filter((p) => pass(p));
@@ -153,7 +164,7 @@ export function Singles() {
     };
     return list.sort(s[sort]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inGame, name, setFilter, langs, conds, rars, price, sort, lang]);
+  }, [inGame, name, setFilter, langs, conds, rars, price, sort, lang, showCheap]);
   const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const shown = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const trending = [...inGame].filter((p) => p.sold_count > 0).sort((a, b) => b.sold_count - a.sold_count).slice(0, 5);
@@ -164,8 +175,8 @@ export function Singles() {
     <>
       <PageHero crumbs={[{ label: t("nav.singles") }]} titleA={t("singles.titleA")} titleB={t("singles.titleB")} text={t("singles.text")} art={GAME_ART.singles} />
 
-      <div className="container-x">
-        <div role="tablist" aria-label={t("list.game")} className="no-scrollbar relative z-10 -mt-5 flex gap-2.5 overflow-x-auto pb-1 pt-0.5">
+      <div className="container-x relative z-10 -mt-5 flex flex-col-reverse gap-2.5 lg:flex-row lg:items-stretch">
+        <div role="tablist" aria-label={t("list.game")} className="no-scrollbar flex min-w-0 flex-1 gap-2.5 overflow-x-auto pb-1 pt-0.5">
           {[null, ...GAMES].map((g) => {
             const active = game === g;
             const style = g ? GAME_STYLE[g as keyof typeof GAME_STYLE] : null;
@@ -188,6 +199,17 @@ export function Singles() {
             );
           })}
         </div>
+        {/* Graded cards have their own page – always visible, not hidden in the scrolling game row. */}
+        <Link
+          to="/graded"
+          className="flex shrink-0 items-center gap-3 rounded-[12px] border-2 border-[#c9a227]/60 bg-surface px-3.5 py-2 text-left shadow-tile transition hover:border-[#c9a227]"
+        >
+          <span className="grid size-9 place-items-center rounded-full bg-[linear-gradient(150deg,#f5d77a,#b8891f)] text-white"><LuAward className="size-5" /></span>
+          <span>
+            <span className="block text-[14px] font-bold leading-tight">{t("singles.gradedTab")}</span>
+            <span className="text-[12px] text-muted">{q.status === "ok" ? t("singles.cardsCount", { n: graded.length }) : " "}</span>
+          </span>
+        </Link>
       </div>
 
       <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr]">
@@ -196,6 +218,15 @@ export function Singles() {
             <p className="text-[17px] font-bold">{t("list.filter")}</p>
             <button onClick={reset} className="text-[13px] font-semibold text-brand hover:underline">{t("list.reset")}</button>
           </div>
+          {cheapCount > 0 && (
+            <label className="mb-4 flex cursor-pointer items-start gap-2.5 rounded-[10px] bg-sunken/70 p-3 text-[13px]">
+              <input type="checkbox" checked={showCheap} onChange={(e) => setShowCheap(e.target.checked)} className="mt-0.5 size-4 accent-[#6d3bf5]" />
+              <span>
+                <span className="block font-semibold">{t("singles.showCheap", { price: formatPrice(minCents, lang) })}</span>
+                <span className="text-muted">{t("singles.showCheapNote", { n: cheapCount })}</span>
+              </span>
+            </label>
+          )}
           <label className="relative mb-4 block">
             <span className="sr-only">{t("singles.searchName")}</span>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("singles.searchName")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10" />

@@ -210,6 +210,13 @@ export function Cart() {
       setBusy(false);
       let msg = (data as { error?: string } | null)?.error ?? "";
       try { msg = msg || (await (error as { context?: Response })?.context?.json())?.error || ""; } catch { /* ignore */ }
+      // Someone else is paying for / just bought the last copies: show how many are still free.
+      const stock = /^stock:([^:]+):(\d+)$/.exec(msg);
+      if (stock) {
+        const p = products.get(stock[1]);
+        setPayError(t("cart.stockGone", { name: p ? pick(p, "name", lang) : "", n: Number(stock[2]) }));
+        return;
+      }
       setPayError(msg === "not_configured" || /not found|404|Failed to send/i.test(String(error?.message ?? msg)) ? t("cart.notSetUp") : t("cart.payError", { msg: msg || String(error?.message ?? "") }));
       return;
     }

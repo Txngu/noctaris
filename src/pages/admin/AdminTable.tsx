@@ -1,3 +1,4 @@
+import { navigate, useLocation } from "../../lib/router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { LuPlus, LuSearch, LuX, LuTrash2, LuLoaderCircle, LuUpload, LuArrowLeft, LuArrowRight, LuDatabase, LuTriangleAlert } from "react-icons/lu";
 import { supabase } from "../../lib/supabase";
@@ -182,6 +183,19 @@ export function AdminTable({ res }: { res: Resource }) {
     setEdit(null);
     load();
   }, [load]);
+  // Deep link from other admin pages: ?open=<id> opens that row; ?back=… returns there after saving.
+  const { query } = useLocation();
+  const openId = query.get("open");
+  const back = query.get("back");
+  useEffect(() => {
+    if (!openId || !rows) return;
+    const r = rows.find((x) => String(x[pk]) === openId);
+    if (r) { setIsNew(false); setEdit({ ...r }); return; }
+    // Not among the first 1000 rows – load just this one.
+    supabase?.from(res.table).select(res.select ?? "*").eq(pk, openId).maybeSingle().then(({ data }) => {
+      if (data) { setIsNew(false); setEdit({ ...(data as unknown as Row) }); }
+    });
+  }, [openId, rows, pk, res]);
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -205,6 +219,7 @@ export function AdminTable({ res }: { res: Resource }) {
     setSaving(false);
     if (error) return setSaveErr(error.code === "23505" ? "This already exists (duplicate slug/code)." : error.message);
     setEdit(null);
+    if (back?.startsWith("/admin")) return navigate(back);
     load();
   };
 

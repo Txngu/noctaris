@@ -28,7 +28,7 @@ export function TopBar() {
           {t("topbar.returns", { days: s.return_days })}
         </p>
         <div className="ml-auto flex items-center gap-1 lg:ml-[8%]">
-          <Link to="/info/kontakt" className="hidden rounded px-2 py-1 hover:bg-white/10 sm:block">
+          <Link to="/support" className="hidden rounded px-2 py-1 hover:bg-white/10 sm:block">
             {t("topbar.support")}
           </Link>
           <span className="hidden h-3.5 w-px bg-white/30 sm:block" />

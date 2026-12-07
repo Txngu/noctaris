@@ -4,23 +4,27 @@ import { Header } from "./components/layout/Header";
 import { MainNav } from "./components/layout/MainNav";
 import { useEffect as useEffectSticky, useState as useStateSticky } from "react";
 
-/** Header + main menu stay at the top while scrolling; the header gets compact once the page is scrolled. */
+/**
+ * Header + main menu stay at the top while scrolling. Height and logo never change (a changing height made the
+ * page jump back and forth around the switch point); only a soft shadow appears once the page is scrolled.
+ */
 function StickyTop() {
-  const [compact, setCompact] = useStateSticky(false);
+  const [scrolled, setScrolled] = useStateSticky(false);
   useEffectSticky(() => {
-    const f = () => setCompact(window.scrollY > 120);
+    const f = () => setScrolled(window.scrollY > 8);
     f();
     window.addEventListener("scroll", f, { passive: true });
     return () => window.removeEventListener("scroll", f);
   }, []);
   return (
-    <div className={`sticky top-0 z-40 bg-surface transition-shadow ${compact ? "shadow-[0_6px_18px_-12px_rgba(20,10,60,0.35)]" : ""}`}>
-      <Header compact={compact} />
+    <div className={`sticky top-0 z-40 bg-surface transition-shadow duration-200 ${scrolled ? "shadow-[0_6px_18px_-12px_rgba(20,10,60,0.35)]" : ""}`}>
+      <Header />
       <MainNav />
     </div>
   );
 }
 import { Footer } from "./components/layout/Footer";
+import { Support } from "./pages/Support";
 import { Home } from "./pages/Home";
 import { Placeholder } from "./pages/Placeholder";
 import { Account } from "./pages/Account";
@@ -55,6 +59,7 @@ function Page() {
   if (path === "/sammlung") return <Collection />;
   if (path === "/warenkorb" || path === "/kasse") return <Cart />;
   if (path === "/wunschliste") return <Wishlist />;
+  if (path === "/support") return <Support />;
   if (path === "/binder") return <Binders />;
   if (path === "/zustaende") return <ConditionGuide />;
   if (path === "/abmelden") return <Unsubscribe token={query.get("token")} />;

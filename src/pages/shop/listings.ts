@@ -63,7 +63,7 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
     return { scope: { excludeKinds: ["single", "graded"] }, crumbs: [{ label: t("nav.games") }], titleA: t("list.allTitleA"), titleB: t("list.allTitleB"), text: t("list.allText"), art: GAME_ART.pokemon };
   }
   if (path === "/zubehoer") {
-    return { scope: { kinds: ACCESSORY_KINDS }, crumbs: [{ label: t("nav.accessories") }], titleA: t("list.accTitleA"), titleB: t("list.accTitleB"), text: t("list.accText") };
+    return { scope: { kinds: ACCESSORY_KINDS }, crumbs: [{ label: t("nav.accessories") }], titleA: t("list.accTitleA"), titleB: t("list.accTitleB"), text: t("list.accText"), typeChips: ACCESSORY_KINDS, initialKinds: query.get("typ") && (ACCESSORY_KINDS as string[]).includes(query.get("typ")!) ? [query.get("typ")!] : undefined };
   }
   m = matchPath("/zubehoer/:kind", path);
   if (m && KIND_SLUG[m.kind]) {
@@ -86,7 +86,12 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
     const [scope, key, crumb] = simple[path];
     return {
       scope: { ...scope, game: g },
-      crumbs: [{ label: t(crumb) }, ...(g ? [{ label: t(`games.${g}`) }] : [])],
+      crumbs: [
+        // Graded cards and pre-orders sit under Single cards / Deals in the menu – the breadcrumb shows that.
+        ...(path === "/graded" ? [{ label: t("nav.singles"), to: "/einzelkarten" }] : path === "/pre-orders" ? [{ label: t("nav.deals"), to: "/angebote" }] : []),
+        { label: t(crumb) },
+        ...(g ? [{ label: t(`games.${g}`) }] : []),
+      ],
       titleA: t(`list.${key}TitleA`),
       titleB: t(`list.${key}TitleB`),
       text: t(`list.${key}Text`),

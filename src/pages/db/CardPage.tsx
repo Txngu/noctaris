@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { LuHeart, LuMinus, LuPlus, LuInfo, LuExternalLink } from "react-icons/lu";
+import { LuHeart, LuMinus, LuPlus, LuInfo } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
 import { formatPrice } from "../../lib/format";
@@ -181,7 +181,6 @@ export function CardPage({ id }: { id: number }) {
   const as = asNameInfo(card, lang);
   const details = Object.entries(card.details ?? {}).filter(([k, v]) => DETAIL_LABELS[k] && v != null && v !== "" && !(Array.isArray(v) && !v.length));
   const browseUrl = set ? (set.game === "pokemon" ? `/karten/pokemon?region=${set.region}${set.region === "as" ? `&lang=${set.lang}` : ""}` : `/karten/${set.game}`) : "/karten";
-  const scryfall = typeof card.details?.scryfall_uri === "string" ? (card.details.scryfall_uri as string) : null;
 
   return (
     <>
@@ -204,7 +203,7 @@ export function CardPage({ id }: { id: number }) {
         {as && (
           <p className="mt-2 flex flex-wrap items-center gap-2 text-[13.5px] text-muted">
             {as.translated ? (
-              <span>{t("db.originalName")}: <b className="text-ink" lang={as.origLang}>{as.original}</b> <span className="text-faint">· {t("db.nameSource")}</span></span>
+              <span>{t("db.originalName")}: <b className="text-ink" lang={as.origLang}>{as.original}</b></span>
             ) : (
               <NoTranslation />
             )}
@@ -223,14 +222,8 @@ export function CardPage({ id }: { id: number }) {
               <LuInfo className="mt-0.5 size-3.5 shrink-0" /> {t("db.imageOtherLang", { lang: langLabel(card.image_note.slice(5), lang) })}
             </p>
           )}
-          {card.image_note === "pokemontcg" && <p className="mt-2 text-[11.5px] text-faint">{t("db.imageSourcePtcg")}</p>}
           {printingsOf(card.details).length > 0 && (
             <p className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px] text-muted">{t("finish.exists")}: {printingsOf(card.details).map((f) => <FinishBadge key={f} finish={f} />)}</p>
-          )}
-          {scryfall && (
-            <a href={scryfall} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-brand">
-              Scryfall <LuExternalLink className="size-3.5" />
-            </a>
           )}
         </div>
         <div className="space-y-4">
