@@ -9,9 +9,11 @@ export const button = cva(
   {
     variants: {
       variant: {
-        primary: "bg-brand text-white shadow-brand hover:bg-brand-hover active:bg-brand-press",
-        light: "bg-white text-[#12122a] shadow-tile ring-1 ring-black/5 hover:bg-[#f6f4fd]",
-        outline: "border border-line bg-surface text-ink hover:border-brand/40 hover:text-brand",
+        primary: "bg-brand text-on-brand shadow-brand hover:bg-brand-hover active:bg-brand-press",
+        // Orange = main purchase actions only (Add to cart, Checkout, Pay).
+        accent: "bg-accent text-on-accent font-bold shadow-accent hover:bg-accent-hover active:bg-accent-hover",
+        light: "bg-white text-night shadow-tile ring-1 ring-black/5 hover:bg-tint",
+        outline: "border border-line bg-surface text-ink hover:border-brand/40 hover:text-link",
         ghost: "text-ink hover:bg-sunken",
       },
       size: {

@@ -55,8 +55,8 @@ export function CheckList({
           const on = selected.includes(o.value);
           return (
             <li key={o.value}>
-              <label className="flex cursor-pointer items-start gap-2.5 rounded-md py-1 text-[13.5px] hover:text-brand">
-                <input type="checkbox" checked={on} onChange={() => onToggle(o.value)} className="mt-0.5 size-4 shrink-0 rounded accent-[#6d3bf5]" />
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-md py-1 text-[13.5px] hover:text-link">
+                <input type="checkbox" checked={on} onChange={() => onToggle(o.value)} className="mt-0.5 size-4 shrink-0 rounded accent-brand" />
                 <span className="flex-1 leading-snug">{o.label}</span>
                 <span className="text-[12px] text-faint">({o.count})</span>
               </label>
@@ -65,7 +65,7 @@ export function CheckList({
         })}
       </ul>
       {list.length > initial && (
-        <button onClick={() => setAll((a) => !a)} className="mt-2 text-[13px] font-semibold text-brand hover:underline">
+        <button onClick={() => setAll((a) => !a)} className="mt-2 text-[13px] font-semibold text-link hover:underline">
           {all ? t("list.showLess") : t("list.showMore")}
         </button>
       )}
