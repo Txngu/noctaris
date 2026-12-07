@@ -90,3 +90,11 @@ Each has the 4 main colours (`base`), a `light` and a `dark` version, and option
 - **Compare / preview:** open the site with `?theme=collectors-plum` (or `soft-lavender`, `holo-vault`). Only that browser changes; a bar at the bottom switches palettes and light/dark. `?theme=live` ends it. Admin → Design shows all palettes, checks them and copies preview links.
 - **New palette later:** add `my-theme.json` with the same fields and list it in `public/themes/index.json`.
 - Components never use raw colours: they use the tokens in `src/styles/index.css` (`brand`, `accent`, `night`, `ok`, `sale`, `low` …), which come from the active palette.
+
+
+## Card images & set logos – CardCorpus
+The data update (`sync`, step "images") also uses CardCorpus (cardcorpus.com, free, CC BY 4.0, no key).
+It only fills what is missing: card pictures, set logos and set symbols. It never changes anything you uploaded
+in the admin, and it replaces a picture borrowed from another language with the card's own picture.
+A set or card is only used when code/name, card count or date and card number + name all agree.
+The licence requires the credit "Card data: CardCorpus (CC BY 4.0)" – it is in the footer, please keep it.
