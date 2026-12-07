@@ -79,3 +79,14 @@ Only Noctaris' own selling prices (cheapest copy in stock). Cardmarket/market da
 - Logo: `src/components/layout/Logo.tsx`
 - Hero / tile artwork: `src/data/art.ts` (currently real card images from TCGdex and Scryfall)
 - Social links and support email: `src/config.ts` (empty = hidden)
+
+## Colour palettes (themes)
+
+Three palettes for the same site live in `public/themes/`: `holo-vault.json` (default), `collectors-plum.json`, `soft-lavender.json`.
+Each has the 4 main colours (`base`), a `light` and a `dark` version, and optional proposal colours (`palette`) and `foil` colours.
+
+- **Make a palette live:** replace the content of `public/themes/active-theme.json` with one of the palette files (or upload that file under the name `active-theme.json`) and commit. The site rebuilds (≈2 min).
+- **Safety:** `npm run build` first runs `scripts/validate-themes.mjs`. If any theme file is invalid (missing token, wrong HEX), the build stops and the live site keeps its current palette. In the browser an invalid file is ignored as well (last working palette stays).
+- **Compare / preview:** open the site with `?theme=collectors-plum` (or `soft-lavender`, `holo-vault`). Only that browser changes; a bar at the bottom switches palettes and light/dark. `?theme=live` ends it. Admin → Design shows all palettes, checks them and copies preview links.
+- **New palette later:** add `my-theme.json` with the same fields and list it in `public/themes/index.json`.
+- Components never use raw colours: they use the tokens in `src/styles/index.css` (`brand`, `accent`, `night`, `ok`, `sale`, `low` …), which come from the active palette.

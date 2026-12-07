@@ -1,0 +1,20 @@
+{
+  "default": "holo-vault",
+  "themes": [
+    {
+      "id": "holo-vault",
+      "name": "Holo Vault",
+      "file": "holo-vault.json"
+    },
+    {
+      "id": "collectors-plum",
+      "name": "Collector's Plum",
+      "file": "collectors-plum.json"
+    },
+    {
+      "id": "soft-lavender",
+      "name": "Soft Lavender",
+      "file": "soft-lavender.json"
+    }
+  ]
+}

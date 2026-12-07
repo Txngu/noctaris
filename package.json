@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/validate-themes.mjs",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check-themes": "node scripts/validate-themes.mjs"
   },
   "dependencies": {
     "@fontsource/plus-jakarta-sans": "^5.1.0",

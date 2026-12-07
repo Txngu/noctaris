@@ -15,13 +15,14 @@ alter table public.shop_settings add column if not exists binder_max_pages int n
 
 -- ═══ 2. Binder columns ══════════════════════════════════════════════════════
 alter table public.binders add column if not exists description text check (description is null or length(description) <= 300);
-alter table public.binders add column if not exists color text not null default 'navy';
+alter table public.binders add column if not exists color text not null default 'theme';
+alter table public.binders alter column color set default 'theme';
 alter table public.binders add column if not exists pages int not null default 1;
 alter table public.binders add column if not exists version int not null default 0;   -- 0 = not yet copied from binder_cards
 alter table public.binders add column if not exists last_save_id uuid;
 alter table public.binders add column if not exists updated_at timestamptz not null default now();
 alter table public.binders drop constraint if exists binders_color_check;
-alter table public.binders add constraint binders_color_check check (color in ('navy', 'slate', 'charcoal', 'forest', 'plum', 'burgundy', 'brown', 'grey'));
+alter table public.binders add constraint binders_color_check check (color in ('theme', 'navy', 'slate', 'charcoal', 'forest', 'plum', 'burgundy', 'brown', 'grey'));
 alter table public.binders drop constraint if exists binders_pages_check;
 alter table public.binders add constraint binders_pages_check check (pages between 1 and 2000);
 

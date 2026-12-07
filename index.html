@@ -7,10 +7,14 @@
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>Noctaris Trading Cards</title>
     <script>
-      // Apply the saved theme before first paint (no flash).
+      // Before first paint (no flash): light/dark choice and the last working colour palette
+      // (a preview palette for this tab, else the live one). The palette file itself loads right after.
       try {
         var t = localStorage.getItem("noctaris-theme");
         if (t === "dark") document.documentElement.classList.add("dark");
+        var css = sessionStorage.getItem("noc-palette-preview-css");
+        if (!css) { var c = JSON.parse(localStorage.getItem("noc-palette-v1") || "null"); css = c && c.css; }
+        if (css) { var st = document.createElement("style"); st.id = "noc-palette"; st.textContent = css; document.head.appendChild(st); }
       } catch (e) {}
     </script>
   </head>
