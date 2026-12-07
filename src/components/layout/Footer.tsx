@@ -161,7 +161,12 @@ export function Footer() {
       <div className="border-t border-line">
         <div className="container-x flex flex-col gap-2 py-5 text-[12.5px] text-faint sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {new Date().getFullYear()} Noctaris. {t("footer.rights")}
+            © {new Date().getFullYear()} Noctaris. {t("footer.rights")}{" "}
+            <span className="whitespace-nowrap">
+              {t("footer.cardData")}{" "}
+              <a href="https://cardcorpus.com" target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-ink hover:underline">CardCorpus</a>{" "}
+              (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-ink hover:underline">CC BY 4.0</a>)
+            </span>
           </p>
           <p className="flex items-center gap-1.5">
             {t("footer.madeWith")} <LuHeart className="size-3.5 fill-sale text-sale" aria-hidden="true" /> {t("footer.tagline")}

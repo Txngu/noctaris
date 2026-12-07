@@ -1,19 +1,19 @@
 import { LuArrowRight } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
-import { ART } from "../../data/art";
-import { CardImage } from "../ui/CardImage";
+import { useState } from "react";
+import { TILE_ART, type TileArt } from "../../data/art";
 import { LogoMark } from "../layout/Logo";
 
-type Tile = { key: string; title: string; to: string; bg: string; card?: { src: string; alt: string } };
+type Tile = { key: string; title: string; to: string; bg: string };
 
-// Placeholder scenes: a colour per game + real card art where a free source exists.
+// A colour per game (shown while the artwork loads or if it fails) + card artwork filling the tile.
 const TILES: Tile[] = [
-  { key: "pokemon", title: "games.pokemon", to: "/spiel/pokemon", bg: "linear-gradient(155deg,#ffd75e 0%,#f3a514 55%,#a8580a 100%)", card: ART.pikachu },
+  { key: "pokemon", title: "games.pokemon", to: "/spiel/pokemon", bg: "linear-gradient(155deg,#ffd75e 0%,#f3a514 55%,#a8580a 100%)" },
   { key: "onepiece", title: "games.onepiece", to: "/spiel/onepiece", bg: "linear-gradient(155deg,#f0616b 0%,#b3243a 55%,#4d0c1d 100%)" },
-  { key: "magic", title: "games.magic", to: "/spiel/magic", bg: "linear-gradient(155deg,#5b74e8 0%,#2a3394 55%,#0f1240 100%)", card: ART.blackLotus },
+  { key: "magic", title: "games.magic", to: "/spiel/magic", bg: "linear-gradient(155deg,#5b74e8 0%,#2a3394 55%,#0f1240 100%)" },
   { key: "yugioh", title: "games.yugioh", to: "/spiel/yugioh", bg: "linear-gradient(155deg,#b38cff 0%,#6b2fd6 55%,#2a0c63 100%)" },
-  { key: "singles", title: "nav.singles", to: "/einzelkarten", bg: "linear-gradient(155deg,#8f6bff 0%,#4b26c4 55%,#1b0d55 100%)", card: ART.charizard },
+  { key: "singles", title: "nav.singles", to: "/einzelkarten", bg: "linear-gradient(155deg,#8f6bff 0%,#4b26c4 55%,#1b0d55 100%)" },
   { key: "accessories", title: "nav.accessories", to: "/zubehoer", bg: "linear-gradient(155deg,#4a4766 0%,#22203a 55%,#0c0b17 100%)" },
 ];
 
@@ -30,12 +30,8 @@ export function CategoryTiles() {
             >
               <span className="absolute inset-0 -z-20" style={{ background: tile.bg }} />
               <LogoMark className="absolute -right-8 -top-8 -z-10 size-48 text-white opacity-[0.12] transition-transform duration-700 group-hover:rotate-45" />
-              {tile.card && (
-                <span className="absolute left-1/2 top-[9%] -z-10 aspect-[63/88] w-[58%] -translate-x-1/2 rotate-[-6deg] rounded-[4.5%/3.2%] shadow-[0_18px_30px_-8px_rgb(0_0_0/0.5)] transition-transform duration-500 group-hover:-translate-y-1 group-hover:rotate-[-3deg]">
-                  <CardImage src={tile.card.src} alt="" className="size-full rounded-[inherit] bg-transparent" fit="cover" />
-                </span>
-              )}
-              <span className="absolute inset-x-0 bottom-0 -z-10 h-3/5 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
+              {TILE_ART[tile.key] && <Art art={TILE_ART[tile.key]} />}
+              <span className="absolute inset-x-0 bottom-0 -z-10 h-3/5 bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
               <span className="flex h-full items-end justify-between gap-2 p-4">
                 <span className="min-w-0 text-white">
                   <span className="block text-[17px] font-bold leading-tight tracking-tight lg:text-[18px]">{t(tile.title)}</span>
@@ -50,5 +46,31 @@ export function CategoryTiles() {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Only the artwork part of a card, filling the tile; zooms in a little on hover. */
+function Art({ art }: { art: TileArt }) {
+  const [state, setState] = useState<"loading" | "ok" | "error">("loading");
+  if (state === "error") return null;
+  return (
+    <span className="absolute inset-0 -z-10 overflow-hidden">
+      <img
+        src={art.src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onLoad={() => setState("ok")}
+        onError={() => setState("error")}
+        className="absolute max-w-none origin-center transition-[opacity,transform] duration-700 group-hover:scale-[1.04]"
+        style={{
+          width: `${100 / art.w}%`,
+          left: `${(-art.x / art.w) * 100}%`,
+          top: `${((-art.y * art.a) / (art.w * 1.25)) * 100}%`,
+          opacity: state === "ok" ? 1 : 0,
+        }}
+      />
+    </span>
   );
 }
