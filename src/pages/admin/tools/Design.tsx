@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { LuCircleCheck, LuCircleAlert, LuCopy, LuEye, LuPalette } from "react-icons/lu";
 import { usePalette } from "../../../theme/PaletteProvider";
-import { fetchPaletteFile, type Palette } from "../../../theme/palette";
+import { contrast, fetchPaletteFile, mixPalettes, previewPaletteHere, validatePalette, type Palette } from "../../../theme/palette";
+import { LuDownload, LuShuffle } from "react-icons/lu";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
 
@@ -91,6 +92,8 @@ export function Design() {
         })}
       </ul>
 
+      <Mixer palettes={rows.flatMap((r) => (r.result?.ok ? [r.result.palette] : []))} />
+
       <section className="rounded-tile border border-line bg-surface p-4 text-[13.5px]">
         <h2 className="text-[15px] font-bold">Compare with friends</h2>
         <p className="mt-1 text-muted">Send a preview link (button above). It shows that palette only in the browser that opens it – the live site does not change. A bar at the bottom lets them switch between all palettes and light/dark.</p>
@@ -114,5 +117,75 @@ function Swatch({ hex, label }: { hex: string; label: string }) {
       <span className="mt-0.5 block truncate text-[10.5px] text-muted" title={label}>{label}</span>
       <span className="block font-mono text-[10.5px]">{hex.toUpperCase()}</span>
     </span>
+  );
+}
+
+/** Mix your own: day and night each take a base palette, plus the purple and the orange from any palette. */
+function Mixer({ palettes }: { palettes: Palette[] }) {
+  const byId = (id: string) => palettes.find((p) => p.id === id) ?? palettes[0];
+  const first = palettes[0]?.id ?? "";
+  const [name, setName] = useState("My mix");
+  const [day, setDay] = useState({ base: "collectors-plum", purple: "collectors-plum", orange: "holo-vault" });
+  const [night, setNight] = useState({ base: "soft-lavender", purple: "soft-lavender", orange: "soft-lavender" });
+  const [shown, setShown] = useState(false);
+  if (palettes.length < 2) return null;
+  const pick = (id: string) => (palettes.some((p) => p.id === id) ? id : first);
+  const mix = mixPalettes(name, { base: byId(pick(day.base)), purple: byId(pick(day.purple)), orange: byId(pick(day.orange)) }, { base: byId(pick(night.base)), purple: byId(pick(night.purple)), orange: byId(pick(night.orange)) });
+  const valid = validatePalette(mix).ok;
+  const checks = (["light", "dark"] as const).flatMap((m) => [
+    ["text on button", mix[m]["on-primary"], mix[m].primary],
+    ["text on orange", mix[m]["on-accent"], mix[m].accent],
+    ["links", mix[m].link, mix[m].surface],
+    ["selected chips", mix[m]["tint-text"], mix[m].tint],
+  ].map(([what, a, b]) => ({ m, what, r: contrast(a, b) })));
+  const weak = checks.filter((c) => c.r < 4.5);
+  const download = () => {
+    const blob = new Blob([JSON.stringify({ $schema: "./schema.json", ...mix }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "active-theme.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  const sel = (label: string, value: string, onChange: (v: string) => void) => (
+    <label className="text-[12px] font-semibold text-muted">{label}
+      <select value={pick(value)} onChange={(e) => onChange(e.target.value)} className="mt-1 block h-9 w-full rounded-[8px] border border-line bg-surface px-2 text-[13px] font-normal text-ink">
+        {palettes.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+    </label>
+  );
+  const part = (title: string, v: typeof day, set: (x: typeof day) => void, mode: "light" | "dark") => (
+    <div className="rounded-[10px] border border-line p-3">
+      <p className="mb-2 text-[13px] font-bold">{title}</p>
+      <div className="grid grid-cols-3 gap-2">
+        {sel("Base", v.base, (x) => set({ ...v, base: x }))}
+        {sel("Purple from", v.purple, (x) => set({ ...v, purple: x }))}
+        {sel("Orange from", v.orange, (x) => set({ ...v, orange: x }))}
+      </div>
+      <div className="mt-3 flex overflow-hidden rounded-[8px] ring-1 ring-line">
+        {["background", "surface", "primary", "link", "tint", "accent", "night", "text-primary"].map((k) => <span key={k} title={`${k}: ${mix[mode][k]}`} className="h-8 flex-1" style={{ background: mix[mode][k] }} />)}
+      </div>
+    </div>
+  );
+  return (
+    <section className="rounded-tile border border-line bg-surface p-4">
+      <h2 className="flex items-center gap-2 text-[15px] font-bold"><LuShuffle className="size-4 text-link" />Mix your own palette</h2>
+      <p className="mt-1 text-[13px] text-muted">Pick a palette for day (light) and night (dark), and take the purple and the orange from any palette. Preview it here, then download it and upload it to GitHub as <code className="rounded bg-sunken px-1">public/themes/active-theme.json</code>.</p>
+      <label className="mt-3 block max-w-[320px] text-[12px] font-semibold text-muted">Name
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} className="mt-1 block h-9 w-full rounded-[8px] border border-line bg-surface px-2.5 text-[13.5px] font-normal text-ink" />
+      </label>
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+        {part("Day (light)", day, setDay, "light")}
+        {part("Night (dark)", night, setNight, "dark")}
+      </div>
+      {weak.length > 0 ? (
+        <p className="mt-3 rounded-[8px] bg-low/15 p-2.5 text-[12.5px] text-low">Hard to read: {weak.map((w) => `${w.what} (${w.m}, ${w.r.toFixed(1)}:1)`).join(", ")}. It still works, but text may be hard to read.</p>
+      ) : <p className="mt-3 text-[12.5px] text-ok">All text in this mix is easy to read.</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button disabled={!valid} onClick={() => { previewPaletteHere(mix); setShown(true); }} className={button({ size: "sm" })}><LuEye className="size-4" />Preview here</button>
+        <button disabled={!valid} onClick={download} className={button({ variant: "outline", size: "sm" })}><LuDownload className="size-4" />Download as active-theme.json</button>
+      </div>
+      {shown && <p className="mt-2 text-[12.5px] text-muted">Showing your mix in this tab only. Use the moon button to see night. Closing the tab (or “End preview”) goes back to the live palette.</p>}
+    </section>
   );
 }

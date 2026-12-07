@@ -144,3 +144,47 @@ export async function loadPalettes(): Promise<PaletteState> {
   if (live) applyPalette(live);
   return { live, shown: live ?? fallback, preview: false, liveError };
 }
+
+// ─── Mixing palettes (Admin → Design) ───────────────────────────────────────
+/** Tokens that make up the "purple" (brand) and the "orange" (accent) of a palette. */
+export const PURPLE_TOKENS = ["primary", "primary-light", "primary-dark", "link", "tint", "tint-text", "topbar", "special-rarity", "on-primary"];
+export const ORANGE_TOKENS = ["accent", "accent-hover", "on-accent", "legendary-highlight"];
+export type MixChoice = { base: Palette; purple: Palette; orange: Palette };
+
+/** A new palette: day and night each take a base palette, with the purple and the orange from any palette. */
+export function mixPalettes(name: string, day: MixChoice, night: MixChoice): Palette {
+  const part = (c: MixChoice, mode: "light" | "dark") => {
+    const t = { ...c.base[mode] };
+    for (const k of PURPLE_TOKENS) t[k] = c.purple[mode][k];
+    for (const k of ORANGE_TOKENS) t[k] = c.orange[mode][k];
+    if (c.orange.id !== c.base.id) t["on-accent"] = c.base[mode]["primary-dark"]; // dark text on the orange, in the base's own dark colour
+    return t;
+  };
+  const id = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "my-mix";
+  return {
+    id, name: name.trim() || "My mix", version: 1,
+    personality: `Day: ${day.base.name} (purple ${day.purple.name}, orange ${day.orange.name}). Night: ${night.base.name} (purple ${night.purple.name}, orange ${night.orange.name}).`,
+    base: { primary: day.purple.base.primary, light: day.base.base.light, dark: night.base.base.dark, accent: day.orange.base.accent },
+    foil: day.purple.foil ?? day.base.foil,
+    light: part(day, "light"),
+    dark: part(night, "dark"),
+  };
+}
+
+/** WCAG contrast ratio of two HEX colours. */
+export function contrast(a: string, b: string) {
+  const lum = (h: string) => {
+    let x = h.replace("#", "");
+    if (x.length === 3) x = x.split("").map((c) => c + c).join("");
+    const [r, g, bl] = [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Show a palette in this browser tab only (used by the mixer preview). */
+export function previewPaletteHere(p: Palette) {
+  applyPalette(p);
+  try { sessionStorage.setItem("noc-palette-preview-css", paletteCss(p)); } catch { /* ignore */ }
+}

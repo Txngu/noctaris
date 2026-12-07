@@ -36,7 +36,25 @@ export type Resource = {
   canCreate?: boolean;
   canDelete?: boolean;
   note?: string;
+  /** Big tables: search, filters, sorting and pages run in the database (50 rows per page). */
+  server?: {
+    filters: ServerFilter[];
+    sorts: { value: string; label: string; column: string; ascending: boolean }[];
+    /** Columns searched with "contains" (case-insensitive). */
+    search: string[];
+  };
 };
+
+export type ServerFilter = {
+  key: string;
+  label: string;
+  options: { value: string; label: string }[];
+  /** Default: column = value. Custom: e.g. stock ranges. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  apply?: (q: any, value: string) => any;
+};
+
+const PAGE = 50;
 
 const input = "h-10 w-full rounded-[8px] border border-line bg-surface px-3 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10";
 
@@ -171,13 +189,45 @@ export function AdminTable({ res }: { res: Resource }) {
   const [saveErr, setSaveErr] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
 
+  // Server mode state (kept for this browser tab so filters survive opening a product and coming back).
+  const stateKey = `noc-admin-${res.table}`;
+  const saved = useMemo(() => { try { return JSON.parse(sessionStorage.getItem(stateKey) ?? "null") as { f: Record<string, string>; sort: string; q: string } | null; } catch { return null; } }, [stateKey]);
+  const [filters, setFilters] = useState<Record<string, string>>(saved?.f ?? {});
+  const [sort, setSort] = useState(saved?.sort ?? res.server?.sorts[0]?.value ?? "");
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [sq, setSq] = useState(saved?.q ?? ""); // debounced search for server mode
+  useEffect(() => { if (saved?.q) setQ(saved.q); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!res.server) return; const h = window.setTimeout(() => setSq(q.trim()), 300); return () => window.clearTimeout(h); }, [q, res.server]);
+  useEffect(() => { if (res.server) try { sessionStorage.setItem(stateKey, JSON.stringify({ f: filters, sort, q: sq })); } catch { /* ignore */ } }, [filters, sort, sq, res.server, stateKey]);
+  useEffect(() => setPage(0), [filters, sort, sq]);
+
   const load = useCallback(async () => {
     if (!supabase) return;
     setErr("");
+    if (res.server) {
+      const srv = res.server;
+      let query = supabase.from(res.table).select(res.select ?? "*", { count: "exact" });
+      for (const f of srv.filters) {
+        const v = filters[f.key];
+        if (!v) continue;
+        query = f.apply ? f.apply(query, v) : query.eq(f.key, v);
+      }
+      if (sq) {
+        const term = sq.replace(/[%,()*]/g, " ").trim();
+        if (term) query = query.or(srv.search.map((c) => `${c}.ilike.%${term}%`).join(","));
+      }
+      const so = srv.sorts.find((x) => x.value === sort) ?? srv.sorts[0];
+      if (so) query = query.order(so.column, { ascending: so.ascending, nullsFirst: false });
+      const { data, error, count } = await query.order(pk, { ascending: true }).range(page * PAGE, page * PAGE + PAGE - 1);
+      if (error) setErr(error.message);
+      else { setRows(data as unknown as Row[]); setTotal(count ?? 0); }
+      return;
+    }
     const { data, error } = await supabase.from(res.table).select(res.select ?? "*").order(res.order.column, { ascending: res.order.ascending ?? false }).limit(1000);
     if (error) setErr(error.message);
     else setRows(data as unknown as Row[]);
-  }, [res]);
+  }, [res, filters, sort, sq, page, pk]);
   useEffect(() => {
     setRows(null);
     setEdit(null);
@@ -199,6 +249,7 @@ export function AdminTable({ res }: { res: Resource }) {
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
+    if (res.server) return rows ?? [];
     if (!rows || !s) return rows ?? [];
     return rows.filter((r) => (res.searchColumns ?? res.columns.map((c) => c.key)).some((k) => String(r[k] ?? "").toLowerCase().includes(s)));
   }, [rows, q, res]);
@@ -240,7 +291,7 @@ export function AdminTable({ res }: { res: Resource }) {
           <label className="relative">
             <span className="sr-only">Search</span>
             <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className={cn(input, "w-56 pl-9")} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={res.server ? "Name, SKU, set, number…" : "Search…"} className={cn(input, res.server ? "w-72 pl-9" : "w-56 pl-9")} />
           </label>
           {res.canCreate !== false && (
             <button onClick={() => { setEdit({ ...(res.defaults ?? {}) }); setIsNew(true); setSaveErr(""); }} className={button({ size: "sm" })}>
@@ -250,6 +301,30 @@ export function AdminTable({ res }: { res: Resource }) {
         </div>
       </div>
       {res.note && <p className="mt-2 text-[13px] text-muted">{res.note}</p>}
+      {res.server && (
+        <div className="mt-4 flex flex-wrap items-end gap-2 rounded-tile border border-line bg-surface p-3">
+          {res.server.filters.map((f) => (
+            <label key={f.key} className="text-[12px] font-semibold text-muted">
+              {f.label}
+              <select value={filters[f.key] ?? ""} onChange={(e) => setFilters((x) => ({ ...x, [f.key]: e.target.value }))}
+                className={cn("mt-1 block h-9 min-w-[120px] rounded-[8px] border bg-surface px-2 text-[13px] font-normal text-ink", filters[f.key] ? "border-brand" : "border-line")}>
+                <option value="">All</option>
+                {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </label>
+          ))}
+          <label className="text-[12px] font-semibold text-muted">
+            Sort
+            <select value={sort} onChange={(e) => setSort(e.target.value)} className="mt-1 block h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px] font-normal text-ink">
+              {res.server.sorts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </label>
+          {(Object.values(filters).some(Boolean) || q) && (
+            <button onClick={() => { setFilters({}); setQ(""); }} className={cn(button({ variant: "ghost", size: "sm" }), "h-9")}>Reset filters</button>
+          )}
+          <span className="ml-auto self-center text-[13px] text-muted">{rows ? `${total.toLocaleString("de-DE")} found` : "…"}</span>
+        </div>
+      )}
 
       {err && <p className="mt-4 flex items-center gap-2 rounded-[8px] bg-sale/10 px-3 py-2 text-[13px] text-sale"><LuTriangleAlert className="size-4" /> {err}</p>}
       {!rows && !err && <div className="mt-4 h-40 animate-pulse rounded-tile bg-sunken" />}
@@ -265,9 +340,16 @@ export function AdminTable({ res }: { res: Resource }) {
                   {res.columns.map((c) => <td key={c.key} className="px-3 py-2.5 align-middle">{c.render ? c.render(r) : String(r[c.key] ?? "—")}</td>)}
                 </tr>
               ))}
-              {shown.length === 0 && <tr><td colSpan={res.columns.length} className="px-3 py-10 text-center text-muted">No entries yet.</td></tr>}
+              {shown.length === 0 && <tr><td colSpan={res.columns.length} className="px-3 py-10 text-center text-muted">{res.server && (q || Object.values(filters).some(Boolean)) ? "Nothing matches these filters." : "No entries yet."}</td></tr>}
             </tbody>
           </table>
+        </div>
+      )}
+      {res.server && rows && total > PAGE && (
+        <div className="mt-3 flex items-center justify-center gap-2 text-[13px]">
+          <button disabled={page === 0} onClick={() => setPage(page - 1)} className={button({ variant: "outline", size: "sm" })}>Previous</button>
+          <span className="text-muted">Page {page + 1} of {Math.ceil(total / PAGE)}</span>
+          <button disabled={(page + 1) * PAGE >= total} onClick={() => setPage(page + 1)} className={button({ variant: "outline", size: "sm" })}>Next</button>
         </div>
       )}
 

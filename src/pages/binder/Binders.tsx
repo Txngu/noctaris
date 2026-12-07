@@ -1,7 +1,7 @@
 // "My binders": overview of every binder (collected / missing / capacity) and the Create binder window.
 // Master Set and Pokémon binders are only filled after the customer has reviewed the selection.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LuPlus, LuLoaderCircle, LuSearch, LuTrash2, LuLock, LuBookOpen, LuLayers, LuSparkles, LuSquareDashed, LuArrowLeft, LuCheck, LuLayoutGrid, LuList } from "react-icons/lu";
+import { LuPlus, LuLoaderCircle, LuSearch, LuTrash2, LuLock, LuLayers, LuSparkles, LuSquareDashed, LuArrowLeft, LuCheck, LuLayoutGrid, LuList } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
@@ -105,8 +105,8 @@ function BinderRow({ b, onDelete }: { b: BinderSummary; onDelete: () => void }) 
   const r = rel(b.updated_at);
   return (
     <li className="flex items-center gap-3 px-4 py-3">
-      <span className="grid h-12 w-9 shrink-0 place-items-center overflow-hidden rounded-[4px]" style={{ background: COLORS[b.color] ?? COLORS.theme }}>
-        {(b.cover ?? b.preview[0]) ? <CardImage src={(b.cover ?? b.preview[0])!} alt="" fit="cover" className="size-full" /> : <LuBookOpen className="size-4 text-white/50" />}
+      <span className="relative h-12 w-9 shrink-0 overflow-hidden rounded-r-[4px] rounded-l-[2px] shadow" style={{ background: COLORS[b.color] ?? COLORS.theme }}>
+        <span className="absolute inset-y-0 left-0 w-[22%] bg-black/30" />
       </span>
       <Link to={`/binder/${b.id}`} className="min-w-0 flex-1">
         <span className="flex items-center gap-2"><b className="truncate text-[14.5px] hover:text-link">{b.name}</b>{hasUnsaved(b.id) && <UnsavedBadge />}</span>
@@ -136,16 +136,16 @@ function BinderTile({ b, onDelete }: { b: BinderSummary; onDelete: () => void })
   const r = rel(b.updated_at);
   return (
     <li className="group flex flex-col overflow-hidden rounded-tile border border-line bg-surface shadow-tile">
-      <Link to={`/binder/${b.id}`} className="relative block h-[150px] overflow-hidden" style={{ background: COLORS[b.color] ?? COLORS.theme }} aria-label={b.name}>
-        {b.cover ? (
-          <CardImage src={b.cover} alt="" fit="contain" className="absolute inset-0 m-auto h-[130px] w-auto drop-shadow-xl" />
-        ) : b.preview.length ? (
-          <span className="absolute inset-0 m-auto grid h-[130px] w-[100px] grid-cols-3 gap-[3px]">{b.preview.map((src, i) => <CardImage key={i} src={src} alt="" fit="cover" className="aspect-[63/88] w-full rounded-[2px]" />)}</span>
-        ) : <span className="grid h-full place-items-center text-white/40"><LuBookOpen className="size-10" /></span>}
-        <span className="absolute left-2 top-2 flex flex-wrap gap-1.5">
-          {hasUnsaved(b.id) && <UnsavedBadge onDark />}
-          <span className="rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-semibold text-white">{b.cover ? t("bnd.thumbChosenShort") : t("bnd.thumbPreviewShort")}</span>
+      {/* Simple binder "book": coloured cover, spine with rings, the name on the front. */}
+      <Link to={`/binder/${b.id}`} aria-label={b.name} className="relative block bg-sunken px-6 pb-4 pt-5">
+        <span className="relative mx-auto flex aspect-[4/5] max-h-[220px] w-full max-w-[176px] items-center justify-center overflow-hidden rounded-r-[10px] rounded-l-[4px] text-center shadow-[0_10px_24px_rgb(0_0_0/0.25)] transition-transform duration-300 group-hover:-translate-y-1 group-hover:rotate-[-1deg]"
+          style={{ background: COLORS[b.color] ?? COLORS.theme }}>
+          <span className="absolute inset-y-0 left-0 w-[14%] bg-black/30 shadow-[inset_-2px_0_4px_rgb(0_0_0/0.25)]" />
+          <span className="absolute inset-y-[18%] left-[3.5%] flex flex-col justify-between">{[0, 1, 2].map((k) => <span key={k} className="block size-2 rounded-full bg-white/35 ring-1 ring-black/30" />)}</span>
+          <span className="absolute inset-[7%] left-[20%] rounded-[6px] border border-white/15" />
+          <span className="relative z-10 line-clamp-3 px-[22%] pl-[24%] text-[17px] font-extrabold leading-tight text-white drop-shadow">{b.name}</span>
         </span>
+        {hasUnsaved(b.id) && <span className="absolute left-2 top-2"><UnsavedBadge onDark /></span>}
       </Link>
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-start gap-2">

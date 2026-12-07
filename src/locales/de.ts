@@ -166,6 +166,7 @@ const de = {
     tagline: "für Sammler. Trading Cards. More than a hobby.",
   },
   db: {
+    buyHere: "Bei uns kaufen",
     updated: "Aktualisiert: {date}",
     inStockShort: "{n} auf Lager",
     ourPrice: "Unser Preis",
@@ -1179,6 +1180,7 @@ const de = {
     all: "Alle Spiele",
   },
   cart: {
+    stripeChoose: "Die Zahlungsart wählst du auf der nächsten Seite. Die Zahlung ist durch Stripe gesichert – wir sehen deine Kartendaten nie.",
     stockGone: "Von „{name}“ sind gerade nur noch {n} Stück frei (andere Kunden bezahlen gerade). Bitte passe die Menge an.",
     mergedTitle: "Dein Warenkorb wurde aktualisiert",
     mergedRemoved: "{n} Artikel wurde(n) entfernt, weil sie nicht mehr verfügbar sind.",

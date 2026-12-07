@@ -137,7 +137,7 @@ function BuyBox({ p }: { p: ProductFull }) {
             setQty(1);
             window.setTimeout(() => setAdded(false), 2500);
           }}
-          className={cn(button({ variant: "accent", size: "lg" }), "flex-1", added && "bg-ok text-white hover:bg-ok")}
+          className={cn(button({ size: "lg" }), "flex-1", added && "bg-ok text-white hover:bg-ok")}
         >
           {added ? <LuCheck className="size-5" /> : <LuShoppingCart className="size-5" />}
           {added ? t("pdp.added") : a === "sold_out" ? t("pdp.soldOut") : t("product.addToCart")}

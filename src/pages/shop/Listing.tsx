@@ -5,6 +5,7 @@ import { useQuery } from "../../data/useQuery";
 import { fetchScope, scopeKey, type Scope } from "../../data/shop";
 import { availability, type Product } from "../../data/types";
 import { langLabel } from "../../components/db/games";
+import { SinglesTabs } from "../../components/shop/SinglesTabs";
 import { GameHero } from "../../components/shop/GameHero";
 import type { TcgGame } from "../../data/catalog";
 import { PageHero } from "../../components/layout/PageHero";
@@ -203,6 +204,7 @@ export function Listing({ config }: { config: ListingConfig }) {
           art={config.art}
         />
       )}
+      {config.legendary && <SinglesTabs active="graded" />}
 
       <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr] lg:py-8">
         <aside className="hidden self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px] lg:block">{panel}</aside>

@@ -1,5 +1,5 @@
 import { useSettings } from "../../data/useSettings";
-import { LuAward } from "react-icons/lu";
+import { SinglesTabs } from "../../components/shop/SinglesTabs";
 import { LangFlag, langKey } from "../../components/ui/LangFlag";
 import { langLabel } from "../../components/db/games";
 import { FinishBadge, FinishSheen, finishOf } from "../../components/ui/Finish";
@@ -15,7 +15,6 @@ import { fetchScope } from "../../data/shop";
 import { productImage, GAMES, CONDITIONS, canBuy, type Game, type Product } from "../../data/types";
 import { GAME_ART } from "../../data/art";
 import { PageHero } from "../../components/layout/PageHero";
-import { GAME_STYLE } from "../../components/db/games";
 import { FilterGroup, CheckList, PriceRange, Pagination } from "../../components/shop/Filters";
 import { Select } from "../../components/ui/Field";
 import { CardImage } from "../../components/ui/CardImage";
@@ -70,7 +69,7 @@ function SingleTile({ p }: { p: Product }) {
         <div className="mt-1.5"><Chips p={p} /></div>
         <div className="mt-auto flex items-end justify-between pt-2">
           <span className="min-w-0 truncate text-[16px] font-extrabold tracking-tight">{formatPrice(p.price_cents, lang)}</span>
-          <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("relative z-10 grid size-9 place-items-center rounded-[8px] transition disabled:bg-line disabled:text-faint", a.added ? "bg-ok text-white" : "btn-shine")}>
+          <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("relative z-10 grid size-9 place-items-center rounded-[8px] transition disabled:bg-line disabled:text-faint", a.added ? "bg-ok text-white" : "bg-brand text-on-brand hover:bg-brand-hover")}>
             {a.added ? <LuCheck className="size-[18px]" /> : <LuShoppingCart className="size-[18px]" />}
           </button>
         </div>
@@ -93,7 +92,7 @@ function SingleRow({ p }: { p: Product }) {
       <p className="hidden text-[13px] text-muted sm:block">{term("rarity", p.rarity, lang, p.game)}</p>
       <div className="hidden sm:block"><Chips p={p} /></div>
       <span className="text-[15px] font-extrabold">{formatPrice(p.price_cents, lang)}</span>
-      <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("hidden size-9 place-items-center rounded-[8px] disabled:bg-line sm:grid", a.added ? "bg-ok text-white" : "btn-shine")}>
+      <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("hidden size-9 place-items-center rounded-[8px] disabled:bg-line sm:grid", a.added ? "bg-ok text-white" : "bg-brand text-on-brand hover:bg-brand-hover")}>
         {a.added ? <LuCheck className="size-[18px]" /> : <LuShoppingCart className="size-[18px]" />}
       </button>
     </article>
@@ -175,43 +174,7 @@ export function Singles() {
     <>
       <PageHero crumbs={[{ label: t("nav.singles") }]} titleA={t("singles.titleA")} titleB={t("singles.titleB")} text={t("singles.text")} art={GAME_ART.singles} />
 
-      <div className="container-x relative z-10 -mt-5 flex flex-col-reverse gap-2.5 lg:flex-row lg:items-stretch">
-        <div role="tablist" aria-label={t("list.game")} className="no-scrollbar flex min-w-0 flex-1 gap-2.5 overflow-x-auto pb-1 pt-0.5">
-          {/* Games without cards are hidden (the selected one always stays). While loading all are shown. */}
-          {[null, ...GAMES.filter((g) => q.status !== "ok" || perGame(g) > 0 || game === g)].map((g) => {
-            const active = game === g;
-            const style = g ? GAME_STYLE[g as keyof typeof GAME_STYLE] : null;
-            return (
-              <button
-                key={g ?? "all"}
-                role="tab"
-                aria-selected={active}
-                onClick={() => navigate(g ? `/einzelkarten?spiel=${g}` : "/einzelkarten")}
-                className={cn("flex shrink-0 items-center gap-3 rounded-[12px] border px-3.5 py-2.5 text-left shadow-tile transition", active ? "border-brand bg-brand text-white" : "border-line bg-surface hover:border-brand/40")}
-              >
-                <span className="grid size-9 place-items-center rounded-full text-[11px] font-extrabold text-white" style={{ background: style?.bg ?? "linear-gradient(150deg,var(--t-special-rarity),var(--t-primary))" }}>
-                  {g ? (style!.mark.match(/[A-Za-zé]/g) ?? []).slice(0, 2).join("").toUpperCase() : "★"}
-                </span>
-                <span>
-                  <span className="block text-[14px] font-bold leading-tight">{g ? t(`games.${g}`) : t("singles.all")}</span>
-                  <span className={cn("text-[12px]", active ? "text-white/80" : "text-muted")}>{q.status === "ok" ? t("singles.cardsCount", { n: g ? perGame(g) : all.length }) : " "}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {/* Graded cards have their own page – always visible, not hidden in the scrolling game row. */}
-        <Link
-          to="/graded"
-          className="flex shrink-0 items-center gap-3 rounded-[12px] border-2 border-accent/60 bg-surface px-3.5 py-2 text-left shadow-tile transition hover:border-accent"
-        >
-          <span className="grid size-9 place-items-center btn-shine rounded-full"><LuAward className="size-5" /></span>
-          <span>
-            <span className="block text-[14px] font-bold leading-tight">{t("singles.gradedTab")}</span>
-            <span className="text-[12px] text-muted">{q.status === "ok" ? t("singles.cardsCount", { n: graded.length }) : " "}</span>
-          </span>
-        </Link>
-      </div>
+      <SinglesTabs active={game} counts={q.status === "ok" ? { all: all.length, per: perGame, graded: graded.length } : undefined} />
 
       <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr]">
         <aside className="self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px]">

@@ -1,7 +1,7 @@
 import { FUNCTIONS } from "../../config";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
-  LuTrash2, LuMinus, LuPlus, LuX, LuTruck, LuPercent, LuUser, LuClipboardList, LuCreditCard, LuLock, LuArrowRight,
+  LuTrash2, LuMinus, LuPlus, LuX, LuTruck, LuPercent, LuUser, LuClipboardList, LuCreditCard, LuLock,
   LuCircleCheck, LuShoppingCart, LuLoaderCircle, LuCircleHelp,
 } from "react-icons/lu";
 import { useI18n, pick } from "../../lib/i18n";
@@ -385,8 +385,9 @@ export function Cart() {
               </div>
             </Box>
 
-            <Box icon={<LuCreditCard className="size-6" />} title={t("cart.payment")} sub={t("cart.paymentSub")}>
-              <p className="rounded-[10px] border border-brand bg-tint/60 p-3.5 text-[13.5px] font-semibold">{t("cart.methods")}</p>
+            <Box icon={<LuCreditCard className="size-6" />} title={t("cart.payment")}>
+              {/* Stripe shows the payment methods on its own page (whatever is switched on in the Stripe dashboard). */}
+              <p className="flex items-start gap-2 text-[13.5px] text-muted"><LuLock className="mt-0.5 size-4 shrink-0 text-ok" />{t("cart.stripeChoose")}</p>
               <label className="mt-4 flex items-start gap-2.5 text-[13px]">
                 <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} aria-invalid={!!errors.terms} className="mt-0.5 size-[18px] shrink-0 accent-brand" />
                 <span>
@@ -401,16 +402,12 @@ export function Cart() {
               <button
                 onClick={pay}
                 disabled={busy || !rate || problems.length > 0 || q.status !== "ok"}
-                className={cn(button({ variant: "accent", size: "lg" }), "mt-4 w-full")}
+                className={cn(button({ size: "lg" }), "mt-4 w-full")}
               >
-                {busy ? <LuLoaderCircle className="size-5 animate-spin" /> : <LuLock className="size-5" />}
-                {busy ? t("cart.redirecting") : t("cart.toPayment")} {!busy && <LuArrowRight className="size-4" />}
+                {busy && <LuLoaderCircle className="size-5 animate-spin" />}
+                {busy ? t("cart.redirecting") : t("cart.toPayment")}
               </button>
               {payError && <p role="alert" className="mt-3 rounded-[8px] bg-sale/10 px-3 py-2 text-[13px] text-sale">{payError}</p>}
-              <p className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12px] text-muted">
-                <span className="flex items-center gap-1"><LuCircleCheck className="size-4 text-ok" /> {t("cart.ssl")}</span>
-                <span className="flex items-center gap-1"><LuCircleCheck className="size-4 text-ok" /> {t("cart.stripe")}</span>
-              </p>
             </Box>
           </div>
         </div>

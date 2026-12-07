@@ -24,7 +24,7 @@ import { useTray } from "./useTray";
 import { Confirm, Dialog, Section, Switch, useRelTime } from "./ui";
 import { AddCards3, type AddTab } from "./AddCards3";
 
-const TURN_MS = 2000;
+const TURN_MS = 1500; // hold a dragged card over the arrow this long to turn the page
 
 function useWide() {
   const q = "(min-width: 1024px)";
@@ -265,7 +265,7 @@ function Editor({ id }: { id: string }) {
     <div className="bg-night text-white">
       {/* Save bar */}
       <div className="sticky top-[104px] z-30 border-b border-white/10 bg-night/95 backdrop-blur md:top-[124px]">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-5 lg:px-6">
           <Link to="/binder" className="text-[13px] text-white/60 hover:text-white">{t("bnd.myBinders")}</Link>
           <LuChevronRight className="size-3.5 text-white/30" />
           <h1 className="min-w-0 truncate text-[15px] font-bold">{d.name}</h1>
@@ -293,7 +293,7 @@ function Editor({ id }: { id: string }) {
         )}
       </div>
 
-      <div className="mx-auto grid max-w-[1600px] gap-4 px-2 py-4 sm:px-4 lg:grid-cols-[64px_1fr_300px]">
+      <div className="grid gap-5 px-2 py-4 sm:px-4 lg:grid-cols-[76px_1fr_380px] lg:pl-6 lg:pr-0">
         {/* Left tools */}
         <nav aria-label={t("bnd.tools")} className="no-scrollbar flex gap-1 overflow-x-auto rounded-[12px] border border-white/10 bg-white/[0.03] p-1.5 lg:sticky lg:top-[190px] lg:flex-col lg:self-start lg:overflow-visible">
           <Tool icon={<LuPlus />} label={t("bnd.addCards")} onClick={() => setAddTab("single")} primary />
@@ -331,7 +331,7 @@ function Editor({ id }: { id: string }) {
           {note && <p role="status" className={cn("mx-auto mt-3 max-w-[720px] rounded-[10px] px-3 py-2 text-center text-[13px]", note.kind === "error" ? "bg-sale/50 text-sale-soft" : "bg-ok/50 text-ok-soft")}>{note.text}</p>}
           {search && <BinderSearch d={d} cards={ed.cards} onPick={(pos) => { goPage(pageOf(pos, per)); setFlash(pos); window.setTimeout(() => setFlash(null), 2400); }} onClose={() => setSearch(false)} />}
 
-          <div className="relative mt-3 flex items-stretch gap-2">
+          <div className="relative mt-3 flex items-center gap-2 sm:gap-3">
             <TurnArrow dir="prev" disabled={view === 0} onClick={() => go(view - 1)} progress={drag?.turn?.dir === "prev" ? drag.turn : null} />
             <div className={cn("grid min-w-0 flex-1 gap-3", perView === 2 ? "grid-cols-2" : "grid-cols-1")}>
               {sides(view).map((p) =>
@@ -358,8 +358,8 @@ function Editor({ id }: { id: string }) {
         </div>
 
         {/* Right panel (drawer on small screens) */}
-        <aside className={cn("lg:sticky lg:top-[190px] lg:self-start", panel ? "fixed inset-0 z-[75] flex justify-end bg-black/60" : "hidden lg:block")} onClick={() => setPanel(false)}>
-          <div className="h-full w-[340px] max-w-[92vw] overflow-y-auto rounded-none border-white/10 bg-night-2 px-4 py-2 lg:h-auto lg:max-h-[calc(100dvh-210px)] lg:w-auto lg:rounded-[12px] lg:border" onClick={(e) => e.stopPropagation()}>
+        <aside className={cn("lg:sticky lg:top-[172px] lg:self-start", panel ? "fixed inset-0 z-[75] flex justify-end bg-black/60" : "hidden lg:block")} onClick={() => setPanel(false)}>
+          <div className="no-scrollbar h-full w-[360px] max-w-[92vw] overflow-y-auto rounded-l-[18px] border-white/10 bg-night-2 px-5 py-3 text-[14.5px] lg:w-auto lg:border lg:border-r-0 lg:shadow-[-8px_0_30px_rgb(0_0_0/0.25)]" style={wide ? { height: "calc(100dvh - 180px)" } : undefined} onClick={(e) => e.stopPropagation()}>
             <button onClick={() => setPanel(false)} className="ml-auto mt-1 grid size-9 place-items-center rounded-full hover:bg-white/10 lg:hidden" aria-label={t("bnd.close")}><LuX className="size-5" /></button>
             <SidePanel
               d={d} ed={ed} cap={cap} collected={collected} missing={missing} pct={pct} value={value} priced={priced} goPage={goPage}
@@ -440,7 +440,7 @@ function Editor({ id }: { id: string }) {
 function Tool({ icon, label, onClick, active, primary, danger, badge }: { icon: ReactNode; label: string; onClick: () => void; active?: boolean; primary?: boolean; danger?: boolean; badge?: number }) {
   return (
     <button onClick={onClick} title={label} aria-label={label} aria-pressed={active}
-      className={cn("group relative flex shrink-0 flex-col items-center gap-1 rounded-[9px] px-2 py-2 text-[10.5px] font-semibold leading-tight text-white/70 transition hover:bg-white/10 hover:text-white lg:w-full [&_svg]:size-[19px]",
+      className={cn("group relative flex shrink-0 flex-col items-center gap-1 rounded-[10px] px-2 py-2.5 text-[11.5px] font-semibold leading-tight text-white/70 transition hover:bg-white/10 hover:text-white lg:w-full [&_svg]:size-[22px]",
         primary && "bg-brand text-white hover:bg-brand-hover", active && "bg-white/15 text-white", danger && "text-sale-soft hover:bg-sale/40")}>
       {icon}<span className="max-w-[64px] text-center">{label}</span>
       {badge ? <span className="absolute right-1 top-1 min-w-4 rounded-full bg-low px-1 text-[10px] font-bold text-night">{badge}</span> : null}
@@ -509,9 +509,9 @@ function TurnArrow({ dir, disabled, onClick, progress }: { dir: "prev" | "next";
   const pct = progress ? Math.min(1, (Date.now() - progress.start) / TURN_MS) : 0;
   return (
     <button data-turn={disabled ? undefined : dir} disabled={disabled} onClick={onClick} aria-label={dir === "prev" ? t("bnd.prevPage") : t("bnd.nextPage")}
-      className={cn("relative grid w-9 shrink-0 place-items-center rounded-[10px] text-white/60 transition hover:bg-white/10 hover:text-white disabled:opacity-20 sm:w-11", progress && "bg-brand/25 text-white")}>
+      className={cn("relative grid size-10 shrink-0 place-items-center rounded-full border border-white/15 bg-white/[0.06] text-white/70 transition hover:bg-white/15 hover:text-white disabled:opacity-20 sm:size-12", progress && "scale-110 border-glow bg-brand/30 text-white")}>
       {progress && (
-        <svg className="absolute size-10" viewBox="0 0 40 40" aria-hidden="true">
+        <svg className="absolute -inset-1 size-[calc(100%+8px)]" viewBox="0 0 40 40" aria-hidden="true">
           <circle cx="20" cy="20" r="17" fill="none" stroke="rgba(255,255,255,.15)" strokeWidth="3" />
           <circle cx="20" cy="20" r="17" fill="none" stroke="var(--color-glow)" strokeWidth="3" strokeDasharray={`${pct * 106.8} 106.8`} transform="rotate(-90 20 20)" />
         </svg>

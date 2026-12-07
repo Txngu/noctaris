@@ -163,6 +163,7 @@ const fr: Dict = {
     tagline: "pour les collectionneurs. Trading Cards. More than a hobby.",
   },
   db: {
+    buyHere: "Acheter chez nous",
     updated: "Mis à jour : {date}",
     inStockShort: "{n} en stock",
     ourPrice: "Notre prix",
@@ -1176,6 +1177,7 @@ const fr: Dict = {
     all: "Tous les jeux",
   },
   cart: {
+    stripeChoose: "Tu choisis ton moyen de paiement à la page suivante. Le paiement est sécurisé par Stripe – nous ne voyons jamais tes données de carte.",
     stockGone: "Il ne reste que {n} exemplaire(s) libre(s) de « {name} » (d’autres clients sont en train de payer). Adapte la quantité.",
     mergedTitle: "Ton panier a été mis à jour",
     mergedRemoved: "{n} article(s) retiré(s) car plus disponible(s).",
