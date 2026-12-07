@@ -48,6 +48,7 @@ export function mapCard(brief, detail) {
           stage: detail.stage ?? null,
           illustrator: detail.illustrator ?? null,
           variants: detail.variants ?? null,
+          suffix: detail.suffix ?? null,
           dex_id: detail.dexId ?? null,
         }
       : undefined,

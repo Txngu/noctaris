@@ -17,7 +17,7 @@ npm run dev   # uses the Supabase project in .env.development
 Without Supabase keys the site still runs and shows "shop not connected" instead of products.
 
 ## Set up Supabase (free)
-1. SQL Editor → run these files in this order (each once): `schema.sql`, `catalog.sql`, `grants.sql`, `shop2.sql`, `shop3.sql`, `shop4.sql`, `shop5.sql`, `shop6.sql`, `shop7.sql`, `shop8.sql`, `shop9.sql` (and once `remove-pocket.sql`).
+1. SQL Editor → run these files in this order (each once): `schema.sql`, `catalog.sql`, `grants.sql`, `shop2.sql`, `shop3.sql`, `shop4.sql`, `shop5.sql`, `shop6.sql`, `shop7.sql`, `shop8.sql`, `shop9.sql`, `shop10.sql` (and once `remove-pocket.sql`).
 2. URL + publishable key are already in `.env.production` / `.env.development`.
 3. Make yourself admin: create an account on the site, then Table Editor → `profiles` → set `is_admin = true` for it. Then open `/#/admin`.
 
