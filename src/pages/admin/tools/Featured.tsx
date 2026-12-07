@@ -62,7 +62,7 @@ export function Featured() {
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="flex items-center gap-2 text-[24px] font-extrabold tracking-tight"><LuStar className="size-6 text-brand" /> Featured cards</h1>
+        <h1 className="flex items-center gap-2 text-[24px] font-extrabold tracking-tight"><LuStar className="size-6 text-link" /> Featured cards</h1>
         <p className="mt-1 text-[14px] text-muted">
           Cards in the first slide of the home banner. The first visible card is the big one in the middle; the banner shows up to 3. Gold cards (Hyper Rare) are never shown.
           With no visible card here, the banner shows your most expensive single cards in stock from €75 (no bulk, no gold).

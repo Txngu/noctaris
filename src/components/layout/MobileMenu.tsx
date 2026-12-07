@@ -29,7 +29,7 @@ export function MobileMenu({ open, onClose }: { open: boolean; onClose: () => vo
   return (
     <div className={cn("fixed inset-0 z-50 lg:hidden", !open && "pointer-events-none")} aria-hidden={!open}>
       <div
-        className={cn("absolute inset-0 bg-[#0b0a16]/50 transition-opacity", open ? "opacity-100" : "opacity-0")}
+        className={cn("absolute inset-0 bg-night/50 transition-opacity", open ? "opacity-100" : "opacity-0")}
         onClick={onClose}
       />
       <aside
@@ -113,7 +113,7 @@ export function MobileMenu({ open, onClose }: { open: boolean; onClose: () => vo
                 aria-pressed={l === lang}
                 className={cn(
                   "rounded-md px-3 py-1.5 text-[13px] font-bold",
-                  l === lang ? "bg-surface text-brand shadow-tile" : "text-muted",
+                  l === lang ? "bg-surface text-link shadow-tile" : "text-muted",
                 )}
               >
                 {l.toUpperCase()}

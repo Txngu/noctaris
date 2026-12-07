@@ -167,7 +167,7 @@ export function InventoryDashboard() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-[24px] font-extrabold tracking-tight"><LuBoxes className="size-6 text-brand" /> Inventory</h1>
+          <h1 className="flex items-center gap-2 text-[24px] font-extrabold tracking-tight"><LuBoxes className="size-6 text-link" /> Inventory</h1>
           <p className="mt-1 text-[14px] text-muted">One stock for the whole shop: imports, online sales, refunds and manual edits all change the same number.</p>
         </div>
         <div className="flex gap-2">
@@ -189,7 +189,7 @@ export function InventoryDashboard() {
           {tile("Accessories", stats.accessory, undefined, () => { setCat("accessory"); setPage(0); })}
           {tile("Units in stock", stats.units)}
           {tile("In stock", stats.inStock, undefined, () => { setStockF("in"); setPage(0); })}
-          {tile("Low stock (1–3)", stats.low, "text-[#a16207] dark:text-low", () => { setStockF("low"); setPage(0); })}
+          {tile("Low stock (1–3)", stats.low, "text-low dark:text-low", () => { setStockF("low"); setPage(0); })}
           {tile("Sold out", stats.out, "text-sale", () => { setStockF("out"); setPage(0); })}
           {tile("Admin only", stats.hidden, undefined, () => { setStockF("hidden"); setPage(0); })}
           {tile("Graded", stats.graded, undefined, () => { setCat("graded"); setPage(0); })}

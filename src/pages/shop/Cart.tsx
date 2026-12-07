@@ -36,7 +36,7 @@ function Steps({ step }: { step: number }) {
         <li key={l} className="relative flex flex-1 flex-col items-center gap-1.5">
           {i > 0 && <span className={cn("absolute right-1/2 top-4 h-0.5 w-full -translate-y-1/2", i < step ? "bg-brand" : "bg-line")} aria-hidden="true" />}
           <span className={cn("relative z-10 grid size-8 place-items-center rounded-full text-[13px] font-bold", i < step ? "bg-brand text-white" : "bg-sunken text-muted ring-1 ring-line")}>{i + 1}</span>
-          <span className={cn("text-[12.5px] font-semibold", i < step ? "text-brand" : "text-muted")}>{l}</span>
+          <span className={cn("text-[12.5px] font-semibold", i < step ? "text-link" : "text-muted")}>{l}</span>
         </li>
       ))}
     </ol>
@@ -66,7 +66,7 @@ function Field({ label, value, onChange, error, required, type = "text", placeho
 }) {
   return (
     <label className={cn("block", className)}>
-      <span className="mb-1 block text-[13px] font-semibold">{label}{required && <span className="text-brand"> *</span>}</span>
+      <span className="mb-1 block text-[13px] font-semibold">{label}{required && <span className="text-link"> *</span>}</span>
       <input
         type={type}
         value={value}
@@ -97,7 +97,7 @@ function AddressFields({ a, set, errors, prefix }: { a: Address; set: (a: Addres
         <Field label={t("cart.city")} required value={a.city} onChange={f("city")} error={e("city")} autoComplete="address-level2" />
       </div>
       <label className="block">
-        <span className="mb-1 block text-[13px] font-semibold">{t("cart.country")}<span className="text-brand"> *</span></span>
+        <span className="mb-1 block text-[13px] font-semibold">{t("cart.country")}<span className="text-link"> *</span></span>
         <select value={a.country} onChange={(ev) => set({ ...a, country: ev.target.value })} autoComplete="country" className="h-11 w-full rounded-[8px] border border-line bg-surface px-3 text-[14px] outline-none focus:border-brand/60">
           {EU.map((c) => ({ c, n: names.of(c) ?? c })).sort((x, y) => x.n.localeCompare(y.n, lang)).map(({ c, n }) => <option key={c} value={c}>{n}</option>)}
         </select>
@@ -237,13 +237,13 @@ export function Cart() {
       <div className="container-x py-6 md:py-8">
         <Steps step={step} />
         {cartNotices.length > 0 && (
-          <div role="status" className="mt-5 flex items-start justify-between gap-3 rounded-tile border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-4 py-3 text-[13.5px]">
+          <div role="status" className="mt-5 flex items-start justify-between gap-3 rounded-tile border border-low/40 bg-low/10 px-4 py-3 text-[13.5px]">
             <div>
               <p className="font-bold">{t("cart.mergedTitle")}</p>
               {cartNotices.some((n) => n.kind === "removed") && <p className="mt-0.5">{t("cart.mergedRemoved", { n: cartNotices.filter((n) => n.kind === "removed").length })}</p>}
               {cartNotices.some((n) => n.kind === "reduced") && <p className="mt-0.5">{t("cart.mergedReduced", { n: cartNotices.filter((n) => n.kind === "reduced").length })}</p>}
             </div>
-            <button onClick={dismissCartNotices} className="text-[13px] font-semibold text-brand hover:underline">{t("cart.ok")}</button>
+            <button onClick={dismissCartNotices} className="text-[13px] font-semibold text-link hover:underline">{t("cart.ok")}</button>
           </div>
         )}
 
@@ -252,7 +252,7 @@ export function Cart() {
             <Box
               icon={<LuShoppingCart className="size-6" />}
               title={<>{t("cart.title")} <span className="text-[15px] font-semibold text-muted">{t("cart.items", { n: count })}</span></>}
-              side={<button onClick={clearCart} className="flex items-center gap-1.5 text-[13px] font-semibold text-brand hover:underline"><LuTrash2 className="size-4" /> {t("cart.clear")}</button>}
+              side={<button onClick={clearCart} className="flex items-center gap-1.5 text-[13px] font-semibold text-link hover:underline"><LuTrash2 className="size-4" /> {t("cart.clear")}</button>}
             >
               {q.status === "loading" && <div className="h-28 animate-pulse rounded-[10px] bg-sunken" />}
               {q.status === "error" && <StateNotice kind="error" title={t("state.error")} action={<button onClick={q.retry} className={button({ variant: "outline" })}>{t("state.retry")}</button>} />}
@@ -268,9 +268,9 @@ export function Cart() {
                       </Link>
                       <div className="min-w-0">
                         <p className="text-[12px] text-faint">{t(`games.${p.game}`)}</p>
-                        <Link to={`/produkt/${p.slug}`} className="line-clamp-2 text-[14.5px] font-bold hover:text-brand">{pick(p, "name", lang)}</Link>
+                        <Link to={`/produkt/${p.slug}`} className="line-clamp-2 text-[14.5px] font-bold hover:text-link">{pick(p, "name", lang)}</Link>
                         <p className="text-[12.5px] text-muted">{[t(`kinds.${p.kind}`), p.card_language ?? p.product_language, p.condition].filter(Boolean).join(" | ")}</p>
-                        <p className={cn("mt-1 flex items-center gap-1.5 text-[12.5px] font-semibold", bad ? "text-sale" : a === "low" ? "text-[#b45309] dark:text-low" : "text-ok")}>
+                        <p className={cn("mt-1 flex items-center gap-1.5 text-[12.5px] font-semibold", bad ? "text-sale" : a === "low" ? "text-low dark:text-low" : "text-ok")}>
                           <span className={cn("size-2 rounded-full", bad ? "bg-sale" : a === "low" ? "bg-low" : "bg-ok")} />
                           {bad ? t("cart.unavailable") : a === "low" ? t("pdp.lowStock", { n: p.stock }) : a === "preorder" ? t("pdp.preorder") : t("pdp.inStock")}
                           {!bad && <span className="ml-2 flex items-center gap-1 font-normal text-muted"><LuTruck className="size-3.5" /> {t("cart.delivery")}</span>}
@@ -291,7 +291,7 @@ export function Cart() {
               </ul>
 
               <form onSubmit={redeem} className="mt-4 flex flex-col gap-3 rounded-[12px] bg-tint/70 p-4 sm:flex-row sm:items-end">
-                <span className="hidden size-12 shrink-0 place-items-center rounded-full bg-surface text-brand sm:grid"><LuPercent className="size-6" /></span>
+                <span className="hidden size-12 shrink-0 place-items-center rounded-full bg-surface text-link sm:grid"><LuPercent className="size-6" /></span>
                 <label className="flex-1">
                   <span className="mb-1 block text-[13px] font-bold text-tint-ink">{t("cart.coupon")}</span>
                   <input value={codeInput} onChange={(e) => { setCodeInput(e.target.value); setCodeMsg(""); }} placeholder={t("cart.couponPh")} className="h-11 w-full rounded-[8px] border border-line bg-surface px-3 text-[14px] uppercase outline-none placeholder:normal-case focus:border-brand/60" />
@@ -311,7 +311,7 @@ export function Cart() {
               icon={<LuUser className="size-6" />}
               title={t("cart.address")}
               sub={t("cart.addressSub")}
-              side={<button onClick={() => setAsCompany((c) => !c)} className="text-[13px] font-semibold text-brand hover:underline">{t("cart.company")}</button>}
+              side={<button onClick={() => setAsCompany((c) => !c)} className="text-[13px] font-semibold text-link hover:underline">{t("cart.company")}</button>}
             >
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label={t("cart.email")} required type="email" value={email} onChange={setEmail} error={errors.email} autoComplete="email" />
@@ -325,7 +325,7 @@ export function Cart() {
               </div>
               <div className="mt-3"><AddressFields a={ship} set={setShip} errors={errors} prefix="ship" /></div>
               <label className="mt-4 flex items-center gap-2.5 text-[14px]">
-                <input type="checkbox" checked={sameBilling} onChange={(e) => setSameBilling(e.target.checked)} className="size-[18px] accent-[#6d3bf5]" />
+                <input type="checkbox" checked={sameBilling} onChange={(e) => setSameBilling(e.target.checked)} className="size-[18px] accent-brand" />
                 {t("cart.billingSame")}
               </label>
               {!sameBilling && (
@@ -371,7 +371,7 @@ export function Cart() {
                   const on = rate?.code === r.code;
                   return (
                     <label key={r.code} className={cn("flex cursor-pointer items-center gap-3 rounded-[10px] border p-3.5 transition", on ? "border-brand bg-tint/60" : "border-line hover:border-brand/40", !usable && "cursor-not-allowed opacity-55")}>
-                      <input type="radio" name="ship" disabled={!usable} checked={on} onChange={() => setRateCode(r.code)} className="size-[18px] accent-[#6d3bf5]" />
+                      <input type="radio" name="ship" disabled={!usable} checked={on} onChange={() => setRateCode(r.code)} className="size-[18px] accent-brand" />
                       <span className="flex-1 text-[14px]">
                         <b className="block">{pick(r, "name", lang)}</b>
                         <span className="text-[12.5px] text-muted">
@@ -388,11 +388,11 @@ export function Cart() {
             <Box icon={<LuCreditCard className="size-6" />} title={t("cart.payment")} sub={t("cart.paymentSub")}>
               <p className="rounded-[10px] border border-brand bg-tint/60 p-3.5 text-[13.5px] font-semibold">{t("cart.methods")}</p>
               <label className="mt-4 flex items-start gap-2.5 text-[13px]">
-                <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} aria-invalid={!!errors.terms} className="mt-0.5 size-[18px] shrink-0 accent-[#6d3bf5]" />
+                <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} aria-invalid={!!errors.terms} className="mt-0.5 size-[18px] shrink-0 accent-brand" />
                 <span>
                   {t("cart.terms", { agb: "\u0000", widerruf: "\u0001" }).split(/(\u0000|\u0001)/).map((part, i) =>
-                    part === "\u0000" ? <Link key={i} to="/info/agb" className="font-semibold text-brand underline">{t("cart.termsAgb")}</Link>
-                      : part === "\u0001" ? <Link key={i} to="/info/widerruf" className="font-semibold text-brand underline">{t("cart.termsWiderruf")}</Link>
+                    part === "\u0000" ? <Link key={i} to="/info/agb" className="font-semibold text-link underline">{t("cart.termsAgb")}</Link>
+                      : part === "\u0001" ? <Link key={i} to="/info/widerruf" className="font-semibold text-link underline">{t("cart.termsWiderruf")}</Link>
                         : part,
                   )}
                 </span>
@@ -401,7 +401,7 @@ export function Cart() {
               <button
                 onClick={pay}
                 disabled={busy || !rate || problems.length > 0 || q.status !== "ok"}
-                className={cn(button({ size: "lg" }), "mt-4 w-full")}
+                className={cn(button({ variant: "accent", size: "lg" }), "mt-4 w-full")}
               >
                 {busy ? <LuLoaderCircle className="size-5 animate-spin" /> : <LuLock className="size-5" />}
                 {busy ? t("cart.redirecting") : t("cart.toPayment")} {!busy && <LuArrowRight className="size-4" />}

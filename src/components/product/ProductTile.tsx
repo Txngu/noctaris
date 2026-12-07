@@ -17,7 +17,7 @@ function Badge({ product }: { product: Product }) {
   let cls = "";
   if (product.compare_at_cents && product.compare_at_cents > product.price_cents) {
     label = `-${Math.round((1 - product.price_cents / product.compare_at_cents) * 100)}%`;
-    cls = "bg-sale text-white";
+    cls = "bg-accent text-on-accent"; // sales = orange (important / special offer)
   } else if (product.status === "preorder") {
     label = t("product.preorder");
     cls = "bg-tint text-tint-ink";
@@ -59,7 +59,7 @@ export function ProductTile({ product, className }: { product: Product; classNam
         aria-label={wished ? t("product.wishRemove") : t("product.wishAdd")}
         className="absolute right-2.5 top-2.5 z-10 grid size-8 place-items-center rounded-full text-ink transition hover:bg-sunken"
       >
-        <LuHeart className={cn("size-[18px]", wished && "fill-brand text-brand")} />
+        <LuHeart className={cn("size-[18px]", wished && "fill-brand text-link")} />
       </button>
 
       <Link to={href} className="block" tabIndex={-1} aria-hidden="true">
@@ -113,7 +113,7 @@ export function ProductTile({ product, className }: { product: Product; classNam
             {soldOut ? (
               <p className="text-[12px] font-semibold text-sale">{t("product.soldOut")}</p>
             ) : product.status !== "preorder" && product.status !== "coming_soon" && product.stock <= 3 ? (
-              <p className="text-[12px] font-semibold text-[#b45309] dark:text-low">{t("product.onlyLeft", { n: product.stock })}</p>
+              <p className="text-[12px] font-semibold text-low dark:text-low">{t("product.onlyLeft", { n: product.stock })}</p>
             ) : null}
           </div>
           <button
@@ -121,8 +121,8 @@ export function ProductTile({ product, className }: { product: Product; classNam
             disabled={soldOut}
             aria-label={`${t("product.addToCart")}: ${name}`}
             className={cn(
-              "relative z-10 grid size-10 shrink-0 place-items-center rounded-[8px] text-white transition",
-              added ? "bg-ok" : "bg-brand hover:bg-brand-hover active:bg-brand-press",
+              "relative z-10 grid size-10 shrink-0 place-items-center rounded-[8px] transition",
+              added ? "bg-ok text-white" : "bg-accent text-on-accent hover:bg-accent-hover",
               "disabled:bg-line disabled:text-faint",
             )}
           >

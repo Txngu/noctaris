@@ -36,7 +36,7 @@ function SelfCheck() {
       <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {STEPS.map(({ key, Icon }, i) => (
           <li key={key} className="flex gap-3 rounded-[10px] bg-sunken/60 p-3.5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-brand/10 text-brand"><Icon className="size-[18px]" /></span>
+            <span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-brand/10 text-link"><Icon className="size-[18px]" /></span>
             <span>
               <span className="block text-[14px] font-bold">{i + 1}. {t(`cond.step_${key}`)}</span>
               <span className="mt-0.5 block text-[13.5px] leading-snug text-muted">{t(`cond.step_${key}Text`)}</span>

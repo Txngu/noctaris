@@ -135,7 +135,7 @@ function FieldEditor({ f, row, set }: { f: Field; row: Row; set: (patch: Row) =>
         </select>
       );
     case "checkbox":
-      return <input type="checkbox" checked={!!v} onChange={(e) => set({ [f.key]: e.target.checked })} className="size-5 accent-[#6d3bf5]" />;
+      return <input type="checkbox" checked={!!v} onChange={(e) => set({ [f.key]: e.target.checked })} className="size-5 accent-brand" />;
     case "date":
       return <input type="date" value={(v as string)?.slice(0, 10) ?? ""} onChange={(e) => set({ [f.key]: e.target.value || null })} className={input} />;
     case "datetime": {
@@ -273,7 +273,7 @@ export function AdminTable({ res }: { res: Resource }) {
 
       {edit && (
         <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={res.title}>
-          <div className="absolute inset-0 bg-[#0b0a16]/50" onClick={() => setEdit(null)} />
+          <div className="absolute inset-0 bg-night/50" onClick={() => setEdit(null)} />
           <div className="absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col bg-surface shadow-pop">
             <div className="flex items-center justify-between border-b border-line px-5 py-3">
               <h2 className="text-[18px] font-bold">{isNew ? `New – ${res.title}` : `Edit – ${res.title}`}</h2>
@@ -283,7 +283,7 @@ export function AdminTable({ res }: { res: Resource }) {
               <div className="grid gap-4 sm:grid-cols-2">
                 {res.fields.filter((f) => f.showIf?.(edit) ?? true).map((f) => (
                   <label key={f.key} className={cn("block", (f.wide || ["textarea", "list", "images", "custom", "readonly"].includes(f.type)) && "sm:col-span-2", f.type === "checkbox" && "flex items-center gap-2.5 self-end")}>
-                    <span className={cn("block text-[13px] font-semibold", f.type !== "checkbox" && "mb-1")}>{f.label}{f.required && <span className="text-brand"> *</span>}</span>
+                    <span className={cn("block text-[13px] font-semibold", f.type !== "checkbox" && "mb-1")}>{f.label}{f.required && <span className="text-link"> *</span>}</span>
                     <FieldEditor f={f} row={edit} set={(patch) => setEdit((e) => ({ ...e!, ...patch }))} />
                     {f.help && <span className="mt-1 block text-[12px] text-faint">{f.help}</span>}
                   </label>
@@ -336,7 +336,7 @@ export function CardLookup({ onPick }: { onPick: (c: Row) => void }) {
   };
   return (
     <div className="rounded-[10px] border border-dashed border-brand/40 bg-tint/40 p-3">
-      <p className="flex items-center gap-1.5 text-[13px] font-semibold"><LuDatabase className="size-4 text-brand" /> Fill from Kartendatenbank (single cards)</p>
+      <p className="flex items-center gap-1.5 text-[13px] font-semibold"><LuDatabase className="size-4 text-link" /> Fill from Kartendatenbank (single cards)</p>
       <div className="mt-2 flex gap-2">
         <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), search())} placeholder="Card name, e.g. Charizard ex" className={input} />
         <button type="button" onClick={search} className={button({ variant: "outline", size: "sm" })}>{busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuSearch className="size-4" />}</button>

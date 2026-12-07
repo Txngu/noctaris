@@ -39,7 +39,7 @@ export function BinderPrint({ id }: { id: string }) {
       <div className="no-print sticky top-0 z-10 flex items-center gap-3 border-b bg-white px-5 py-3 text-[14px]">
         <b>{d.name}</b><span className="text-[#666]">{t("bnd.printNote")}</span>
         {!allLoaded && <span className="flex items-center gap-1 text-[#666]"><LuLoaderCircle className="size-4 animate-spin" />{loaded}/{total}</span>}
-        <button onClick={() => window.print()} className="ml-auto flex items-center gap-2 rounded-[8px] bg-[#6d3bf5] px-4 py-2 font-semibold text-white"><LuPrinter className="size-4" />{t("bnd.printNow")}</button>
+        <button onClick={() => window.print()} className="ml-auto flex items-center gap-2 rounded-[8px] bg-brand px-4 py-2 font-semibold text-white"><LuPrinter className="size-4" />{t("bnd.printNow")}</button>
       </div>
       {pages.map((p) => {
         const items = d.items.filter((s) => pageOf(s.pos, d.slots) === p);
@@ -60,7 +60,7 @@ export function BinderPrint({ id }: { id: string }) {
                       <img src={(c.image_large ?? c.image_small)!} alt={c.name} onLoad={() => setLoaded((n) => n + 1)} onError={() => setLoaded((n) => n + 1)}
                         style={{ width: "100%", height: "100%", objectFit: "cover", transform: s?.flipped ? "rotate(180deg)" : undefined, opacity: s?.missing ? 0.35 : 1, filter: s?.missing ? "grayscale(1)" : undefined }} />
                     ) : c ? <span className="grid h-full place-items-center p-1 text-center text-[9px]">{c.name} #{c.number}</span> : null}
-                    {s?.missing && <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 bg-[#b91c1c] py-[1mm] text-center text-[8pt] font-extrabold uppercase text-white">{t("bnd.missing")}</span>}
+                    {s?.missing && <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 bg-sale py-[1mm] text-center text-[8pt] font-extrabold uppercase text-white">{t("bnd.missing")}</span>}
                   </div>
                 );
               })}

@@ -82,16 +82,16 @@ export function MissingImages() {
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="flex items-center gap-2 text-[24px] font-extrabold tracking-tight"><LuImageOff className="size-6 text-brand" /> Missing card images</h1>
+        <h1 className="flex items-center gap-2 text-[24px] font-extrabold tracking-tight"><LuImageOff className="size-6 text-link" /> Missing card images</h1>
         <p className="mt-1 text-[14px] text-muted">Cards the data sources deliver without an image. Assign the image of exactly this printing (same set, number and language) – the weekly sync keeps it. Never use a picture of a different printing.</p>
       </header>
       {err && <p className="rounded-[8px] bg-sale/10 px-3 py-2 text-[13.5px] text-sale">{err}</p>}
 
       {open ? (
         <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
-          <button onClick={() => setOpen(null)} className="flex items-center gap-1 text-[13px] font-semibold text-brand"><LuChevronLeft className="size-4" /> All sets</button>
+          <button onClick={() => setOpen(null)} className="flex items-center gap-1 text-[13px] font-semibold text-link"><LuChevronLeft className="size-4" /> All sets</button>
           <h2 className="mt-2 text-[18px] font-bold">{open.name} <span className="text-muted">({open.code ?? open.external_id} · {open.game} {open.region !== "global" ? `${open.region}/${open.lang}` : ""})</span></h2>
-          <p className="text-[13px] text-muted"><Link to={`/karten/set/${open.set_id}`} className="text-brand underline">Open the set page</Link> to compare numbers.</p>
+          <p className="text-[13px] text-muted"><Link to={`/karten/set/${open.set_id}`} className="text-link underline">Open the set page</Link> to compare numbers.</p>
           {cards && cards.length > 0 && (
             <div className="mt-4 rounded-[10px] border border-dashed border-line bg-sunken/50 p-4">
               <p className="text-[14px] font-bold">Upload many scans at once</p>

@@ -27,7 +27,7 @@ export function Bestsellers() {
     <section className="container-x" aria-labelledby="bestseller-title">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <h2 id="bestseller-title" className="flex items-center gap-3 text-[24px] font-extrabold tracking-tight">
-          <LuCrown className="size-7 stroke-[1.75] text-brand" />
+          <LuCrown className="size-7 stroke-[1.75] text-link" />
           {t("bestseller.title")}
         </h2>
         <div className="flex min-w-0 max-w-full items-center gap-3 md:ml-auto">

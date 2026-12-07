@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export const VARIANTS = ["normal", "reverse", "holo", "firstEdition", "wPromo"] as const;
 export type Variant = (typeof VARIANTS)[number];
 export const COLORS = {
+  theme: "var(--t-night-2)", // follows the active palette (default)
   navy: "#1e2a44", slate: "#334155", charcoal: "#2a2a2f", forest: "#1f3a2e",
   plum: "#3b2a4a", burgundy: "#4a1f2a", brown: "#3d2c20", grey: "#4b5058",
 } as const;

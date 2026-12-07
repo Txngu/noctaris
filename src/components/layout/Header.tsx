@@ -38,7 +38,7 @@ function HeaderAction({ to, icon, label, badge }: { to: string; icon: ReactNode;
   return (
     <Link
       to={to}
-      className="relative flex items-center gap-2 rounded-lg px-2 py-2 text-[13.5px] font-semibold text-ink hover:text-brand"
+      className="relative flex items-center gap-2 rounded-lg px-2 py-2 text-[13.5px] font-semibold text-ink hover:text-link"
       aria-label={badge !== undefined ? `${label} (${badge})` : label}
     >
       {icon}

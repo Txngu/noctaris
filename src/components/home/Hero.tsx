@@ -27,9 +27,9 @@ function Scene({ cards, active }: { cards: Card[]; active: boolean }) {
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
       {/* backdrop */}
-      <div className="absolute inset-0 bg-[radial-gradient(90%_120%_at_78%_40%,#efe6ff_0%,#f7f1ff_38%,#fdf5f8_70%,#faf9fd_100%)] dark:bg-[radial-gradient(70%_110%_at_75%_45%,#3a1f8a_0%,#1a1042_42%,#0d0b1f_75%,#0b0a16_100%)]" />
-      <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-[#f3ecff]/70 to-transparent dark:from-[#0b0a16]" />
-      <LogoMark className="absolute -right-[6%] top-1/2 size-[560px] -translate-y-1/2 text-[#6d3bf5] opacity-[0.06] dark:opacity-[0.12]" />
+      <div className="hero-glow absolute inset-0" />
+      <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-tint/70 to-transparent dark:from-night" />
+      <LogoMark className="absolute -right-[6%] top-1/2 size-[560px] -translate-y-1/2 text-link opacity-[0.06] dark:opacity-[0.12]" />
 
       {/* card fan */}
       <div className="absolute right-[4%] top-1/2 hidden h-[78%] w-[46%] -translate-y-1/2 md:block lg:right-[7%]">
@@ -109,7 +109,7 @@ export function Hero() {
             {k("title1")}
             <br />
             {k("title2a")}
-            <span className="text-brand dark:text-[#a98bff]">{k("title2b")}</span>
+            <span className="text-link dark:text-link">{k("title2b")}</span>
           </h1>
           <p className="mt-5 max-w-[500px] text-[15.5px] leading-relaxed text-muted md:text-[16.5px]">{k("text")}</p>
           <ButtonLink to={SLIDES[i].to} size="lg" className="mt-7">

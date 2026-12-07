@@ -74,7 +74,7 @@ export function SetImages() {
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="flex items-center gap-2 text-[24px] font-extrabold tracking-tight"><LuImage className="size-6 text-brand" /> Set images</h1>
+        <h1 className="flex items-center gap-2 text-[24px] font-extrabold tracking-tight"><LuImage className="size-6 text-link" /> Set images</h1>
         <p className="mt-1 text-[14px] text-muted">
           Logos and symbols shown on the set tiles. The card database has none for Japanese/Asian sets. Use your own photo or scan (e.g. of the booster pack logo) or a link you are allowed to use – not images copied from other websites. Your image is kept by every sync.
         </p>

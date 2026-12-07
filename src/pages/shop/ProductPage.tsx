@@ -79,7 +79,7 @@ function Gallery({ images, alt, portrait }: { images: string[]; alt: string; por
         )}
       </div>
       {zoom && (
-        <div role="dialog" aria-modal="true" aria-label={alt} className="fixed inset-0 z-[70] grid place-items-center bg-[#0b0a16]/90 p-4" onClick={() => setZoom(false)}>
+        <div role="dialog" aria-modal="true" aria-label={alt} className="fixed inset-0 z-[70] grid place-items-center bg-night/90 p-4" onClick={() => setZoom(false)}>
           <button aria-label={t("header.close")} className="absolute right-4 top-4 grid size-11 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"><LuX className="size-6" /></button>
           <img src={list[i]} alt={alt} className="max-h-[88dvh] max-w-full object-contain" onClick={(e) => e.stopPropagation()} />
         </div>
@@ -102,15 +102,16 @@ function BuyBox({ p }: { p: ProductFull }) {
   return (
     <div>
       <p className="flex items-baseline gap-3">
-        <span className={cn("text-[34px] font-extrabold tracking-tight", p.compare_at_cents && "text-sale")}>{formatPrice(p.price_cents, lang)}</span>
+        <span className="text-[34px] font-extrabold tracking-tight">{formatPrice(p.price_cents, lang)}</span>
         {p.compare_at_cents && <s className="text-[16px] text-faint">{formatPrice(p.compare_at_cents, lang)}</s>}
+        {p.compare_at_cents && p.compare_at_cents > p.price_cents && <span className="self-center rounded-[6px] bg-accent px-2 py-1 text-[12px] font-bold leading-none text-on-accent">-{Math.round((1 - p.price_cents / p.compare_at_cents) * 100)}%</span>}
         <span className="text-[12.5px] text-muted">{t("pdp.taxNote")}</span>
       </p>
 
       <div className="mt-3 flex items-start gap-2.5">
         <span className={cn("mt-1 size-3 shrink-0 rounded-full", a === "in_stock" ? "bg-ok" : a === "low" ? "bg-low" : a === "sold_out" ? "bg-sale" : "bg-brand")} />
         <div className="text-[14px]">
-          <p className={cn("font-bold", a === "in_stock" ? "text-ok" : a === "low" ? "text-[#b45309] dark:text-low" : a === "sold_out" ? "text-sale" : "text-brand")}>
+          <p className={cn("font-bold", a === "in_stock" ? "text-ok" : a === "low" ? "text-low dark:text-low" : a === "sold_out" ? "text-sale" : "text-link")}>
             {a === "in_stock" && t("pdp.inStock")}
             {a === "low" && t("pdp.lowStock", { n: p.stock })}
             {a === "sold_out" && t("pdp.soldOut")}
@@ -136,18 +137,18 @@ function BuyBox({ p }: { p: ProductFull }) {
             setQty(1);
             window.setTimeout(() => setAdded(false), 2500);
           }}
-          className={cn(button({ size: "lg" }), "flex-1", added && "bg-ok hover:bg-ok")}
+          className={cn(button({ variant: "accent", size: "lg" }), "flex-1", added && "bg-ok text-white hover:bg-ok")}
         >
           {added ? <LuCheck className="size-5" /> : <LuShoppingCart className="size-5" />}
           {added ? t("pdp.added") : a === "sold_out" ? t("pdp.soldOut") : t("product.addToCart")}
         </button>
         <button onClick={() => toggleWish(p.id)} aria-pressed={wished} aria-label={wished ? t("product.wishRemove") : t("product.wishAdd")} className="grid h-[52px] w-[52px] place-items-center rounded-[10px] border border-line bg-surface hover:border-brand/40">
-          <LuHeart className={cn("size-5", wished && "fill-brand text-brand")} />
+          <LuHeart className={cn("size-5", wished && "fill-brand text-link")} />
         </button>
       </div>
       {inCart > 0 && (
         <p className="mt-2 text-[13px] text-muted">
-          {inCart} × {t("header.cart")} · <Link to="/warenkorb" className="font-semibold text-brand hover:underline">{t("pdp.toCart")}</Link>
+          {inCart} × {t("header.cart")} · <Link to="/warenkorb" className="font-semibold text-link hover:underline">{t("pdp.toCart")}</Link>
           {max === 0 && canBuy(p) && <span> · {t("pdp.maxQty", { n: p.stock })}</span>}
         </p>
       )}
@@ -212,8 +213,8 @@ function SingleCardSide({ p, card }: { p: ProductFull; card: CardData | null }) 
       {p.card_id && <MyCopyStatus cardId={p.card_id} cardLang={p.card_language} />}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-sunken/70 px-4 py-3 text-[13.5px]">
-        <Link to="/zustaende" className="font-semibold text-brand hover:underline">{t("cond.howWeGrade")}</Link>
-        {p.card_id && <Link to={`/karten/karte/${p.card_id}`} className="font-semibold text-brand hover:underline">{t("pdp.toDatabase")}</Link>}
+        <Link to="/zustaende" className="font-semibold text-link hover:underline">{t("cond.howWeGrade")}</Link>
+        {p.card_id && <Link to={`/karten/karte/${p.card_id}`} className="font-semibold text-link hover:underline">{t("pdp.toDatabase")}</Link>}
       </div>
 
       <div className="mt-4">
@@ -293,7 +294,7 @@ function Reviews({ p, reviews }: { p: ProductFull; reviews: Review[] }) {
           {thanks ? (
             <p className="mt-4 rounded-[8px] bg-ok/10 px-3 py-2 text-[13px] text-ok">{t("pdp.reviewThanks")}</p>
           ) : eligible ? (
-            <button onClick={() => setOpen((o) => !o)} className={cn(button({ variant: "outline", size: "sm" }), "mt-4 w-full border-brand/50 text-brand")}>{t("pdp.writeReview")}</button>
+            <button onClick={() => setOpen((o) => !o)} className={cn(button({ variant: "outline", size: "sm" }), "mt-4 w-full border-brand/50 text-link")}>{t("pdp.writeReview")}</button>
           ) : (
             <p className="mt-4 text-[12.5px] text-faint">{t("pdp.onlyBuyers")}</p>
           )}
@@ -372,11 +373,11 @@ export function ProductPage({ slug }: { slug: string }) {
   return (
     <>
       <nav aria-label="Breadcrumb" className="container-x flex flex-wrap items-center gap-1.5 pt-5 text-[13px] text-muted">
-        <Link to="/" aria-label={t("list.home")} className="hover:text-brand"><LuHouse className="size-4" /></Link>
+        <Link to="/" aria-label={t("list.home")} className="hover:text-link"><LuHouse className="size-4" /></Link>
         <LuChevronRight className="size-3.5 text-faint" />
-        <Link to={isAcc ? "/zubehoer" : `/spiel/${p.game}`} className="hover:text-brand">{isAcc ? t("nav.accessories") : gameName}</Link>
+        <Link to={isAcc ? "/zubehoer" : `/spiel/${p.game}`} className="hover:text-link">{isAcc ? t("nav.accessories") : gameName}</Link>
         <LuChevronRight className="size-3.5 text-faint" />
-        <Link to={isAcc ? `/zubehoer` : p.kind === "single" ? `/einzelkarten?spiel=${p.game}` : `/spiel/${p.game}/sealed`} className="hover:text-brand">{t(`kinds.${p.kind}`)}</Link>
+        <Link to={isAcc ? `/zubehoer` : p.kind === "single" ? `/einzelkarten?spiel=${p.game}` : `/spiel/${p.game}/sealed`} className="hover:text-link">{t(`kinds.${p.kind}`)}</Link>
         {p.set_name && (<><LuChevronRight className="size-3.5 text-faint" /><span>{p.set_name}</span></>)}
         <LuChevronRight className="size-3.5 text-faint" />
         <span className="text-ink" aria-current="page">{name}</span>
@@ -405,7 +406,7 @@ export function ProductPage({ slug }: { slug: string }) {
         <div className="rounded-tile border border-line bg-surface p-5 shadow-tile md:p-6">
           <div role="tablist" className="no-scrollbar flex gap-6 overflow-x-auto border-b border-line">
             {([["desc", t("pdp.tabDesc")], ["details", t("pdp.tabDetails")], ["shipping", t("pdp.tabShipping")]] as const).map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("relative shrink-0 pb-3 text-[14px] font-semibold", tab === k ? "text-brand" : "text-muted hover:text-ink")}>
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("relative shrink-0 pb-3 text-[14px] font-semibold", tab === k ? "text-link" : "text-muted hover:text-ink")}>
                 {label}
                 {tab === k && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-brand" />}
               </button>
@@ -423,19 +424,19 @@ export function ProductPage({ slug }: { slug: string }) {
             {tab === "shipping" && (
               <div className="space-y-2 text-muted">
                 <p>{t("pdp.shippingText", { amount: formatPrice(s.free_shipping_from_cents, lang), label: s.free_shipping_label, days: s.return_days })}</p>
-                <Link to="/info/versand" className="font-semibold text-brand hover:underline">{t("pdp.shippingMore")}</Link>
+                <Link to="/info/versand" className="font-semibold text-link hover:underline">{t("pdp.shippingMore")}</Link>
               </div>
             )}
           </div>
         </div>
         {highlights.length > 0 && (
-          <aside className="rounded-tile border border-line bg-[linear-gradient(160deg,#ffffff,#f4efff)] p-6 shadow-tile dark:bg-[linear-gradient(160deg,#14132a,#1d1645)]">
+          <aside className="rounded-tile border border-line surface-soft p-6 shadow-tile">
             {style && (
-              <p className={`mb-4 text-[28px] leading-none text-brand ${style.markClass}`} style={style.serif ? { fontFamily: '"Cinzel", Georgia, serif' } : undefined}>{style.mark}</p>
+              <p className={`mb-4 text-[28px] leading-none text-link ${style.markClass}`} style={style.serif ? { fontFamily: '"Cinzel", Georgia, serif' } : undefined}>{style.mark}</p>
             )}
             <ul className="space-y-2.5">
               {highlights.map((h, n) => (
-                <li key={n} className="flex gap-2.5 text-[14px]"><LuCheck className="mt-0.5 size-[18px] shrink-0 text-brand" /> {h}</li>
+                <li key={n} className="flex gap-2.5 text-[14px]"><LuCheck className="mt-0.5 size-[18px] shrink-0 text-link" /> {h}</li>
               ))}
             </ul>
           </aside>
@@ -447,7 +448,7 @@ export function ProductPage({ slug }: { slug: string }) {
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-[22px] font-extrabold tracking-tight">{t("pdp.related")}</h2>
             <div className="flex items-center gap-3">
-              <Link to={isAcc ? "/zubehoer" : `/spiel/${p.game}`} className="flex items-center gap-1 text-[13.5px] font-semibold text-brand hover:underline">{t("pdp.allView")} <LuArrowRight className="size-4" /></Link>
+              <Link to={isAcc ? "/zubehoer" : `/spiel/${p.game}`} className="flex items-center gap-1 text-[13.5px] font-semibold text-link hover:underline">{t("pdp.allView")} <LuArrowRight className="size-4" /></Link>
               <button onClick={() => rail.current?.scrollBy({ left: -600, behavior: "smooth" })} aria-label={t("bestseller.prev")} className="hidden size-9 place-items-center rounded-[8px] border border-line md:grid"><LuArrowLeft className="size-4" /></button>
               <button onClick={() => rail.current?.scrollBy({ left: 600, behavior: "smooth" })} aria-label={t("bestseller.next")} className="hidden size-9 place-items-center rounded-[8px] border border-line md:grid"><LuArrowRight className="size-4" /></button>
             </div>

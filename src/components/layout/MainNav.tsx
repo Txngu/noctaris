@@ -19,7 +19,7 @@ function isActive(item: NavItem, path: string) {
 }
 
 const itemCls =
-  "relative flex h-12 items-center gap-1.5 text-[14.5px] font-semibold text-ink transition-colors hover:text-brand";
+  "relative flex h-12 items-center gap-1.5 text-[14.5px] font-semibold text-ink transition-colors hover:text-link";
 
 function Dropdown({ item }: { item: Extract<NavItem, { columns: unknown }> }) {
   const { t } = useI18n();
@@ -45,7 +45,7 @@ function Dropdown({ item }: { item: Extract<NavItem, { columns: unknown }> }) {
       }}
     >
       <button
-        className={cn(itemCls, (active || open) && "text-brand")}
+        className={cn(itemCls, (active || open) && "text-link")}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
@@ -74,7 +74,7 @@ function Dropdown({ item }: { item: Extract<NavItem, { columns: unknown }> }) {
                     <Link
                       to={col.to}
                       onClick={close}
-                      className="group mb-2 flex items-center gap-1.5 text-[15px] font-bold text-ink hover:text-brand"
+                      className="group mb-2 flex items-center gap-1.5 text-[15px] font-bold text-ink hover:text-link"
                     >
                       {t(col.title)}
                       <LuArrowRight className="size-3.5 -translate-x-1 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" />
@@ -114,7 +114,7 @@ export function MainNav() {
             <Dropdown key={item.label} item={item} />
           ) : (
             <li key={item.label}>
-              <Link to={item.to} className={cn(itemCls, isActive(item, path) && "text-brand")}>
+              <Link to={item.to} className={cn(itemCls, isActive(item, path) && "text-link")}>
                 {t(item.label)}
                 {isActive(item, path) && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-brand" />}
               </Link>

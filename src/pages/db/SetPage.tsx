@@ -109,7 +109,7 @@ export function SetPage({ id }: { id: number }) {
             {set.series && <div className="flex gap-1.5"><dt className="text-muted">{t("db.series")}</dt><dd className="font-semibold">{set.series}</dd></div>}
             <div className="flex gap-1.5">
               <dt className="text-muted">{t("db.cards")}</dt>
-              <dd className={completeness === "partial" ? "font-semibold text-[#a16207] dark:text-low" : "font-semibold"}>
+              <dd className={completeness === "partial" ? "font-semibold text-low dark:text-low" : "font-semibold"}>
                 {completeness === "partial" ? t("db.incomplete", { a: set.cards_available, b: expected ?? "?" }) : set.cards_available}
               </dd>
             </div>
@@ -173,7 +173,7 @@ export function SetPage({ id }: { id: number }) {
           ) : (
             <p className="text-[13.5px] text-muted">
               {t("db.loginToCollect")}{" "}
-              <Link to="/konto" className="font-semibold text-brand hover:underline">{t("db.login")}</Link>
+              <Link to="/konto" className="font-semibold text-link hover:underline">{t("db.login")}</Link>
             </p>
           )}
           </div>

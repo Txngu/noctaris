@@ -13,7 +13,7 @@ export function Dialog({ title, onClose, children, wide, footer, labelledBy }: {
     return () => document.removeEventListener("keydown", k);
   }, [onClose]);
   return (
-    <div role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : labelledBy} className="fixed inset-0 z-[80] grid place-items-center bg-[#0b0a16]/70 p-2 text-ink backdrop-blur-[2px] sm:p-4" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : labelledBy} className="fixed inset-0 z-[80] grid place-items-center bg-night/70 p-2 text-ink backdrop-blur-[2px] sm:p-4" onClick={onClose}>
       <div className={cn("anim-pop flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-[16px] bg-surface shadow-pop", wide ? "max-w-[720px]" : "max-w-[460px]")} onClick={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
           <h2 className="text-[16.5px] font-extrabold leading-tight">{title}</h2>
@@ -34,7 +34,7 @@ export function Confirm({ title, text, confirm, danger, onYes, onNo, children }:
       onClose={onNo}
       footer={<>
         <button onClick={onNo} className={button({ variant: "ghost", size: "sm" })}>{t("bnd.cancel")}</button>
-        <button onClick={onYes} autoFocus className={cn(button({ size: "sm" }), danger && "bg-[#b91c1c] shadow-none hover:bg-[#991b1b]")}>{confirm}</button>
+        <button onClick={onYes} autoFocus className={cn(button({ size: "sm" }), danger && "bg-sale shadow-none hover:bg-sale")}>{confirm}</button>
       </>}
     >
       {text && <p className="text-muted">{text}</p>}

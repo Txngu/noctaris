@@ -79,7 +79,7 @@ export function SetInventory() {
           <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
           <input value={sq} onChange={(e) => setSq(e.target.value)} placeholder="Search set name or code" className="h-10 w-full rounded-[10px] border border-line bg-surface pl-9 pr-3 text-[14px]" />
         </label>
-        <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" checked={onlyStock} onChange={(e) => setOnlyStock(e.target.checked)} className="size-4 accent-[#6d3bf5]" /> Only sets with stock</label>
+        <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" checked={onlyStock} onChange={(e) => setOnlyStock(e.target.checked)} className="size-4 accent-brand" /> Only sets with stock</label>
         {sets && <span className="text-[13px] text-muted">{sets.length} sets · {totals.inStock} cards in stock · {totals.units} copies</span>}
       </div>
 
@@ -106,7 +106,7 @@ export function SetInventory() {
                   </span>
                 </span>
                 <span className="hidden w-40 sm:block">
-                  <span className="block h-1.5 overflow-hidden rounded-full bg-sunken"><span className="block h-full bg-[#16a34a]" style={{ width: `${pct}%` }} /></span>
+                  <span className="block h-1.5 overflow-hidden rounded-full bg-sunken"><span className="block h-full bg-ok" style={{ width: `${pct}%` }} /></span>
                 </span>
                 <span className="w-[120px] shrink-0 text-right text-[13px]"><b>{s.cards_in_stock}</b><span className="text-muted"> / {s.cards} in stock</span></span>
                 <span className="hidden w-[80px] shrink-0 text-right text-[13px] text-muted md:block">{s.units} copies</span>
@@ -196,7 +196,7 @@ function SetCards({ setRow, onChanged }: { setRow: SetRow; onChanged: () => void
                     <span className="font-mono text-[12px] text-muted">#{c.number ?? "–"}</span>
                     <b className="truncate">{c.name}</b>
                     {c.rarity && <span className="text-[12px] text-faint">{c.rarity}</span>}
-                    <span className={cn("ml-auto rounded-full px-2 py-0.5 text-[11.5px] font-semibold", has ? "bg-[#16a34a]/12 text-[#15803d]" : c.products.length ? "bg-[#f59e0b]/15 text-[#b45309]" : "bg-sunken text-muted")}>
+                    <span className={cn("ml-auto rounded-full px-2 py-0.5 text-[11.5px] font-semibold", has ? "bg-ok/12 text-ok" : c.products.length ? "bg-low/15 text-low" : "bg-sunken text-muted")}>
                       {has ? "In stock" : c.products.length ? "Sold out" : "Not in shop"}
                     </span>
                   </p>
@@ -222,7 +222,7 @@ function SetCards({ setRow, onChanged }: { setRow: SetRow; onChanged: () => void
                   {adding === c.card_id ? (
                     <AddStock card={c} setRow={setRow} onCancel={() => setAdding(null)} onDone={() => { setAdding(null); load(); onChanged(); }} />
                   ) : (
-                    <button onClick={() => setAdding(c.card_id)} className="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-brand hover:underline">
+                    <button onClick={() => setAdding(c.card_id)} className="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-link hover:underline">
                       <LuPackagePlus className="size-3.5" /> {c.products.length ? "Add another language / condition" : "Add to stock"}
                     </button>
                   )}

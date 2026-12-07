@@ -23,9 +23,9 @@ export function NotifyToggle() {
   };
   return (
     <label className="flex items-start gap-3 rounded-[10px] border border-line bg-surface p-3 text-[13.5px]">
-      <input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} className="mt-0.5 size-4 accent-[#6d3bf5]" />
+      <input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} className="mt-0.5 size-4 accent-brand" />
       <span>
-        <b className="flex items-center gap-1.5"><LuBellRing className="size-4 text-brand" /> {t("notify.label")}</b>
+        <b className="flex items-center gap-1.5"><LuBellRing className="size-4 text-link" /> {t("notify.label")}</b>
         <span className="text-muted">{t("notify.text")}</span>
       </span>
     </label>

@@ -83,8 +83,8 @@ function Editor({ id }: { id: string }) {
   const run = (r: Ops.OpResult, ev?: Parameters<typeof ed.change>[1]) => { if (!r.ok) { opErr(r.error); return false; } ed.change(r.draft, ev); return true; };
 
   // ─── Drag & drop (mouse always, touch in reorder mode) ─────────────────────
-  const [drag, setDrag] = useState<{ pos: number; img: string | null; x: number; y: number; over: number | null; ok: boolean; turn: { dir: "prev" | "next"; start: number } | null } | null>(null);
-  const dragRef = useRef<{ pos: number; img: string | null; sx: number; sy: number; started: boolean; over: number | null; ok: boolean; turn: { dir: "prev" | "next"; start: number } | null } | null>(null);
+  const [drag, setDrag] = useState<{ pos: number; img: string | null; w: number; x: number; y: number; over: number | null; ok: boolean; turn: { dir: "prev" | "next"; start: number } | null } | null>(null);
+  const dragRef = useRef<{ pos: number; img: string | null; w: number; sx: number; sy: number; started: boolean; over: number | null; ok: boolean; turn: { dir: "prev" | "next"; start: number } | null } | null>(null);
   const justDragged = useRef(false);
   const draftRef = useRef(d);
   draftRef.current = d;
@@ -97,7 +97,7 @@ function Editor({ id }: { id: string }) {
 
   const startDrag = (e: React.PointerEvent, s: Slot) => {
     if (e.button !== 0 || (e.pointerType === "touch" && !reorder) || !d || !canMoveFrom(d, s.pos)) return;
-    dragRef.current = { pos: s.pos, img: ed.cards.get(s.card_id)?.image_small ?? null, sx: e.clientX, sy: e.clientY, started: false, over: null, ok: false, turn: null };
+    dragRef.current = { pos: s.pos, img: ed.cards.get(s.card_id)?.image_large ?? ed.cards.get(s.card_id)?.image_small ?? null, w: (e.currentTarget as HTMLElement).getBoundingClientRect().width, sx: e.clientX, sy: e.clientY, started: false, over: null, ok: false, turn: null };
   };
   useEffect(() => {
     let raf = 0;
@@ -107,7 +107,7 @@ function Editor({ id }: { id: string }) {
         goRef.current(viewRef.current + (r.turn.dir === "next" ? 1 : -1));
         r.turn = { ...r.turn, start: Date.now() }; // keep holding → next page after another 2 s
       }
-      if (r?.started) setDrag({ pos: r.pos, img: r.img, x: (r as unknown as { x: number }).x, y: (r as unknown as { y: number }).y, over: r.over, ok: r.ok, turn: r.turn });
+      if (r?.started) setDrag({ pos: r.pos, img: r.img, w: r.w, x: (r as unknown as { x: number }).x, y: (r as unknown as { y: number }).y, over: r.over, ok: r.ok, turn: r.turn });
       raf = requestAnimationFrame(tick);
     };
     const move = (e: PointerEvent) => {
@@ -162,7 +162,7 @@ function Editor({ id }: { id: string }) {
   if (ed.status === "missing") return <div className="container-x py-16"><StateNotice kind="empty" title={t("bnd.notFound")} action={<ButtonLink to="/binder">{t("bnd.backToList")}</ButtonLink>} /></div>;
   if (ed.status === "error" || !d || !ed.binder) return <div className="container-x py-16"><StateNotice kind="error" title={t("bnd.loadError")} action={<button onClick={ed.reload} className={button()}>{t("bnd.retry")}</button>} /></div>;
 
-  const color = COLORS[d.color] ?? COLORS.navy;
+  const color = COLORS[d.color] ?? COLORS.theme;
   const cap = Ops.capacity(d);
   const missing = d.items.filter((s) => s.missing).length;
   const collected = d.items.length - missing;
@@ -244,21 +244,21 @@ function Editor({ id }: { id: string }) {
   const pageOptions = Array.from({ length: d.pages }, (_, p) => p);
 
   return (
-    <div className="bg-[#0f0e1a] text-white">
+    <div className="bg-night text-white">
       {/* Save bar */}
-      <div className="sticky top-[104px] z-30 border-b border-white/10 bg-[#0f0e1a]/95 backdrop-blur md:top-[124px]">
+      <div className="sticky top-[104px] z-30 border-b border-white/10 bg-night/95 backdrop-blur md:top-[124px]">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-5">
           <Link to="/binder" className="text-[13px] text-white/60 hover:text-white">{t("bnd.myBinders")}</Link>
           <LuChevronRight className="size-3.5 text-white/30" />
           <h1 className="min-w-0 truncate text-[15px] font-bold">{d.name}</h1>
           <span className="ml-auto flex items-center gap-2">
             {ed.saveMsg && (
-              <span role="status" className={cn("flex items-center gap-1.5 text-[12.5px]", ed.saveMsg.kind === "ok" ? "text-[#86efac]" : "text-[#fca5a5]")}>
+              <span role="status" className={cn("flex items-center gap-1.5 text-[12.5px]", ed.saveMsg.kind === "ok" ? "text-ok-soft" : "text-sale-soft")}>
                 {ed.saveMsg.kind === "ok" ? <LuCheck className="size-4" /> : <LuCircleAlert className="size-4" />}{t(ed.saveMsg.key)}
                 {ed.saveMsg.key === "bnd.errConflict" && <button onClick={ed.reload} className="underline">{t("bnd.reload")}</button>}
               </span>
             )}
-            {ed.dirty && !ed.saving && <span className="flex items-center gap-1.5 rounded-full bg-[#facc15]/15 px-2.5 py-1 text-[12px] font-semibold text-[#fde68a]"><span className="size-1.5 rounded-full bg-[#facc15]" />{t("bnd.unsaved")}</span>}
+            {ed.dirty && !ed.saving && <span className="flex items-center gap-1.5 rounded-full bg-low/15 px-2.5 py-1 text-[12px] font-semibold text-low-soft"><span className="size-1.5 rounded-full bg-low" />{t("bnd.unsaved")}</span>}
             <button disabled={!ed.dirty || ed.saving} onClick={() => setAsk({ kind: "revert" })} className="flex h-9 items-center gap-1.5 rounded-[8px] border border-white/15 px-3 text-[13px] font-semibold hover:bg-white/10 disabled:opacity-40"><LuUndo2 className="size-4" />{t("bnd.revert")}</button>
             <button disabled={!ed.dirty || ed.saving} onClick={ed.save} className="flex h-9 items-center gap-1.5 rounded-[8px] bg-brand px-3.5 text-[13px] font-semibold hover:bg-brand-hover disabled:opacity-40">
               {ed.saving ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuSave className="size-4" />}{ed.saving ? t("bnd.saving") : t("bnd.save")}
@@ -267,10 +267,10 @@ function Editor({ id }: { id: string }) {
           </span>
         </div>
         {ed.restore && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-white/10 bg-[#2a2410] px-5 py-2 text-[13px] text-[#fde68a]">
+          <div className="flex flex-wrap items-center gap-2 border-t border-white/10 bg-low/15 px-5 py-2 text-[13px] text-low-soft">
             <LuCircleAlert className="size-4" />{t("bnd.restoreText")}
-            <button onClick={ed.applyRestore} className="rounded-[6px] bg-[#facc15] px-2.5 py-1 font-semibold text-[#2a2410]">{t("bnd.restore")}</button>
-            <button onClick={ed.dropRestore} className="rounded-[6px] border border-[#facc15]/40 px-2.5 py-1">{t("bnd.discard")}</button>
+            <button onClick={ed.applyRestore} className="rounded-[6px] bg-low px-2.5 py-1 font-semibold text-night">{t("bnd.restore")}</button>
+            <button onClick={ed.dropRestore} className="rounded-[6px] border border-low/40 px-2.5 py-1">{t("bnd.discard")}</button>
           </div>
         )}
       </div>
@@ -299,7 +299,7 @@ function Editor({ id }: { id: string }) {
           />
           {reorder && (
             <div role="status" className="mx-auto mt-3 flex max-w-[720px] items-center gap-3 rounded-[10px] border border-brand/50 bg-brand/15 px-3 py-2 text-[13px]">
-              <LuArrowLeftRight className="size-4 shrink-0 text-[#c4b5fd]" />
+              <LuArrowLeftRight className="size-4 shrink-0 text-glow" />
               <span className="flex-1">{pick == null ? t("bnd.reorderOn") : t("bnd.reorderPicked")}</span>
               <button onClick={() => { setReorder(false); setPick(null); }} className="rounded-[7px] bg-white/10 px-2.5 py-1 font-semibold hover:bg-white/20">{t("bnd.reorderExit")}</button>
             </div>
@@ -310,7 +310,7 @@ function Editor({ id }: { id: string }) {
               <button onClick={() => setPick(null)} className="rounded-[7px] bg-white/10 px-2.5 py-1 font-semibold">{t("bnd.cancel")}</button>
             </div>
           )}
-          {note && <p role="status" className={cn("mx-auto mt-3 max-w-[720px] rounded-[10px] px-3 py-2 text-center text-[13px]", note.kind === "error" ? "bg-[#7f1d1d]/50 text-[#fecaca]" : "bg-[#14532d]/50 text-[#bbf7d0]")}>{note.text}</p>}
+          {note && <p role="status" className={cn("mx-auto mt-3 max-w-[720px] rounded-[10px] px-3 py-2 text-center text-[13px]", note.kind === "error" ? "bg-sale/50 text-sale-soft" : "bg-ok/50 text-ok-soft")}>{note.text}</p>}
           {search && <BinderSearch d={d} cards={ed.cards} onPick={(pos) => { goPage(pageOf(pos, per)); setFlash(pos); window.setTimeout(() => setFlash(null), 2400); }} onClose={() => setSearch(false)} />}
 
           <div className="relative mt-3 flex items-stretch gap-2">
@@ -341,7 +341,7 @@ function Editor({ id }: { id: string }) {
 
         {/* Right panel (drawer on small screens) */}
         <aside className={cn("lg:sticky lg:top-[190px] lg:self-start", panel ? "fixed inset-0 z-[75] flex justify-end bg-black/60" : "hidden lg:block")} onClick={() => setPanel(false)}>
-          <div className="h-full w-[340px] max-w-[92vw] overflow-y-auto rounded-none border-white/10 bg-[#16152a] px-4 py-2 lg:h-auto lg:max-h-[calc(100dvh-210px)] lg:w-auto lg:rounded-[12px] lg:border" onClick={(e) => e.stopPropagation()}>
+          <div className="h-full w-[340px] max-w-[92vw] overflow-y-auto rounded-none border-white/10 bg-night-2 px-4 py-2 lg:h-auto lg:max-h-[calc(100dvh-210px)] lg:w-auto lg:rounded-[12px] lg:border" onClick={(e) => e.stopPropagation()}>
             <button onClick={() => setPanel(false)} className="ml-auto mt-1 grid size-9 place-items-center rounded-full hover:bg-white/10 lg:hidden" aria-label={t("bnd.close")}><LuX className="size-5" /></button>
             <SidePanel
               d={d} ed={ed} cap={cap} collected={collected} missing={missing} pct={pct} value={value} priced={priced} goPage={goPage}
@@ -349,12 +349,22 @@ function Editor({ id }: { id: string }) {
               onOrganize={(key) => (key === "custom" ? ed.change({ ...d, options: { ...d.options, organize: "custom" } }) : setAsk({ kind: "organize", key }))}
               run={run}
             />
+            {/* Save at the bottom of the panel too (like the top bar) */}
+            <div className="sticky bottom-0 -mx-4 border-t border-white/10 bg-night-2 px-4 py-3">
+              {ed.dirty && <p className="mb-2 flex items-center gap-1.5 text-[12.5px] font-semibold text-low-soft"><LuCircleAlert className="size-4" />{t("bnd.unsaved")}</p>}
+              <div className="flex gap-2">
+                <button disabled={!ed.dirty || ed.saving} onClick={ed.save} className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[8px] bg-brand text-[13.5px] font-semibold text-on-brand hover:bg-brand-hover disabled:opacity-40">
+                  {ed.saving ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuSave className="size-4" />}{ed.saving ? t("bnd.saving") : t("bnd.save")}
+                </button>
+                <button disabled={!ed.dirty || ed.saving} onClick={() => setAsk({ kind: "revert" })} aria-label={t("bnd.revert")} title={t("bnd.revert")} className="grid size-10 place-items-center rounded-[8px] border border-white/15 hover:bg-white/10 disabled:opacity-40"><LuUndo2 className="size-4" /></button>
+              </div>
+            </div>
           </div>
         </aside>
       </div>
 
       {drag && (
-        <div className="pointer-events-none fixed z-[90] w-[90px] -translate-x-1/2 -translate-y-1/2 rotate-[-4deg] opacity-80 drop-shadow-2xl" style={{ left: drag.x, top: drag.y }}>
+        <div className="pointer-events-none fixed z-[90] -translate-x-1/2 -translate-y-1/2 rotate-[-3deg] opacity-75 drop-shadow-2xl" style={{ left: drag.x, top: drag.y, width: Math.min(260, Math.max(80, drag.w)) }}>
           <CardImage src={drag.img} alt="" fit="cover" className="aspect-[63/88] w-full rounded-[5px]" />
         </div>
       )}
@@ -413,9 +423,9 @@ function Tool({ icon, label, onClick, active, primary, danger, badge }: { icon: 
   return (
     <button onClick={onClick} title={label} aria-label={label} aria-pressed={active}
       className={cn("group relative flex shrink-0 flex-col items-center gap-1 rounded-[9px] px-2 py-2 text-[10.5px] font-semibold leading-tight text-white/70 transition hover:bg-white/10 hover:text-white lg:w-full [&_svg]:size-[19px]",
-        primary && "bg-brand text-white hover:bg-brand-hover", active && "bg-white/15 text-white", danger && "text-[#fca5a5] hover:bg-[#7f1d1d]/40")}>
+        primary && "bg-brand text-white hover:bg-brand-hover", active && "bg-white/15 text-white", danger && "text-sale-soft hover:bg-sale/40")}>
       {icon}<span className="max-w-[64px] text-center">{label}</span>
-      {badge ? <span className="absolute right-1 top-1 min-w-4 rounded-full bg-[#facc15] px-1 text-[10px] font-bold text-[#1a1400]">{badge}</span> : null}
+      {badge ? <span className="absolute right-1 top-1 min-w-4 rounded-full bg-low px-1 text-[10px] font-bold text-night">{badge}</span> : null}
     </button>
   );
 }
@@ -425,7 +435,7 @@ function ColorPop({ value, onPick, onClose }: { value: BinderColor; onPick: (c: 
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, true, onClose);
   return (
-    <div ref={ref} role="dialog" aria-label={t("bnd.color")} className="absolute left-0 top-full z-40 mt-1 grid w-[184px] grid-cols-4 gap-2 rounded-[10px] border border-white/15 bg-[#1c1a33] p-2.5 shadow-xl lg:left-full lg:top-0 lg:ml-2 lg:mt-0">
+    <div ref={ref} role="dialog" aria-label={t("bnd.color")} className="absolute left-0 top-full z-40 mt-1 grid w-[184px] grid-cols-4 gap-2 rounded-[10px] border border-white/15 bg-night-3 p-2.5 shadow-xl lg:left-full lg:top-0 lg:ml-2 lg:mt-0">
       {(Object.keys(COLORS) as BinderColor[]).map((c) => (
         <button key={c} onClick={() => { onPick(c); onClose(); }} title={t(`bnd.colors.${c}`)} aria-label={t(`bnd.colors.${c}`)} aria-pressed={value === c}
           className={cn("grid size-9 place-items-center rounded-full ring-1 ring-white/20", value === c && "ring-2 ring-white")} style={{ background: COLORS[c] }}>
@@ -454,8 +464,8 @@ function PageBar({ view, views, go, curPage, pages, label, goPage, onAddPage }: 
           <LuChevronRight className={cn("size-4 transition", open ? "-rotate-90" : "rotate-90")} />
         </button>
         {open && (
-          <div className="absolute left-1/2 top-full z-40 mt-1 w-[260px] -translate-x-1/2 rounded-[10px] border border-white/15 bg-[#1c1a33] p-2 shadow-xl">
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("bnd.pageSearch")} className="mb-1.5 h-9 w-full rounded-[7px] border border-white/15 bg-[#0f0e1a] px-2.5 text-[13px] text-white placeholder:text-white/40" />
+          <div className="absolute left-1/2 top-full z-40 mt-1 w-[260px] -translate-x-1/2 rounded-[10px] border border-white/15 bg-night-3 p-2 shadow-xl">
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("bnd.pageSearch")} className="mb-1.5 h-9 w-full rounded-[7px] border border-white/15 bg-night px-2.5 text-[13px] text-white placeholder:text-white/40" />
             <ul role="listbox" className="max-h-[280px] overflow-y-auto">
               {list.map((p) => (
                 <li key={p}>
@@ -485,7 +495,7 @@ function TurnArrow({ dir, disabled, onClick, progress }: { dir: "prev" | "next";
       {progress && (
         <svg className="absolute size-10" viewBox="0 0 40 40" aria-hidden="true">
           <circle cx="20" cy="20" r="17" fill="none" stroke="rgba(255,255,255,.15)" strokeWidth="3" />
-          <circle cx="20" cy="20" r="17" fill="none" stroke="#a78bfa" strokeWidth="3" strokeDasharray={`${pct * 106.8} 106.8`} transform="rotate(-90 20 20)" />
+          <circle cx="20" cy="20" r="17" fill="none" stroke="var(--color-glow)" strokeWidth="3" strokeDasharray={`${pct * 106.8} 106.8`} transform="rotate(-90 20 20)" />
         </svg>
       )}
       {dir === "prev" ? <LuChevronLeft className="size-6" /> : <LuChevronRight className="size-6" />}
@@ -503,7 +513,7 @@ function Cover({ d, color, collected, missing, pct }: { d: Draft; color: string;
       <div className="mt-5 w-full max-w-[260px]">
         <p className="flex justify-between text-[12px] font-semibold text-white/70"><span>{t("bnd.collectedOf", { a: collected, b: d.items.length })}</span><span>{pct}%</span></p>
         <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-black/30"><span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} /></span>
-        {missing > 0 && <p className="mt-2 text-[12px] text-[#fca5a5]">{t("bnd.missingN", { n: missing })}</p>}
+        {missing > 0 && <p className="mt-2 text-[12px] text-sale-soft">{t("bnd.missingN", { n: missing })}</p>}
       </div>
     </div>
   );
@@ -540,11 +550,11 @@ function PageSide(p: {
             <LuPencil className="size-3 shrink-0 opacity-50" />
           </button>
         )}
-        {p.locked && <LuLock className="size-3.5 text-[#facc15]" aria-label={t("bnd.pageLocked")} />}
+        {p.locked && <LuLock className="size-3.5 text-low" aria-label={t("bnd.pageLocked")} />}
         <div ref={ref} className="relative">
           <button onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu} aria-label={t("bnd.pageActions")} className="grid size-7 place-items-center rounded-[6px] hover:bg-white/10"><LuEllipsisVertical className="size-4" /></button>
           {menu && (
-            <div role="menu" className="absolute right-0 top-full z-40 mt-1 w-[220px] rounded-[10px] border border-white/15 bg-[#1c1a33] p-1 text-[13px] shadow-xl">
+            <div role="menu" className="absolute right-0 top-full z-40 mt-1 w-[220px] rounded-[10px] border border-white/15 bg-night-3 p-1 text-[13px] shadow-xl">
               <MenuItem icon={<LuPencil />} onClick={() => { setMenu(false); setEditing(true); }}>{t("bnd.renamePage")}</MenuItem>
               <MenuItem icon={p.locked ? <LuLockOpen /> : <LuLock />} onClick={() => { setMenu(false); p.onLock(!p.locked); }}>{p.locked ? t("bnd.unlockPage") : t("bnd.lockPage")}</MenuItem>
               <MenuItem icon={<LuPlus />} onClick={() => { setMenu(false); p.onInsertAfter(); }}>{t("bnd.insertPage")}</MenuItem>
@@ -562,7 +572,7 @@ function PageSide(p: {
             return (
               <button key={pos} data-pos={pos} onClick={() => p.onSlot(pos)} aria-label={p.pick != null ? t("bnd.dropHere") : t("bnd.emptySlot", { n: i + 1 })}
                 className={cn("relative grid aspect-[63/88] place-items-center rounded-[5px] border border-dashed border-white/15 text-white/25 transition hover:border-white/40 hover:text-white/70",
-                  (p.pick != null || p.drag) && !p.locked && "border-[#a78bfa]/60 text-[#c4b5fd]", over && (p.drag?.ok ? "border-2 border-solid border-[#a78bfa] bg-[#a78bfa]/20" : "border-[#f87171] bg-[#f87171]/10"))}>
+                  (p.pick != null || p.drag) && !p.locked && "border-glow/60 text-glow", over && (p.drag?.ok ? "border-2 border-solid border-glow bg-glow/20" : "border-sale-soft bg-sale-soft/10"))}>
                 {over ? <span className="text-[10.5px] font-bold uppercase">{p.drag?.ok ? t("bnd.dropHere") : <LuLock className="size-4" />}</span> : <LuPlus className="size-4" />}
               </button>
             );
@@ -576,14 +586,14 @@ function PageSide(p: {
               aria-label={`${name} #${c?.number ?? ""}${s.missing ? ` – ${t("bnd.missing")}` : ""}`}
               style={p.reorder ? { touchAction: "none" } : undefined}
               className={cn("group relative block aspect-[63/88] select-none overflow-hidden rounded-[5px] bg-black/20 transition hover:z-10 hover:-translate-y-0.5 focus-visible:ring-[3px] focus-visible:ring-brand",
-                p.drag?.pos === pos && "opacity-30", p.pick === pos && "ring-[3px] ring-[#a78bfa]", p.flash === pos && "animate-pulse ring-[3px] ring-[#facc15]",
-                over && (p.drag?.ok ? "ring-[3px] ring-[#a78bfa]" : "ring-[3px] ring-[#f87171]"))}>
+                p.drag?.pos === pos && "opacity-30", p.pick === pos && "ring-[3px] ring-glow", p.flash === pos && "animate-pulse ring-[3px] ring-low",
+                over && (p.drag?.ok ? "ring-[3px] ring-glow" : "ring-[3px] ring-sale-soft"))}>
               <CardImage src={c?.image_small ?? c?.image_large ?? null} alt="" label={`${name} · #${c?.number ?? "—"}`} fit="cover" className={cn("size-full transition", s.flipped && "rotate-180", dim && "opacity-35 grayscale")} />
-              {s.missing && <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 bg-[#b91c1c]/90 py-0.5 text-center text-[9.5px] font-extrabold uppercase tracking-wider text-white">{t("bnd.missing")}</span>}
-              {s.variant !== "normal" && <span className="absolute left-[4%] top-[3%] rounded-[4px] bg-black/70 px-1 text-[9px] font-bold text-white">{t(`bnd.var.${s.variant}`)}</span>}
-              {s.locked && <LuLock className="absolute right-[4%] top-[3%] size-3.5 rounded bg-black/70 p-0.5 text-[#facc15]" />}
-              {price != null && <span className="absolute bottom-[3%] left-[4%] rounded-[4px] bg-[#0b0a16]/85 px-1 py-px text-[10px] font-bold leading-tight text-[#86efac]">{formatPrice(price, lang)}</span>}
-              {over && <span className="absolute inset-x-0 bottom-0 bg-[#7c3aed]/90 py-0.5 text-center text-[9.5px] font-bold uppercase text-white">{p.drag?.ok ? t("bnd.swapHere") : t("bnd.locked")}</span>}
+              {s.missing && <span className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-[4px] bg-sale px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-white shadow"><LuEyeOff className="size-3" />{t("bnd.missing")}</span>}
+              {s.variant !== "normal" && <VariantBadge v={s.variant} />}
+              {s.locked && <LuLock className="absolute left-[4%] top-[3%] size-4 rounded bg-black/70 p-0.5 text-low" aria-label={t("bnd.locked")} />}
+              {price != null && <span className="absolute bottom-[3%] left-[4%] rounded-[4px] bg-night/85 px-1 py-px text-[10px] font-bold leading-tight text-ok-soft">{formatPrice(price, lang)}</span>}
+              {over && <span className="absolute inset-x-0 bottom-0 bg-brand/90 py-0.5 text-center text-[9.5px] font-bold uppercase text-white">{p.drag?.ok ? t("bnd.swapHere") : t("bnd.locked")}</span>}
             </button>
           );
         })}
@@ -592,8 +602,22 @@ function PageSide(p: {
   );
 }
 
+/** Small square badge like on real binder apps: H = holo, R = reverse holo, 1st = first edition, W = stamped promo. */
+const VARIANT_BADGE: Record<Exclude<Variant, "normal">, { short: string; cls: string }> = {
+  holo: { short: "H", cls: "bg-special text-white" },
+  reverse: { short: "R", cls: "bg-brand text-on-brand" },
+  firstEdition: { short: "1st", cls: "bg-legendary text-on-accent" },
+  wPromo: { short: "W", cls: "bg-night-3 text-night-ink" },
+};
+function VariantBadge({ v }: { v: Variant }) {
+  const { t } = useI18n();
+  if (v === "normal") return null;
+  const b = VARIANT_BADGE[v];
+  return <span title={t(`bnd.var.${v}`)} aria-label={t(`bnd.var.${v}`)} className={cn("absolute right-[4%] top-[3%] grid h-5 min-w-5 place-items-center rounded-[5px] px-1 text-[10px] font-extrabold shadow", b.cls)}>{b.short}</span>;
+}
+
 function MenuItem({ icon, children, onClick, danger }: { icon: ReactNode; children: ReactNode; onClick: () => void; danger?: boolean }) {
-  return <button role="menuitem" onClick={onClick} className={cn("flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left hover:bg-white/10 [&_svg]:size-4", danger && "text-[#fca5a5]")}>{icon}{children}</button>;
+  return <button role="menuitem" onClick={onClick} className={cn("flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left hover:bg-white/10 [&_svg]:size-4", danger && "text-sale-soft")}>{icon}{children}</button>;
 }
 
 function BinderSearch({ d, cards, onPick, onClose }: { d: Draft; cards: Map<number, CardInfo>; onPick: (pos: number) => void; onClose: () => void }) {
@@ -602,10 +626,10 @@ function BinderSearch({ d, cards, onPick, onClose }: { d: Draft; cards: Map<numb
   const s = q.trim().toLowerCase();
   const hits = s ? d.items.filter((x) => { const c = cards.get(x.card_id); return !!c && ((c.names?.[lang] ?? c.name).toLowerCase().includes(s) || c.name.toLowerCase().includes(s) || (c.number ?? "").toLowerCase() === s || c.set_name.toLowerCase().includes(s)); }).slice(0, 50) : [];
   return (
-    <div className="mx-auto mt-3 max-w-[720px] rounded-[12px] border border-white/15 bg-[#1c1a33] p-3">
+    <div className="mx-auto mt-3 max-w-[720px] rounded-[12px] border border-white/15 bg-night-3 p-3">
       <div className="flex items-center gap-2">
         <LuSearch className="size-4 text-white/50" />
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("bnd.searchBinderPh")} aria-label={t("bnd.searchBinder")} className="h-9 min-w-0 flex-1 rounded-[7px] border border-white/15 bg-[#0f0e1a] px-2.5 text-[13.5px] placeholder:text-white/40" />
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("bnd.searchBinderPh")} aria-label={t("bnd.searchBinder")} className="h-9 min-w-0 flex-1 rounded-[7px] border border-white/15 bg-night px-2.5 text-[13.5px] placeholder:text-white/40" />
         <button onClick={onClose} aria-label={t("bnd.close")} className="grid size-8 place-items-center rounded-full hover:bg-white/10"><LuX className="size-4" /></button>
       </div>
       {s && (
@@ -640,7 +664,7 @@ function CardDialog({ slot, perPage, card, price, pageLocked, isCover, onClose, 
       <div className="grid gap-5 sm:grid-cols-[240px_1fr]">
         <div className="relative">
           <CardImage src={card.image_large ?? card.image_small} alt={name} className={cn("aspect-[63/88] w-full rounded-[10px]", slot.flipped && "rotate-180", slot.missing && "opacity-50 grayscale")} />
-          {slot.missing && <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 bg-[#b91c1c] py-1 text-center text-[12px] font-extrabold uppercase tracking-wider text-white">{t("bnd.missing")}</span>}
+          {slot.missing && <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 bg-sale py-1 text-center text-[12px] font-extrabold uppercase tracking-wider text-white">{t("bnd.missing")}</span>}
         </div>
         <div>
           <dl className="text-[13.5px]">
@@ -664,18 +688,18 @@ function CardDialog({ slot, perPage, card, price, pageLocked, isCover, onClose, 
                 <p className="mt-0.5 text-[12px] text-muted">{price.condition ? `${price.condition} · ` : ""}<span title={rel(price.updated_at).exact}>{t("bnd.priceUpdated", { when: rel(price.updated_at).rel })}</span></p>
               </>
             ) : <p className="text-muted">{t("bnd.notStocked")}</p>}
-            <Link to={`/karten/karte/${card.id}`} className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-brand hover:underline">{t("bnd.cardPage")} <LuExternalLink className="size-3.5" /></Link>
+            <Link to={`/karten/karte/${card.id}`} className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-link hover:underline">{t("bnd.cardPage")} <LuExternalLink className="size-3.5" /></Link>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <button onClick={() => onPatch({ missing: !slot.missing }, { action: slot.missing ? "card_collected" : "card_missing", detail: { card_id: card.id, name: card.name } })}
-              className={cn(button({ variant: "outline", size: "sm" }), !slot.missing && "border-[#fca5a5] text-[#b91c1c] hover:text-[#b91c1c]")}>
+              className={cn(button({ variant: "outline", size: "sm" }), !slot.missing && "border-sale-soft text-sale hover:text-sale")}>
               {slot.missing ? <><LuEye className="size-4" />{t("bnd.markCollected")}</> : <><LuEyeOff className="size-4" />{t("bnd.markMissing")}</>}
             </button>
             <button onClick={() => onPatch({ flipped: !slot.flipped }, { action: "card_flipped", detail: { card_id: card.id, flipped: !slot.flipped } })} className={button({ variant: "outline", size: "sm" })}><LuRotateCw className="size-4" />{slot.flipped ? t("bnd.flipBack") : t("bnd.flip")}</button>
             <button onClick={() => onPatch({ locked: !slot.locked }, { action: slot.locked ? "card_unlocked" : "card_locked", detail: { card_id: card.id } })} className={button({ variant: "outline", size: "sm" })}>{slot.locked ? <><LuLockOpen className="size-4" />{t("bnd.unlockCard")}</> : <><LuLock className="size-4" />{t("bnd.lockCard")}</>}</button>
             <button disabled={blocked} onClick={onMove} className={button({ variant: "outline", size: "sm" })}><LuMove className="size-4" />{t("bnd.move")}</button>
             <button onClick={() => onCover(!isCover)} className={button({ variant: "outline", size: "sm" })}><LuImage className="size-4" />{isCover ? t("bnd.coverRemove") : t("bnd.coverSet")}</button>
-            <button disabled={blocked} onClick={onRemove} className={cn(button({ variant: "outline", size: "sm" }), "text-[#b91c1c] hover:border-[#fca5a5] hover:text-[#b91c1c]")}><LuTrash2 className="size-4" />{t("bnd.remove")}</button>
+            <button disabled={blocked} onClick={onRemove} className={cn(button({ variant: "outline", size: "sm" }), "text-sale hover:border-sale-soft hover:text-sale")}><LuTrash2 className="size-4" />{t("bnd.remove")}</button>
           </div>
           {blocked && <p className="mt-2 text-[12px] text-muted">{slot.locked ? t("bnd.cardLockedHint") : t("bnd.pageLockedHint")}</p>}
           <p className="mt-2 text-[12px] text-muted">{t("bnd.removeHint")}</p>
@@ -707,10 +731,10 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, goPage,
       <Section title={t("bnd.binder")} icon={<LuPencil className="size-3.5" />}>
         <label className="block text-[12px] text-white/55">{t("bnd.name")}
           <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === "Enter") { commitName(); (e.target as HTMLInputElement).blur(); } }}
-            className="mt-1 h-9 w-full rounded-[7px] border border-white/15 bg-[#0f0e1a] px-2.5 text-[14px] font-semibold text-white" />
+            className="mt-1 h-9 w-full rounded-[7px] border border-white/15 bg-night px-2.5 text-[14px] font-semibold text-white" />
         </label>
         <label className="mt-2 block text-[12px] text-white/55">{t("bnd.description")}
-          <textarea value={d.description} maxLength={300} rows={2} onChange={(e) => ed.change({ ...d, description: e.target.value })} className="mt-1 w-full rounded-[7px] border border-white/15 bg-[#0f0e1a] px-2.5 py-1.5 text-[13px] text-white" />
+          <textarea value={d.description} maxLength={300} rows={2} onChange={(e) => ed.change({ ...d, description: e.target.value })} className="mt-1 w-full rounded-[7px] border border-white/15 bg-night px-2.5 py-1.5 text-[13px] text-white" />
         </label>
         <p className="mt-1.5 text-[11.5px] text-white/40">{t("bnd.private")} · {t("bnd.updated", { when: rel(ed.binder!.updated_at).rel })}</p>
       </Section>
@@ -718,8 +742,8 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, goPage,
       <Section title={t("bnd.overview")} icon={<LuChartPie className="size-3.5" />}>
         <div className="grid grid-cols-2 gap-2">
           {stat(t("bnd.value"), formatPrice(value, lang))}
-          {stat(t("bnd.collected"), collected, "text-[#86efac]")}
-          {stat(t("bnd.missingLabel"), missing, missing ? "text-[#fca5a5]" : undefined)}
+          {stat(t("bnd.collected"), collected, "text-ok-soft")}
+          {stat(t("bnd.missingLabel"), missing, missing ? "text-sale-soft" : undefined)}
           {stat(t("bnd.empty"), cap - d.items.length)}
         </div>
         <p className="mt-2 flex justify-between text-[12px] text-white/60"><span>{t("bnd.collectedOf", { a: collected, b: d.items.length })}</span><span>{pct}%</span></p>
@@ -745,7 +769,7 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, goPage,
 
       <Section title={t("bnd.organize")} icon={<LuArrowDownUp className="size-3.5" />}>
         <div className="flex gap-2">
-          <select value={org} onChange={(e) => setOrg(e.target.value as Organize)} aria-label={t("bnd.organize")} className="h-9 min-w-0 flex-1 rounded-[7px] border border-white/15 bg-[#0f0e1a] px-2 text-[13px] text-white">
+          <select value={org} onChange={(e) => setOrg(e.target.value as Organize)} aria-label={t("bnd.organize")} className="h-9 min-w-0 flex-1 rounded-[7px] border border-white/15 bg-night px-2 text-[13px] text-white">
             {ORGANIZE.map((k) => <option key={k} value={k}>{t(`bnd.org.${k}`)}</option>)}
           </select>
           <button onClick={() => onOrganize(org)} className="h-9 rounded-[7px] bg-white/10 px-3 text-[13px] font-semibold hover:bg-white/20">{t("bnd.apply")}</button>
@@ -764,8 +788,8 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, goPage,
             <li key={p}><button onClick={() => goPage(p)} className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1 text-left text-[12.5px] hover:bg-white/10">
               <span className="w-14 shrink-0 text-white/50">{t("bnd.pageN", { n: p + 1 })}</span>
               <span className="min-w-0 flex-1 truncate">{d.page_meta.find((m) => m.page === p)?.label}</span>
-              {Ops.pageLocked(d, p) && <LuLock className="size-3 text-[#facc15]" />}
-              <span className={cn("size-1.5 rounded-full", usedPages.has(p) ? "bg-[#86efac]" : "bg-white/20")} />
+              {Ops.pageLocked(d, p) && <LuLock className="size-3 text-low" />}
+              <span className={cn("size-1.5 rounded-full", usedPages.has(p) ? "bg-ok-soft" : "bg-white/20")} />
             </button></li>
           ))}
         </ul>
@@ -773,7 +797,7 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, goPage,
 
       <Section title={t("bnd.thumbnail")} icon={<LuImage className="size-3.5" />} defaultOpen={false}>
         <p className="text-[12.5px] text-white/70">{d.options.cover_pos != null ? t("bnd.thumbChosen", { page: pageOf(d.options.cover_pos, d.slots) + 1 }) : t("bnd.thumbPreview")}</p>
-        {d.options.cover_pos != null && <button onClick={() => opt({ cover_pos: null })} className="mt-1.5 text-[12.5px] font-semibold text-[#c4b5fd] hover:underline">{t("bnd.thumbUsePreview")}</button>}
+        {d.options.cover_pos != null && <button onClick={() => opt({ cover_pos: null })} className="mt-1.5 text-[12.5px] font-semibold text-glow hover:underline">{t("bnd.thumbUsePreview")}</button>}
         <p className="mt-1 text-[11.5px] text-white/45">{t("bnd.thumbHint")}</p>
       </Section>
 

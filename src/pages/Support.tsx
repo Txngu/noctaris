@@ -49,7 +49,7 @@ export function SupportForm({ compact = false }: { compact?: boolean }) {
       <div className="rounded-tile border border-ok/30 bg-ok/8 p-5">
         <p className="flex items-center gap-2 text-[17px] font-bold text-ok"><LuCircleCheck className="size-5" /> {t("support.doneTitle")}</p>
         <p className="mt-2 text-[15px]">{t("support.doneText")}</p>
-        <p className="mt-3 inline-flex items-center gap-2 rounded-[10px] bg-surface px-4 py-2.5 text-[20px] font-extrabold tracking-wide shadow-tile"><LuTicket className="size-5 text-brand" /> {ticket}</p>
+        <p className="mt-3 inline-flex items-center gap-2 rounded-[10px] bg-surface px-4 py-2.5 text-[20px] font-extrabold tracking-wide shadow-tile"><LuTicket className="size-5 text-link" /> {ticket}</p>
         <p className="mt-3 flex items-start gap-2 text-[13.5px] text-muted"><LuInfo className="mt-0.5 size-4 shrink-0" /> {t("support.noMail")}</p>
         <button onClick={() => { setTicket(null); setKey(newKey()); setF((x) => ({ ...x, order: "", message: "" })); }} className={cn(button({ variant: "outline", size: "sm" }), "mt-4")}>{t("support.another")}</button>
       </div>
@@ -99,7 +99,7 @@ function MyTickets() {
           <li key={r.number} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <span className="font-bold">{r.number}</span>
             <span className="text-muted">{t(`support.topic_${r.topic}`)} · {fmt.format(new Date(r.created_at))}</span>
-            <span className={cn("rounded-full px-2 py-0.5 text-[12px] font-bold", r.status === "open" ? "bg-[#f59e0b]/15 text-[#b45309]" : r.status === "answered" ? "bg-ok/15 text-ok" : "bg-sunken text-muted")}>{t(`support.status_${r.status}`)}</span>
+            <span className={cn("rounded-full px-2 py-0.5 text-[12px] font-bold", r.status === "open" ? "bg-low/15 text-low" : r.status === "answered" ? "bg-ok/15 text-ok" : "bg-sunken text-muted")}>{t(`support.status_${r.status}`)}</span>
           </li>
         ))}
       </ul>
@@ -116,13 +116,13 @@ export function Support() {
         <div className="rounded-tile border border-line bg-surface p-5 shadow-tile md:p-6"><SupportForm /></div>
         <aside className="space-y-4 self-start">
           <div className="rounded-tile border border-line bg-surface p-5 shadow-tile">
-            <p className="flex items-center gap-2 text-[16px] font-bold"><LuLifeBuoy className="size-5 text-brand" /> {t("support.howTitle")}</p>
+            <p className="flex items-center gap-2 text-[16px] font-bold"><LuLifeBuoy className="size-5 text-link" /> {t("support.howTitle")}</p>
             <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-[14px] text-muted">
               <li>{t("support.how1")}</li>
               <li>{t("support.how2")}</li>
               <li>{t("support.how3")}</li>
             </ol>
-            <p className="mt-3 text-[13.5px]"><Link to="/info/faq" className="font-semibold text-brand hover:underline">{t("nav.faq")}</Link></p>
+            <p className="mt-3 text-[13.5px]"><Link to="/info/faq" className="font-semibold text-link hover:underline">{t("nav.faq")}</Link></p>
           </div>
           <MyTickets />
         </aside>

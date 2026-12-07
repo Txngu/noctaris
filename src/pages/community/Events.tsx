@@ -191,10 +191,10 @@ export function Events() {
                 <button onClick={() => { setType(ty); window.scrollTo({ top: 300, behavior: "smooth" }); }} className="group relative isolate flex h-[150px] w-full flex-col justify-end overflow-hidden rounded-tile p-4 text-left text-white shadow-tile">
                   <span className="absolute inset-0 -z-10" style={{ background: s.tile }} />
                   <LogoMark className="absolute -right-8 -top-8 -z-10 size-36 text-white opacity-15 transition-transform duration-700 group-hover:rotate-45" />
-                  <span className="absolute left-4 top-4 grid size-10 place-items-center rounded-full bg-white text-[#12122a]"><Icon className="size-5" /></span>
+                  <span className="absolute left-4 top-4 grid size-10 place-items-center rounded-full bg-white text-night"><Icon className="size-5" /></span>
                   <span className="text-[16px] font-bold">{t(`ev.${ty}`)}</span>
                   <span className="pr-10 text-[12.5px] leading-snug text-white/85">{t(`ev.${text}`)}</span>
-                  <span className="absolute bottom-4 right-4 grid size-8 place-items-center rounded-full bg-white text-[#12122a]"><LuArrowRight className="size-4" /></span>
+                  <span className="absolute bottom-4 right-4 grid size-8 place-items-center rounded-full bg-white text-night"><LuArrowRight className="size-4" /></span>
                 </button>
               </li>
             );
@@ -234,7 +234,7 @@ export function EventPage({ slug }: { slug: string }) {
 
   return (
     <div className="container-x py-8">
-      <Link to="/events" className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-brand hover:underline"><LuChevronLeft className="size-4" /> {t("ev.back")}</Link>
+      <Link to="/events" className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-link hover:underline"><LuChevronLeft className="size-4" /> {t("ev.back")}</Link>
       <div className="mt-4 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <article className="overflow-hidden rounded-tile border border-line bg-surface shadow-tile">
           <div className="relative h-56 md:h-72" style={{ background: s.tile }}>
@@ -244,8 +244,8 @@ export function EventPage({ slug }: { slug: string }) {
             <span className={cn("inline-flex items-center gap-1.5 rounded-[6px] px-2 py-1 text-[12px] font-bold", s.chip)}><Icon className="size-3.5" /> {t(`ev.${ev.type}`)}</span>
             <h1 className="mt-2 text-[30px] font-extrabold leading-tight tracking-tight">{pick(ev, "title", lang)}</h1>
             <dl className="mt-4 grid gap-3 text-[14px] sm:grid-cols-2">
-              <div className="flex gap-2"><LuCalendarDays className="mt-0.5 size-5 text-brand" /><div><dt className="text-muted">{t("ev.when")}</dt><dd className="font-semibold">{d.toLocaleDateString(loc(lang), { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, {time(ev.starts_at, lang)}{ev.ends_at ? ` – ${time(ev.ends_at, lang)}` : ""}</dd></div></div>
-              {ev.location && <div className="flex gap-2"><LuMapPin className="mt-0.5 size-5 text-brand" /><div><dt className="text-muted">{t("ev.where")}</dt><dd className="font-semibold">{ev.location.name}<br /><span className="font-normal text-muted">{[ev.location.address, ev.location.city].filter(Boolean).join(", ")}</span></dd></div></div>}
+              <div className="flex gap-2"><LuCalendarDays className="mt-0.5 size-5 text-link" /><div><dt className="text-muted">{t("ev.when")}</dt><dd className="font-semibold">{d.toLocaleDateString(loc(lang), { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, {time(ev.starts_at, lang)}{ev.ends_at ? ` – ${time(ev.ends_at, lang)}` : ""}</dd></div></div>
+              {ev.location && <div className="flex gap-2"><LuMapPin className="mt-0.5 size-5 text-link" /><div><dt className="text-muted">{t("ev.where")}</dt><dd className="font-semibold">{ev.location.name}<br /><span className="font-normal text-muted">{[ev.location.address, ev.location.city].filter(Boolean).join(", ")}</span></dd></div></div>}
             </dl>
             {pick(ev, "description", lang) && <p className="mt-5 whitespace-pre-line text-[15px] leading-relaxed text-ink/90">{pick(ev, "description", lang)}</p>}
           </div>

@@ -50,7 +50,7 @@ export function ReleasesBanner() {
   return (
     <section className="container-x">
       <div className="relative isolate grid overflow-hidden rounded-banner border border-line bg-[linear-gradient(100deg,#ffffff_0%,#fbf8ff_45%,#f1eaff_100%)] shadow-tile dark:bg-[linear-gradient(100deg,#14132a_0%,#1a1440_55%,#2a1766_100%)] md:min-h-[230px] md:grid-cols-[1fr_1.15fr]">
-        <LogoMark className="absolute -left-20 -top-24 -z-10 size-72 text-brand opacity-[0.05]" />
+        <LogoMark className="absolute -left-20 -top-24 -z-10 size-72 text-link opacity-[0.05]" />
         <div className="relative z-10 p-6 md:p-10 md:pr-0">
           <p className="kicker">{t("releases.kicker")}</p>
           <h2 className="mt-2 text-[28px] font-extrabold leading-tight tracking-tight md:text-[32px]">{t("releases.title")}</h2>

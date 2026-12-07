@@ -291,7 +291,28 @@ const fr: Dict = {
     duplicates: "Doubles",
     remove: "Retirer",
   },
+  palette: {
+    previewBar: "Aperçu des palettes",
+    preview: "Aperçu",
+    choose: "Choisir une palette",
+    live: "en ligne",
+    showLight: "Clair",
+    showDark: "Sombre",
+    end: "Quitter l’aperçu",
+  },
   bnd: {
+    searchBinders: "Chercher un classeur…",
+    viewAs: "Affichage",
+    listSort: {
+      updated: "Dernière modification",
+      name: "Nom A–Z",
+      created: "Plus récents",
+      progress: "Le plus complet",
+    },
+    view: {
+      grid: "Grille",
+      list: "Liste",
+    },
     addCards: "Ajouter des cartes",
     addCurrentPage: "Ajouter à la page actuelle (page {page})",
     addLabel: "Ajouter un titre",
@@ -580,6 +601,7 @@ const fr: Dict = {
       replaceLocked: "Déverrouille toutes les cartes et pages avant de remplacer le contenu.",
     },
     colors: {
+      theme: "Couleur du thème",
       navy: "Bleu foncé",
       slate: "Ardoise",
       charcoal: "Anthracite",

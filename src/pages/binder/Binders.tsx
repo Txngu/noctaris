@@ -1,7 +1,7 @@
 // "My binders": overview of every binder (collected / missing / capacity) and the Create binder window.
 // Master Set and Pokémon binders are only filled after the customer has reviewed the selection.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LuPlus, LuLoaderCircle, LuSearch, LuTrash2, LuLock, LuBookOpen, LuLayers, LuSparkles, LuSquareDashed, LuArrowLeft, LuCheck } from "react-icons/lu";
+import { LuPlus, LuLoaderCircle, LuSearch, LuTrash2, LuLock, LuBookOpen, LuLayers, LuSparkles, LuSquareDashed, LuArrowLeft, LuCheck, LuLayoutGrid, LuList } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
@@ -29,6 +29,16 @@ export function Binders() {
   const [err, setErr] = useState(false);
   const [creating, setCreating] = useState(false);
   const [del, setDel] = useState<BinderSummary | null>(null);
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState<"updated" | "name" | "created" | "progress">(() => (localStorage.getItem("noc-binders-sort") as "updated") || "updated");
+  const [view, setView] = useState<"grid" | "list">(() => (localStorage.getItem("noc-binders-view") === "list" ? "list" : "grid"));
+  useEffect(() => { try { localStorage.setItem("noc-binders-sort", sort); localStorage.setItem("noc-binders-view", view); } catch { /* ignore */ } }, [sort, view]);
+  const shown = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const pct = (b: BinderSummary) => (b.occupied ? (b.occupied - b.missing) / b.occupied : 0);
+    return (list ?? []).filter((b) => !s || b.name.toLowerCase().includes(s) || (b.description ?? "").toLowerCase().includes(s)).sort((a, b) =>
+      sort === "name" ? a.name.localeCompare(b.name) : sort === "created" ? b.created_at.localeCompare(a.created_at) : sort === "progress" ? pct(b) - pct(a) : b.updated_at.localeCompare(a.updated_at));
+  }, [list, q, sort]);
   const load = useCallback(() => {
     if (!supabase || !user) return;
     setErr(false);
@@ -52,7 +62,28 @@ export function Binders() {
         {err && <StateNotice kind="error" title={t("bnd.loadError")} action={<button onClick={load} className={button()}>{t("bnd.retry")}</button>} />}
         {!list && !err && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="h-[300px] animate-pulse rounded-tile bg-sunken" />)}</div>}
         {list && !list.length && <StateNotice kind="empty" title={t("bnd.noneYet")} text={t("bnd.noneYetText")} action={<button onClick={() => setCreating(true)} className={button()}><LuPlus className="size-4" />{t("bnd.create")}</button>} />}
-        {list && list.length > 0 && <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{list.map((b) => <BinderTile key={b.id} b={b} onDelete={() => setDel(b)} />)}</ul>}
+        {list && list.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <label className="relative min-w-[200px] flex-1 sm:max-w-[320px]">
+              <span className="sr-only">{t("bnd.searchBinders")}</span>
+              <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("bnd.searchBinders")} className={cn(field, "pl-9")} />
+            </label>
+            <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label={t("bnd.sortBy")} className="ml-auto h-10 rounded-[8px] border border-line bg-surface px-2.5 text-[14px]">
+              {(["updated", "name", "created", "progress"] as const).map((k) => <option key={k} value={k}>{t(`bnd.listSort.${k}`)}</option>)}
+            </select>
+            <div role="radiogroup" aria-label={t("bnd.viewAs")} className="flex rounded-[8px] border border-line bg-surface p-0.5">
+              {(["grid", "list"] as const).map((v) => (
+                <button key={v} role="radio" aria-checked={view === v} aria-label={t(`bnd.view.${v}`)} onClick={() => setView(v)} className={cn("grid size-9 place-items-center rounded-[6px]", view === v ? "bg-tint text-tint-ink" : "text-muted hover:text-ink")}>
+                  {v === "grid" ? <LuLayoutGrid className="size-4" /> : <LuList className="size-4" />}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {list && list.length > 0 && !shown.length && <p className="py-10 text-center text-muted">{t("bnd.noMatch")}</p>}
+        {shown.length > 0 && view === "grid" && <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{shown.map((b) => <BinderTile key={b.id} b={b} onDelete={() => setDel(b)} />)}</ul>}
+        {shown.length > 0 && view === "list" && <ul className="divide-y divide-line overflow-hidden rounded-tile border border-line bg-surface">{shown.map((b) => <BinderRow key={b.id} b={b} onDelete={() => setDel(b)} />)}</ul>}
       </div>
       {creating && limits && <CreateBinder limits={limits} onClose={() => setCreating(false)} onDone={(id) => navigate(`/binder/${id}`)} />}
       {del && (
@@ -61,6 +92,39 @@ export function Binders() {
       )}
     </>
   );
+}
+
+/** Unsaved work for this binder is kept in this browser (see useBinderEditor). */
+const hasUnsaved = (id: string) => { try { return !!localStorage.getItem(`noc-binder-draft-${id}`); } catch { return false; } };
+
+function BinderRow({ b, onDelete }: { b: BinderSummary; onDelete: () => void }) {
+  const { t } = useI18n();
+  const rel = useRelTime();
+  const collected = b.occupied - b.missing;
+  const pct = b.occupied ? Math.round((collected / b.occupied) * 100) : 0;
+  const r = rel(b.updated_at);
+  return (
+    <li className="flex items-center gap-3 px-4 py-3">
+      <span className="grid h-12 w-9 shrink-0 place-items-center overflow-hidden rounded-[4px]" style={{ background: COLORS[b.color] ?? COLORS.theme }}>
+        {(b.cover ?? b.preview[0]) ? <CardImage src={(b.cover ?? b.preview[0])!} alt="" fit="cover" className="size-full" /> : <LuBookOpen className="size-4 text-white/50" />}
+      </span>
+      <Link to={`/binder/${b.id}`} className="min-w-0 flex-1">
+        <span className="flex items-center gap-2"><b className="truncate text-[14.5px] hover:text-link">{b.name}</b>{hasUnsaved(b.id) && <UnsavedBadge />}</span>
+        <span className="block truncate text-[12.5px] text-muted">{b.description || `${b.cols}×${b.slots / b.cols} · ${t("bnd.pagesN", { n: b.pages })}`}</span>
+      </Link>
+      <span className="hidden w-[180px] sm:block">
+        <span className="flex justify-between text-[12px] text-muted"><span>{t("bnd.collectedOf", { a: collected, b: b.occupied })}</span><span>{pct}%</span></span>
+        <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-sunken"><span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} /></span>
+      </span>
+      <time dateTime={b.updated_at} title={r.exact} className="hidden w-[120px] text-right text-[12px] text-muted md:block">{t("bnd.updated", { when: r.rel })}</time>
+      <button onClick={onDelete} aria-label={t("bnd.deleteTitle", { name: b.name })} className="grid size-9 place-items-center rounded-[8px] text-sale hover:bg-sale/10"><LuTrash2 className="size-4" /></button>
+    </li>
+  );
+}
+
+function UnsavedBadge({ onDark }: { onDark?: boolean }) {
+  const { t } = useI18n();
+  return <span className={cn("flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold", onDark ? "bg-black/55 text-white" : "bg-low/15 text-low")}><span className="size-1.5 rounded-full bg-low" />{t("bnd.unsaved")}</span>;
 }
 
 function BinderTile({ b, onDelete }: { b: BinderSummary; onDelete: () => void }) {
@@ -72,23 +136,26 @@ function BinderTile({ b, onDelete }: { b: BinderSummary; onDelete: () => void })
   const r = rel(b.updated_at);
   return (
     <li className="group flex flex-col overflow-hidden rounded-tile border border-line bg-surface shadow-tile">
-      <Link to={`/binder/${b.id}`} className="relative block h-[150px] overflow-hidden" style={{ background: COLORS[b.color] ?? COLORS.navy }} aria-label={b.name}>
+      <Link to={`/binder/${b.id}`} className="relative block h-[150px] overflow-hidden" style={{ background: COLORS[b.color] ?? COLORS.theme }} aria-label={b.name}>
         {b.cover ? (
           <CardImage src={b.cover} alt="" fit="contain" className="absolute inset-0 m-auto h-[130px] w-auto drop-shadow-xl" />
         ) : b.preview.length ? (
           <span className="absolute inset-0 m-auto grid h-[130px] w-[100px] grid-cols-3 gap-[3px]">{b.preview.map((src, i) => <CardImage key={i} src={src} alt="" fit="cover" className="aspect-[63/88] w-full rounded-[2px]" />)}</span>
         ) : <span className="grid h-full place-items-center text-white/40"><LuBookOpen className="size-10" /></span>}
-        <span className="absolute left-2 top-2 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-semibold text-white">{b.cover ? t("bnd.thumbChosenShort") : t("bnd.thumbPreviewShort")}</span>
+        <span className="absolute left-2 top-2 flex flex-wrap gap-1.5">
+          {hasUnsaved(b.id) && <UnsavedBadge onDark />}
+          <span className="rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-semibold text-white">{b.cover ? t("bnd.thumbChosenShort") : t("bnd.thumbPreviewShort")}</span>
+        </span>
       </Link>
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-start gap-2">
-          <Link to={`/binder/${b.id}`} className="min-w-0 flex-1"><h2 className="truncate text-[16px] font-extrabold hover:text-brand">{b.name}</h2></Link>
+          <Link to={`/binder/${b.id}`} className="min-w-0 flex-1"><h2 className="truncate text-[16px] font-extrabold hover:text-link">{b.name}</h2></Link>
           <span className="flex items-center gap-1 rounded-full bg-sunken px-2 py-0.5 text-[11px] font-semibold text-muted"><LuLock className="size-3" />{t("bnd.private")}</span>
         </div>
         {b.description && <p className="mt-1 line-clamp-2 text-[13px] text-muted">{b.description}</p>}
         <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-[12px]">
-          <div className="rounded-[8px] bg-sunken py-1.5"><dt className="text-muted">{t("bnd.collected")}</dt><dd className="text-[15px] font-bold text-[#15803d]">{collected}</dd></div>
-          <div className="rounded-[8px] bg-sunken py-1.5"><dt className="text-muted">{t("bnd.missingLabel")}</dt><dd className="text-[15px] font-bold text-[#b91c1c]">{b.missing}</dd></div>
+          <div className="rounded-[8px] bg-sunken py-1.5"><dt className="text-muted">{t("bnd.collected")}</dt><dd className="text-[15px] font-bold text-ok">{collected}</dd></div>
+          <div className="rounded-[8px] bg-sunken py-1.5"><dt className="text-muted">{t("bnd.missingLabel")}</dt><dd className="text-[15px] font-bold text-sale">{b.missing}</dd></div>
           <div className="rounded-[8px] bg-sunken py-1.5"><dt className="text-muted">{t("bnd.capacity")}</dt><dd className="text-[15px] font-bold">{cap}</dd></div>
         </dl>
         <p className="mt-3 flex justify-between text-[12px] text-muted"><span>{t("bnd.collectedOf", { a: collected, b: b.occupied })}</span><span>{pct}%</span></p>
@@ -99,7 +166,7 @@ function BinderTile({ b, onDelete }: { b: BinderSummary; onDelete: () => void })
         </p>
         <div className="mt-3 flex gap-2">
           <ButtonLink to={`/binder/${b.id}`} size="sm" className="flex-1">{t("bnd.open")}</ButtonLink>
-          <button onClick={onDelete} aria-label={t("bnd.deleteTitle", { name: b.name })} className={cn(button({ variant: "outline", size: "sm" }), "text-[#b91c1c]")}><LuTrash2 className="size-4" /></button>
+          <button onClick={onDelete} aria-label={t("bnd.deleteTitle", { name: b.name })} className={cn(button({ variant: "outline", size: "sm" }), "text-sale")}><LuTrash2 className="size-4" /></button>
         </div>
       </div>
     </li>
@@ -152,7 +219,7 @@ function CreateBinder({ limits, onClose, onDone }: { limits: Limits; onClose: ()
       const b = await createBinder3(supabase, { name: name.trim(), description: desc.trim(), kind });
       if (kind !== "custom") {
         const draft: Draft = {
-          name: name.trim(), description: desc.trim(), color: "navy", cols: 3, slots: 9, pages, options: DEFAULT_OPTS, page_meta: [],
+          name: name.trim(), description: desc.trim(), color: "theme", cols: 3, slots: 9, pages, options: DEFAULT_OPTS, page_meta: [],
           items: plan.copies.map((c, i) => ({ pos: i, card_id: c.card.id, variant: c.variant, lang: lng, missing: false, flipped: false, locked: false })),
         };
         try {
@@ -171,7 +238,7 @@ function CreateBinder({ limits, onClose, onDone }: { limits: Limits; onClose: ()
 
   const kindBtn = (k: Kind, icon: React.ReactNode) => (
     <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k} className={cn("flex items-start gap-3 rounded-[10px] border p-3 text-left", kind === k ? "border-brand bg-tint/40" : "border-line hover:border-brand/40")}>
-      <span className="mt-0.5 text-brand [&_svg]:size-5">{icon}</span>
+      <span className="mt-0.5 text-link [&_svg]:size-5">{icon}</span>
       <span><b className="block text-[14px]">{t(`bnd.kind.${k}`)}</b><span className="text-[12.5px] text-muted">{t(`bnd.kind.${k}Hint`)}</span></span>
     </button>
   );
@@ -251,13 +318,13 @@ function CreateBinder({ limits, onClose, onDone }: { limits: Limits; onClose: ()
                 <div className="flex flex-wrap gap-2">
                   {VARIANTS.filter((v) => counts[v] > 0).map((v) => (
                     <label key={v} className="flex cursor-pointer items-center gap-2 rounded-[9px] border border-line px-3 py-1.5 text-[13.5px]">
-                      <input type="checkbox" checked={variants.includes(v)} onChange={(e) => setVariants((cur) => (e.target.checked ? [...cur, v] : cur.filter((x) => x !== v)))} className="size-4 accent-[#6d3bf5]" />
+                      <input type="checkbox" checked={variants.includes(v)} onChange={(e) => setVariants((cur) => (e.target.checked ? [...cur, v] : cur.filter((x) => x !== v)))} className="size-4 accent-brand" />
                       {t(`bnd.var.${v}`)} <span className="text-muted">({counts[v]})</span>
                     </label>
                   ))}
                 </div>
               )}
-              {plan.noData > 0 && <p className="mt-1.5 text-[12px] text-[#b45309]">{t("bnd.variantsNoData", { n: plan.noData })}</p>}
+              {plan.noData > 0 && <p className="mt-1.5 text-[12px] text-low">{t("bnd.variantsNoData", { n: plan.noData })}</p>}
             </div>
           )}
         </div>

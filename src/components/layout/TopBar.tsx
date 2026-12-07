@@ -13,7 +13,7 @@ export function TopBar() {
   const amount = `${formatPrice(s.free_shipping_from_cents, lang).replace(/[,.]00/, "")} (${s.free_shipping_label})`;
 
   return (
-    <div className="bg-topbar text-white dark:bg-[#0f0d22] dark:border-b dark:border-line">
+    <div className="bg-topbar text-white dark:border-b dark:border-line">
       <div className="container-x flex h-9 items-center gap-6 text-[12.5px] font-medium md:h-10 md:text-[13px]">
         <p className="flex min-w-0 items-center gap-2 truncate">
           <LuTruck className="size-4 shrink-0 opacity-90" />

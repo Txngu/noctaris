@@ -24,7 +24,7 @@ export function AddToBinder({ cardId, lang: cardLang = "" }: { cardId: number; l
   }, [user]);
   if (!user || !binders) return null;
   if (!binders.length) {
-    return <p className="text-[13px] text-muted"><LuBookOpen className="mr-1 inline size-4" /> <Link to="/binder" className="font-semibold text-brand hover:underline">{t("binder.createFirst")}</Link></p>;
+    return <p className="text-[13px] text-muted"><LuBookOpen className="mr-1 inline size-4" /> <Link to="/binder" className="font-semibold text-link hover:underline">{t("binder.createFirst")}</Link></p>;
   }
   const add = async () => {
     if (!supabase || !pick) return;

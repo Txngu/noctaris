@@ -47,7 +47,7 @@ function GameTile({ id, stats }: { id: TcgGame; stats?: GameStats }) {
           <span>
             {stats?.last_sync ? t("db.updated", { date: formatDate(stats.last_sync, lang) ?? "" }) : ""}
           </span>
-          <span className="grid size-9 place-items-center rounded-full bg-white text-[#12122a] transition-transform group-hover:translate-x-0.5">
+          <span className="grid size-9 place-items-center rounded-full bg-white text-night transition-transform group-hover:translate-x-0.5">
             <LuArrowRight className="size-4" />
           </span>
         </span>
@@ -66,11 +66,11 @@ export function DbHome() {
   return (
     <>
       <section className="relative isolate overflow-hidden border-b border-line bg-[radial-gradient(80%_120%_at_85%_20%,#efe6ff_0%,#faf9fd_60%)] dark:bg-[radial-gradient(70%_120%_at_85%_20%,#2a1766_0%,#0b0a16_65%)]">
-        <LogoMark className="absolute -right-24 top-1/2 -z-10 size-[440px] -translate-y-1/2 text-brand opacity-[0.07]" />
+        <LogoMark className="absolute -right-24 top-1/2 -z-10 size-[440px] -translate-y-1/2 text-link opacity-[0.07]" />
         <div className="container-x py-12 md:py-16">
           <p className="kicker">{t("db.kicker")}</p>
           <h1 className="display mt-3 text-[40px] sm:text-[52px]">
-            {t("db.title1")} <span className="text-brand dark:text-[#a98bff]">{t("db.title2")}</span>
+            {t("db.title1")} <span className="text-link dark:text-link">{t("db.title2")}</span>
           </h1>
           <p className="mt-4 max-w-xl text-[16px] leading-relaxed text-muted">{t("db.intro")}</p>
           {user && (

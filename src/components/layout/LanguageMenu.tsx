@@ -45,7 +45,7 @@ export function LanguageMenu() {
                   <span className="mr-2 font-semibold text-muted">{l.toUpperCase()}</span>
                   {LABEL[l]}
                 </span>
-                {l === lang && <LuCheck className="size-4 text-brand" />}
+                {l === lang && <LuCheck className="size-4 text-link" />}
               </button>
             </li>
           ))}

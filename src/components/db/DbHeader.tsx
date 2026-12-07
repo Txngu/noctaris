@@ -17,12 +17,12 @@ export function DbHeader({ crumbs, title, children, side }: { crumbs: Crumb[]; t
     <header className="border-b border-line bg-surface">
       <div className="container-x py-6 md:py-8">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-[13px] text-muted">
-          <Link to="/" className="hover:text-brand">Noctaris</Link>
+          <Link to="/" className="hover:text-link">Noctaris</Link>
           {crumbs.map((c, i) => (
             <span key={i} className="flex items-center gap-1">
               <LuChevronRight className="size-3.5 text-faint" />
               {c.to ? (
-                <Link to={c.to} className="hover:text-brand">{c.label}</Link>
+                <Link to={c.to} className="hover:text-link">{c.label}</Link>
               ) : (
                 <span className="text-ink" aria-current="page">{c.label}</span>
               )}

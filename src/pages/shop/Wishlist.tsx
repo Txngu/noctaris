@@ -110,7 +110,7 @@ function CardWishes() {
           {sets.map(([id, n]) => <option key={id} value={id}>{n}</option>)}
         </select>
         <label className="flex h-10 items-center gap-2 rounded-[8px] border border-line px-3 text-[13px] font-semibold">
-          <input type="checkbox" checked={onlyStock} onChange={(e) => setOnlyStock(e.target.checked)} className="size-4 accent-[#6d3bf5]" /> {t("wish.onlyInShop")}
+          <input type="checkbox" checked={onlyStock} onChange={(e) => setOnlyStock(e.target.checked)} className="size-4 accent-brand" /> {t("wish.onlyInShop")}
         </label>
       </div>
       <p className="mt-3 text-[13.5px] text-muted">{t("wish.cardsCount", { n: list.length })} · {t("wish.inShopCount", { n: list.filter((w) => data!.offers.has(w.card_id)).length })}</p>
@@ -123,7 +123,7 @@ function CardWishes() {
             <li key={w.card_id} className="flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap">
               <Link to={`/karten/karte/${w.card_id}`} className="shrink-0"><CardImage src={w.card.image_small} alt="" fit="cover" className="h-[70px] w-[50px] rounded-[4px]" /></Link>
               <div className="min-w-0 flex-1">
-                <Link to={`/karten/karte/${w.card_id}`} className="block truncate text-[14.5px] font-bold hover:text-brand">{localName(w.card, lang)}</Link>
+                <Link to={`/karten/karte/${w.card_id}`} className="block truncate text-[14.5px] font-bold hover:text-link">{localName(w.card, lang)}</Link>
                 <p className="truncate text-[12.5px] text-muted">{t(`games.${w.card.game}`)} · {localName(w.card.set, lang)} · #{w.card.number}{w.card.rarity ? ` · ${term("rarity", w.card.rarity, lang, w.card.game)}` : ""}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                   {cheapest ? (
@@ -172,7 +172,7 @@ export function Wishlist() {
         <>
         <div role="tablist" className="mb-6 flex gap-2 border-b border-line">
           {([["cards", t("wish.tabCards"), "/wunschliste"], ["products", `${t("wish.tabProducts")}${wishlist.length ? ` (${wishlist.length})` : ""}`, "/wunschliste?tab=produkte"]] as const).map(([k, label, to]) => (
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => navigate(to)} className={cn("relative flex items-center gap-2 px-1 pb-3 text-[15px] font-bold", tab === k ? "text-brand" : "text-muted hover:text-ink")}>
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => navigate(to)} className={cn("relative flex items-center gap-2 px-1 pb-3 text-[15px] font-bold", tab === k ? "text-link" : "text-muted hover:text-ink")}>
               {k === "cards" ? <LuHeart className="size-4" /> : <LuShoppingBag className="size-4" />} {label}
               {tab === k && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-brand" />}
             </button>

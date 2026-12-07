@@ -291,7 +291,28 @@ const en: Dict = {
     duplicates: "Duplicates",
     remove: "Remove",
   },
+  palette: {
+    previewBar: "Palette preview",
+    preview: "Preview",
+    choose: "Choose a palette",
+    live: "live",
+    showLight: "Light",
+    showDark: "Dark",
+    end: "End preview",
+  },
   bnd: {
+    searchBinders: "Search binders…",
+    viewAs: "View",
+    listSort: {
+      updated: "Last modified",
+      name: "Name A–Z",
+      created: "Newest first",
+      progress: "Most collected",
+    },
+    view: {
+      grid: "Grid",
+      list: "List",
+    },
     addCards: "Add cards",
     addCurrentPage: "Add to current page (page {page})",
     addLabel: "Add label",
@@ -580,6 +601,7 @@ const en: Dict = {
       replaceLocked: "Unlock all cards and pages before replacing the binder content.",
     },
     colors: {
+      theme: "Theme colour",
       navy: "Dark blue",
       slate: "Slate",
       charcoal: "Charcoal",

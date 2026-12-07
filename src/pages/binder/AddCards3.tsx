@@ -45,7 +45,7 @@ export function AddCards3(p: {
     </button>
   );
   return (
-    <div role="dialog" aria-modal="true" aria-label={t("bnd.addCards")} className="fixed inset-0 z-[78] grid place-items-center bg-[#0b0a16]/70 p-0 text-ink backdrop-blur-[2px] sm:p-4" onClick={p.onClose}>
+    <div role="dialog" aria-modal="true" aria-label={t("bnd.addCards")} className="fixed inset-0 z-[78] grid place-items-center bg-night/70 p-0 text-ink backdrop-blur-[2px] sm:p-4" onClick={p.onClose}>
       <div className="anim-pop flex h-[100dvh] w-full max-w-[1240px] flex-col overflow-hidden bg-surface shadow-pop sm:h-[94dvh] sm:rounded-[16px]" onClick={(e) => e.stopPropagation()}>
         <header className="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
           <h2 className="flex-1 text-[17px] font-extrabold">{t("bnd.addCards")}</h2>
@@ -145,7 +145,7 @@ function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
       <label className="block font-semibold">{t("bnd.f.artist")}<input value={f.artist} onChange={(e) => setF({ ...f, artist: e.target.value })} placeholder={t("bnd.artistPh")} className={cn(field, "mt-1 font-normal")} /></label>
       <label className="block font-semibold">{t("bnd.f.set")}<select value={f.set_id ?? ""} onChange={(e) => setF({ ...f, set_id: e.target.value ? Number(e.target.value) : null })} className={cn(field, "mt-1 font-normal")}><option value="">{t("bnd.all")}</option>{sets.map((s) => <option key={s.id} value={s.id}>{s.name_noctaris ?? s.name}</option>)}</select></label>
       <Switch checked={persist} onChange={setPersist} label={t("bnd.keepFilters")} />
-      <button onClick={() => { setF(NO_FILTERS); setQInput(""); }} className="flex items-center gap-1.5 font-semibold text-brand hover:underline"><LuRotateCcw className="size-3.5" />{t("bnd.resetFilters")}</button>
+      <button onClick={() => { setF(NO_FILTERS); setQInput(""); }} className="flex items-center gap-1.5 font-semibold text-link hover:underline"><LuRotateCcw className="size-3.5" />{t("bnd.resetFilters")}</button>
     </div>
   );
 
@@ -185,7 +185,7 @@ function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
                     <p className="mt-2 line-clamp-1 text-[13.5px] font-bold" title={name}>{name}</p>
                     <p className="line-clamp-1 text-[12px] text-muted">{c.set_name}</p>
                     <p className="flex items-center justify-between gap-2 text-[12px] text-muted"><span>#{c.number}{c.set_total ? `/${c.set_total}` : ""}</span><span className="truncate">{c.rarity}</span></p>
-                    <p className="mt-0.5 h-5 text-[13px] font-bold text-[#15803d]">{price ? formatPrice(price.price_cents, lang) : ""}</p>
+                    <p className="mt-0.5 h-5 text-[13px] font-bold text-ok">{price ? formatPrice(price.price_cents, lang) : ""}</p>
                     {vs.length > 1 && (
                       <select value={v} onChange={(e) => setVariantOf((m) => new Map(m).set(c.id, e.target.value as Variant))} aria-label={t("bnd.f.variant")} className="mt-1 h-8 rounded-[7px] border border-line bg-surface px-1.5 text-[12.5px]">
                         {vs.map((x) => <option key={x} value={x}>{t(`bnd.var.${x}`)}</option>)}
@@ -214,7 +214,7 @@ function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
       </div>
       <footer className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
         <div className="w-full sm:w-auto sm:min-w-[260px]"><Switch checked={p.addCurrentPage} onChange={p.setAddCurrentPage} label={t("bnd.addCurrentPage", { page: p.curPage + 1 })} /></div>
-        {msg && <span role="status" className="text-[13px] font-semibold text-[#15803d]">{msg}</span>}
+        {msg && <span role="status" className="text-[13px] font-semibold text-ok">{msg}</span>}
         <span className="ml-auto text-[13px] text-muted">{t("bnd.selected", { n: count })}</span>
         <button disabled={!count} onClick={() => setSel(new Map())} className={button({ variant: "ghost", size: "sm" })}>{t("bnd.clearSel")}</button>
         <button disabled={!count} onClick={toTray} className={button({ variant: "outline", size: "sm" })}><LuInbox className="size-4" />{t("bnd.toTray")}</button>
@@ -304,7 +304,7 @@ function SetConfig(p: Parameters<typeof AddCards3>[0] & { lng: Lang; set: SetRow
   const apply = () => { if (p.onApplySet(plan, placement, placement === "replace" ? 0 : buffer, name, p.lng)) p.onClose(); };
   const radio = (k: Ops.Placement) => (
     <label key={k} className={cn("flex cursor-pointer gap-3 rounded-[10px] border p-3", placement === k ? "border-brand bg-tint/40" : "border-line")}>
-      <input type="radio" name="placement" checked={placement === k} onChange={() => { setPlacement(k); setSure(false); }} className="mt-1 accent-[#6d3bf5]" />
+      <input type="radio" name="placement" checked={placement === k} onChange={() => { setPlacement(k); setSure(false); }} className="mt-1 accent-brand" />
       <span><b className="block text-[14px]">{t(`bnd.place.${k}`)}</b><span className="text-[12.5px] text-muted">{t(`bnd.place.${k}Hint`)}</span></span>
     </label>
   );
@@ -326,13 +326,13 @@ function SetConfig(p: Parameters<typeof AddCards3>[0] & { lng: Lang; set: SetRow
               <div className="space-y-1.5">
                 {VARIANTS.filter((v) => counts[v] > 0).map((v) => (
                   <label key={v} className="flex cursor-pointer items-center gap-3 rounded-[9px] border border-line px-3 py-2">
-                    <input type="checkbox" checked={variants.includes(v)} onChange={(e) => setVariants((cur) => (e.target.checked ? [...cur, v] : cur.filter((x) => x !== v)))} className="size-4 accent-[#6d3bf5]" />
+                    <input type="checkbox" checked={variants.includes(v)} onChange={(e) => setVariants((cur) => (e.target.checked ? [...cur, v] : cur.filter((x) => x !== v)))} className="size-4 accent-brand" />
                     <span className="flex-1 text-[14px] font-semibold">{t(`bnd.var.${v}`)}</span><span className="text-[12.5px] text-muted">{t("bnd.nCards", { n: counts[v] })}</span>
                   </label>
                 ))}
               </div>
               <p className="mt-2 text-[12px] text-muted">{t("bnd.variantsHint")}</p>
-              {plan.noData > 0 && <p className="mt-1 text-[12px] text-[#b45309]">{t("bnd.variantsNoData", { n: plan.noData })}</p>}
+              {plan.noData > 0 && <p className="mt-1 text-[12px] text-low">{t("bnd.variantsNoData", { n: plan.noData })}</p>}
             </div>
             <div>
               <h4 className="mb-2 text-[13px] font-extrabold uppercase tracking-wide text-muted">{t("bnd.placement")}</h4>
@@ -359,7 +359,7 @@ function SetConfig(p: Parameters<typeof AddCards3>[0] & { lng: Lang; set: SetRow
             {line(t("bnd.capAfter"), `${imp.capacityAfter} (${t("bnd.pagesN", { n: imp.pagesAfter })})`, true)}
             {over && <p className="mt-3 rounded-[9px] bg-sale/10 p-3 text-[13px] text-sale">{t("bnd.overLimit", { cards: p.limits.binder_max_cards, pages: p.limits.binder_max_pages })}</p>}
             {placement === "replace" && p.draft.items.length > 0 && (
-              <label className="mt-3 flex items-start gap-2 rounded-[9px] border border-[#fca5a5] bg-[#fef2f2] p-3 text-[13px] text-[#991b1b] dark:bg-[#450a0a] dark:text-[#fecaca]">
+              <label className="mt-3 flex items-start gap-2 rounded-[9px] border border-sale-soft bg-sale/10 p-3 text-[13px] text-sale dark:bg-sale/20 dark:text-sale-soft">
                 <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} className="mt-0.5 size-4" />{t("bnd.replaceWarn", { n: p.draft.items.length })}
               </label>
             )}
@@ -402,7 +402,7 @@ function TrayTab(p: Parameters<typeof AddCards3>[0]) {
                 <b className="w-6 text-center text-[13px]">{x.qty}</b>
                 <button onClick={() => tray.setQty(x, x.qty + 1)} aria-label={t("bnd.more")} className="grid size-8 place-items-center"><LuPlus className="size-3.5" /></button>
               </span>
-              <button onClick={() => tray.setQty(x, 0)} aria-label={t("bnd.remove")} className="grid size-8 place-items-center rounded-full text-[#b91c1c] hover:bg-[#fef2f2]"><LuTrash2 className="size-4" /></button>
+              <button onClick={() => tray.setQty(x, 0)} aria-label={t("bnd.remove")} className="grid size-8 place-items-center rounded-full text-sale hover:bg-sale/10"><LuTrash2 className="size-4" /></button>
             </li>
           ))}
         </ul>

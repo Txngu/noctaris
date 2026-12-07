@@ -75,7 +75,7 @@ function Col({ title, links }: { title: string; links: [string, string][] }) {
       <ul className="mt-3 space-y-2">
         {links.map(([label, to]) => (
           <li key={to}>
-            <Link to={to} className="text-[13.5px] text-muted transition-colors hover:text-brand">
+            <Link to={to} className="text-[13.5px] text-muted transition-colors hover:text-link">
               {t(label)}
             </Link>
           </li>
@@ -96,7 +96,7 @@ export function Footer() {
   const { t } = useI18n();
   const socials = SOCIAL.filter(([k]) => SITE.social[k]);
   return (
-    <footer className="mt-16 border-t border-line bg-surface">
+    <footer className="on-night mt-16">
       <div className="container-x grid grid-cols-2 gap-x-6 gap-y-10 py-12 md:grid-cols-3 lg:grid-cols-[1.5fr_1fr_1fr_1fr_1.6fr] lg:gap-8">
         <div className="col-span-2 max-w-sm md:col-span-3 lg:col-span-1">
           <Logo />
@@ -147,7 +147,7 @@ export function Footer() {
                       target="_blank"
                       rel="noreferrer"
                       aria-label={label}
-                      className="grid size-10 place-items-center rounded-lg text-ink transition hover:bg-sunken hover:text-brand"
+                      className="grid size-10 place-items-center rounded-lg text-ink transition hover:bg-sunken hover:text-link"
                     >
                       {icon}
                     </a>

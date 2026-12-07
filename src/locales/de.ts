@@ -294,7 +294,28 @@ const de = {
     duplicates: "Doppelte",
     remove: "Entfernen",
   },
+  palette: {
+    previewBar: "Paletten-Vorschau",
+    preview: "Vorschau",
+    choose: "Palette wählen",
+    live: "live",
+    showLight: "Hell",
+    showDark: "Dunkel",
+    end: "Vorschau beenden",
+  },
   bnd: {
+    searchBinders: "Binder suchen …",
+    viewAs: "Ansicht",
+    listSort: {
+      updated: "Zuletzt geändert",
+      name: "Name A–Z",
+      created: "Neueste zuerst",
+      progress: "Am meisten gesammelt",
+    },
+    view: {
+      grid: "Raster",
+      list: "Liste",
+    },
     addCards: "Karten hinzufügen",
     addCurrentPage: "Auf aktuelle Seite legen (Seite {page})",
     addLabel: "Titel hinzufügen",
@@ -583,6 +604,7 @@ const de = {
       replaceLocked: "Entsperre alle Karten und Seiten, bevor du den Inhalt ersetzt.",
     },
     colors: {
+      theme: "Theme-Farbe",
       navy: "Dunkelblau",
       slate: "Schiefer",
       charcoal: "Anthrazit",

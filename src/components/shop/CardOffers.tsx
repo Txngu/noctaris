@@ -43,7 +43,7 @@ function PhotoButton({ offer, label }: { offer: Product; label: string }) {
       <button
         onClick={() => setOpen(true)}
         aria-label={`${t("pdp.photo")}: ${label}`}
-        className="grid size-9 place-items-center rounded-[8px] border border-line bg-surface text-brand transition hover:border-brand/50 hover:bg-tint"
+        className="grid size-9 place-items-center rounded-[8px] border border-line bg-surface text-link transition hover:border-brand/50 hover:bg-tint"
       >
         <LuCamera className="size-[18px]" />
       </button>
@@ -55,7 +55,7 @@ function PhotoButton({ offer, label }: { offer: Product; label: string }) {
         </span>
       </span>
       {open && (
-        <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-[70] grid place-items-center bg-[#0b0a16]/90 p-4" onClick={() => setOpen(false)}>
+        <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-[70] grid place-items-center bg-night/90 p-4" onClick={() => setOpen(false)}>
           <button aria-label={t("header.close")} className="absolute right-4 top-4 grid size-11 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20">
             <LuX className="size-6" />
           </button>
@@ -106,7 +106,7 @@ export function OwnedBadge({ owned, long = false }: { owned: boolean; long?: boo
       className={cn(
         "mt-1 flex w-fit items-center gap-1 rounded-[6px] px-1.5 py-0.5 font-semibold",
         long ? "text-[13px]" : "text-[11px]",
-        owned ? "bg-ok/12 text-ok" : "bg-[#f59e0b]/12 text-[#b45309] dark:text-low",
+        owned ? "bg-ok/12 text-ok" : "bg-low/12 text-low dark:text-low",
       )}
     >
       {owned ? <LuCheck className="size-3.5" /> : <LuCircleDashed className="size-3.5" />}
@@ -132,7 +132,7 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
   if (q.status === "error") {
     return (
       <div className="rounded-tile border border-line bg-surface p-5 text-[13.5px] text-muted">
-        {t("state.error")} <button onClick={q.retry} className="font-semibold text-brand hover:underline">{t("state.retry")}</button>
+        {t("state.error")} <button onClick={q.retry} className="font-semibold text-link hover:underline">{t("state.retry")}</button>
       </div>
     );
   }
@@ -197,7 +197,7 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
             <thead>
               <tr className="text-[11.5px] uppercase tracking-wide text-faint">
                 <th className="border-b border-line pb-2 font-semibold">{t("pdp.colLang")}</th>
-                <th className="border-b border-line pb-2 font-semibold"><Link to="/zustaende" className="underline decoration-dotted underline-offset-2 hover:text-brand">{t("pdp.colCond")}</Link></th>
+                <th className="border-b border-line pb-2 font-semibold"><Link to="/zustaende" className="underline decoration-dotted underline-offset-2 hover:text-link">{t("pdp.colCond")}</Link></th>
                 <th className="hidden border-b border-line pb-2 font-semibold sm:table-cell">{t("finish.label")}</th>
                 <th className="border-b border-line pb-2 text-center font-semibold">{t("pdp.colPhoto")}</th>
                 <th className="border-b border-line pb-2 text-right font-semibold">{t("pdp.colPrice")}</th>
@@ -215,7 +215,7 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
                 const current = o.id === currentId;
                 const stock = (
                   <>
-                    <span className={cn("text-[12.5px] font-semibold", a === "sold_out" ? "text-sale" : a === "low" ? "text-[#b45309] dark:text-low" : "text-ok")}>
+                    <span className={cn("text-[12.5px] font-semibold", a === "sold_out" ? "text-sale" : a === "low" ? "text-low dark:text-low" : "text-ok")}>
                       {a === "sold_out" ? t("pdp.soldOut") : a === "preorder" ? t("pdp.preorder") : a === "coming_soon" ? t("pdp.comingSoon") : t("pdp.pieces", { n: o.stock })}
                     </span>
                     {inCart > 0 && <span className="block text-[11.5px] text-muted">{inCart} × {t("header.cart")}</span>}
@@ -231,13 +231,13 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
                       {my.signedIn && l && <OwnedBadge owned={my.ownedIn(cardId, langKey(l)) > 0} />}
                     </td>
                     <td className="border-b border-line py-2.5 pr-3 font-semibold" title={o.condition ? t(`pdp.cond${o.condition}`) : undefined}>
-                      <Link to="/zustaende" className="hover:text-brand">{cond}</Link>
+                      <Link to="/zustaende" className="hover:text-link">{cond}</Link>
                       <span className="mt-0.5 block sm:hidden"><FinishBadge finish={finishOf(o.variant)} label={o.variant} /></span>
                     </td>
                     <td className="hidden border-b border-line py-2.5 pr-3 sm:table-cell"><FinishBadge finish={finishOf(o.variant)} label={o.variant} /></td>
                     <td className="border-b border-line py-2.5 text-center"><PhotoButton offer={o} label={label} /></td>
                     <td className="border-b border-line py-2.5 text-right">
-                      <Link to={`/produkt/${o.slug}`} className="font-extrabold hover:text-brand">{formatPrice(o.price_cents, lang)}</Link>
+                      <Link to={`/produkt/${o.slug}`} className="font-extrabold hover:text-link">{formatPrice(o.price_cents, lang)}</Link>
                       <span className="block sm:hidden">{stock}</span>
                     </td>
                     <td className="hidden border-b border-line py-2.5 pl-4 sm:table-cell">{stock}</td>
@@ -249,7 +249,7 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
           </table>
         </div>
       )}
-      {offers.length > 0 && <p className="mt-3 text-[12px] text-faint">{t("pdp.photoNote")} <Link to="/zustaende" className="font-semibold text-brand hover:underline">{t("cond.howWeGrade")}</Link></p>}
+      {offers.length > 0 && <p className="mt-3 text-[12px] text-faint">{t("pdp.photoNote")} <Link to="/zustaende" className="font-semibold text-link hover:underline">{t("cond.howWeGrade")}</Link></p>}
     </section>
   );
 }

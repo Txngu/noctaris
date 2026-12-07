@@ -88,7 +88,7 @@ function SetTile({ set, owned, inStock }: { set: TcgSet; owned?: number; inStock
       <span className="flex items-start gap-2 px-3.5 pt-3">
         {set.symbol_url && <img src={set.symbol_url} alt="" loading="lazy" className="mt-0.5 h-4 w-5 shrink-0 object-contain" onError={(e) => (e.currentTarget.style.display = "none")} />}
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-[14.5px] font-bold leading-snug group-hover:text-brand">{localName(set, lang)}</span>
+          <span className="line-clamp-2 text-[14.5px] font-bold leading-snug group-hover:text-link">{localName(set, lang)}</span>
           {unofficial && <span title={t("db.noctarisNameLong")} className="mt-0.5 block truncate text-[11.5px] text-faint">{set.name} · <span className="font-semibold">{t("db.noctarisName")}</span></span>}
           {untranslated && <AsSetNameNote set={set} lang={lang} className="mt-1" />}
         </span>
@@ -103,7 +103,7 @@ function SetTile({ set, owned, inStock }: { set: TcgSet; owned?: number; inStock
       </span>
       <span className="mt-auto px-3.5 pb-3.5 pt-2.5">
         {completeness === "partial" && (
-          <span className="mb-2 inline-flex rounded-[6px] bg-low/15 px-2 py-0.5 text-[11px] font-bold text-[#a16207] dark:text-low">
+          <span className="mb-2 inline-flex rounded-[6px] bg-low/15 px-2 py-0.5 text-[11px] font-bold text-low dark:text-low">
             {t("db.incomplete", { a: set.cards_available, b: expected ?? "?" })}
           </span>
         )}

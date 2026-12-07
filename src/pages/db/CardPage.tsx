@@ -79,7 +79,7 @@ function CollectionBox({ cardId, langs }: { cardId: number; langs: string[] }) {
         <button
           onClick={() => my.toggleWant(cardId)}
           aria-pressed={wanted}
-          className={cn(button({ variant: "outline", size: "sm" }), wanted && "border-brand/50 text-brand")}
+          className={cn(button({ variant: "outline", size: "sm" }), wanted && "border-brand/50 text-link")}
         >
           <LuHeart className={cn("size-4", wanted && "fill-brand")} />
           {wanted ? t("db.wanted") : t("db.markWanted")}
@@ -135,7 +135,7 @@ function CollectionBox({ cardId, langs }: { cardId: number; langs: string[] }) {
           {CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
         </Select>
         <label className="flex h-11 items-center gap-2 rounded-[8px] border border-line px-3 text-[14px] font-medium">
-          <input type="checkbox" checked={foil} onChange={(e) => setFoil(e.target.checked)} className="size-4 accent-[#6d3bf5]" />
+          <input type="checkbox" checked={foil} onChange={(e) => setFoil(e.target.checked)} className="size-4 accent-brand" />
           {t("db.foil")}
         </label>
         <button
@@ -145,7 +145,7 @@ function CollectionBox({ cardId, langs }: { cardId: number; langs: string[] }) {
           <LuPlus className="size-4" /> {t("db.add")}
         </button>
       </div>
-      <Link to="/zustaende" className="mt-2 inline-block text-[12.5px] font-semibold text-brand hover:underline">{t("cond.whichMine")}</Link>
+      <Link to="/zustaende" className="mt-2 inline-block text-[12.5px] font-semibold text-link hover:underline">{t("cond.whichMine")}</Link>
       {my.error && <p className="mt-2 text-[12.5px] text-sale">{t("db.saveError")}</p>}
       <div className="mt-4 border-t border-line pt-4"><AddToBinder cardId={cardId} /></div>
     </div>
@@ -194,7 +194,7 @@ export function CardPage({ id }: { id: number }) {
         title={name}
       >
         <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-muted">
-          {set && <Link to={`/karten/set/${set.id}`} className="font-semibold text-brand hover:underline">{localName(set, lang)}</Link>}
+          {set && <Link to={`/karten/set/${set.id}`} className="font-semibold text-link hover:underline">{localName(set, lang)}</Link>}
           {card.number && <span>#{card.number}</span>}
           {card.rarity && <span>{term("rarity", card.rarity, lang, card.game)}</span>}
           {card.category && <span>{term("category", card.category, lang, card.game)}</span>}

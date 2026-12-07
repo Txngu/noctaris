@@ -86,7 +86,7 @@ function ConMap({ items, lang }: { items: Convention[]; lang: Lang }) {
   return (
     <div className="relative overflow-hidden rounded-tile border border-line bg-[#eef0fb] shadow-tile dark:bg-[#1b1a35]">
       <div className="absolute left-4 top-4 z-[500] rounded-[10px] bg-surface/95 px-3 py-2 shadow-tile">
-        <p className="flex items-center gap-1.5 text-[14px] font-bold"><LuMapPin className="size-4 text-brand" /> {t("conv.mapTitle")}</p>
+        <p className="flex items-center gap-1.5 text-[14px] font-bold"><LuMapPin className="size-4 text-link" /> {t("conv.mapTitle")}</p>
         <p className="text-[12px] text-muted">{t("conv.mapSub")}</p>
       </div>
       <div ref={box} className="h-[420px] w-full lg:h-full lg:min-h-[520px]" role="region" aria-label={t("conv.mapTitle")} />
@@ -129,7 +129,7 @@ export function Conventions() {
         <div className="rounded-tile border border-line bg-surface p-5 shadow-tile">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex gap-3">
-              <LuCalendarDays className="mt-0.5 size-7 text-brand" />
+              <LuCalendarDays className="mt-0.5 size-7 text-link" />
               <div>
                 <h2 className="text-[19px] font-bold">{t("conv.yearTitle", { y: year })}</h2>
                 <p className="text-[13px] text-muted">{t("conv.yearSub")}</p>
@@ -207,14 +207,14 @@ export function Conventions() {
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="text-[16px] font-bold leading-tight">{c.name}</h3>
                       <button onClick={() => setSaved((l) => (isSaved ? l.filter((x) => x !== c.id) : [...l, c.id]))} aria-pressed={isSaved} aria-label={isSaved ? t("conv.saved") : t("conv.save")} className="-mr-1 -mt-1 grid size-8 shrink-0 place-items-center rounded-full hover:bg-sunken">
-                        <LuHeart className={cn("size-[18px]", isSaved && "fill-brand text-brand")} />
+                        <LuHeart className={cn("size-[18px]", isSaved && "fill-brand text-link")} />
                       </button>
                     </div>
                     <p className="mt-1 flex items-center gap-1.5 text-[13px] text-muted"><LuCalendarDays className="size-4" /> {dateRange(c, lang)}</p>
                     <p className="flex items-center gap-1.5 text-[13px] text-muted"><LuMapPin className="size-4" /> {c.city}, {c.country}</p>
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                       <span className="flex flex-wrap gap-1">{c.tags.map((tg) => <span key={tg} className={cn("rounded-[6px] px-2 py-0.5 text-[11.5px] font-semibold", TAG_STYLE[tg] ?? "bg-sunken text-muted")}>{TAG_STYLE[tg] ? t(`conv.${tg}`) : tg}</span>)}</span>
-                      {c.url && <a href={c.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-[8px] border border-line px-3 py-1.5 text-[12.5px] font-semibold text-brand hover:border-brand/40">{t("conv.eventPage")} <LuArrowRight className="size-3.5" /></a>}
+                      {c.url && <a href={c.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-[8px] border border-line px-3 py-1.5 text-[12.5px] font-semibold text-link hover:border-brand/40">{t("conv.eventPage")} <LuArrowRight className="size-3.5" /></a>}
                     </div>
                   </div>
                 </article>

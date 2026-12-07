@@ -180,7 +180,7 @@ export function Collection() {
                           {r.qty > 0 && <span className="absolute left-1.5 top-1.5 rounded-[6px] bg-brand px-1.5 py-0.5 text-[11.5px] font-bold text-white">×{r.qty}</span>}
                         </span>
                         <span className="mt-2 block truncate text-[11.5px] text-faint">{localName(r.card.set, lang)} · #{r.card.number}</span>
-                        <span className="block truncate text-[13.5px] font-bold group-hover:text-brand">{localName(r.card, lang)}</span>
+                        <span className="block truncate text-[13.5px] font-bold group-hover:text-link">{localName(r.card, lang)}</span>
                         {!stockReady ? (
                           <span className="mt-1 block h-4 w-14 animate-pulse rounded bg-sunken" />
                         ) : stock.get(r.card.id) ? (

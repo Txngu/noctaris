@@ -367,7 +367,7 @@ export function ImportWizard() {
       <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
         <h2 className="text-[16px] font-bold">1 · File</h2>
         <label className={cn("mt-3 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-line px-4 py-8 text-center transition hover:border-brand/50 hover:bg-tint/30", reading && "pointer-events-none opacity-60")}>
-          {reading ? <LuLoaderCircle className="size-7 animate-spin text-brand" /> : <LuUpload className="size-7 text-brand" />}
+          {reading ? <LuLoaderCircle className="size-7 animate-spin text-link" /> : <LuUpload className="size-7 text-link" />}
           <span className="text-[14.5px] font-semibold">{reading ? "Reading file …" : fileName ? `${fileName} – choose another file` : "Choose an Excel or CSV file"}</span>
           <span className="text-[12.5px] text-muted">.xlsx · .csv – the file stays on your computer until you confirm.</span>
           <input type="file" accept=".xlsx,.csv,.tsv,.txt" onChange={onFile} className="sr-only" />
@@ -382,7 +382,7 @@ export function ImportWizard() {
                 <li key={p.name} className="px-3 py-2.5">
                   <div className="flex flex-wrap items-center gap-3">
                     <label className="flex min-w-[180px] flex-1 items-center gap-2.5 text-[14px] font-semibold">
-                      <input type="checkbox" checked={p.selected} onChange={(e) => updatePlan(p.name, { selected: e.target.checked })} className="size-4 accent-[#6d3bf5]" />
+                      <input type="checkbox" checked={p.selected} onChange={(e) => updatePlan(p.name, { selected: e.target.checked })} className="size-4 accent-brand" />
                       <LuFileSpreadsheet className="size-4 text-ok" /> {p.name}
                       <span className="text-[12.5px] font-normal text-muted">· {p.dataRows} rows</span>
                     </label>
@@ -394,7 +394,7 @@ export function ImportWizard() {
                     >
                       {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
                     </select>
-                    <button onClick={() => setOpenMap(openMap === p.name ? null : p.name)} className="flex items-center gap-1 text-[13px] font-semibold text-brand">
+                    <button onClick={() => setOpenMap(openMap === p.name ? null : p.name)} className="flex items-center gap-1 text-[13px] font-semibold text-link">
                       Columns <LuChevronDown className={cn("size-4 transition", openMap === p.name && "rotate-180")} />
                     </button>
                   </div>
@@ -434,7 +434,7 @@ export function ImportWizard() {
           <div className="mt-3 grid gap-2 md:grid-cols-2">
             {MODES.map((m) => (
               <label key={m.id} className={cn("flex cursor-pointer gap-3 rounded-[10px] border p-3", mode === m.id ? "border-brand bg-tint/40" : "border-line hover:border-brand/40")}>
-                <input type="radio" name="mode" checked={mode === m.id} onChange={() => setMode(m.id)} className="mt-1 size-4 accent-[#6d3bf5]" />
+                <input type="radio" name="mode" checked={mode === m.id} onChange={() => setMode(m.id)} className="mt-1 size-4 accent-brand" />
                 <span><b className="block text-[14px]">{m.title}</b><span className="text-[12.5px] text-muted">{m.text}</span></span>
               </label>
             ))}
@@ -446,7 +446,7 @@ export function ImportWizard() {
               <div className="flex flex-wrap gap-2">
                 {(["set", "add"] as StockMode[]).map((s) => (
                   <label key={s} className={cn("flex cursor-pointer items-center gap-2 rounded-[8px] border px-3 py-2 text-[13.5px]", stockMode === s ? "border-brand bg-tint/40 font-semibold" : "border-line")}>
-                    <input type="radio" name="stockmode" checked={stockMode === s} onChange={() => setStockMode(s)} className="size-4 accent-[#6d3bf5]" />
+                    <input type="radio" name="stockmode" checked={stockMode === s} onChange={() => setStockMode(s)} className="size-4 accent-brand" />
                     {s === "set" ? "Set stock – Excel shows my total (3 online, Excel 15 → 15)" : "Add stock – Excel shows new arrivals (3 online, Excel 15 → 18)"}
                   </label>
                 ))}
@@ -456,10 +456,10 @@ export function ImportWizard() {
 
           <div className="mt-3 space-y-2 text-[13.5px]">
             {mode === "update" && (
-              <label className="flex items-center gap-2"><input type="checkbox" checked={clearEmpty} onChange={(e) => setClearEmpty(e.target.checked)} className="size-4 accent-[#6d3bf5]" /> Empty Excel cells clear the field in the shop (off = empty cells are ignored)</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={clearEmpty} onChange={(e) => setClearEmpty(e.target.checked)} className="size-4 accent-brand" /> Empty Excel cells clear the field in the shop (off = empty cells are ignored)</label>
             )}
             {mode === "sync" && (
-              <label className="flex items-center gap-2"><input type="checkbox" checked={addNew} onChange={(e) => setAddNew(e.target.checked)} className="size-4 accent-[#6d3bf5]" /> Also add products that are not in the shop yet</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={addNew} onChange={(e) => setAddNew(e.target.checked)} className="size-4 accent-brand" /> Also add products that are not in the shop yet</label>
             )}
             <p className="flex items-start gap-2 text-[12.5px] text-muted"><LuEyeOff className="mt-0.5 size-4 shrink-0" /> Rows with a <b>note</b> (except “Will be sold …”) and rows without a price are saved but only visible in admin.</p>
           </div>
@@ -512,7 +512,7 @@ export function ImportWizard() {
               </select>
             </div>
           </div>
-          <button onClick={() => setShowRarity((s) => !s)} className="mt-3 text-[13px] font-semibold text-brand hover:underline">
+          <button onClick={() => setShowRarity((s) => !s)} className="mt-3 text-[13px] font-semibold text-link hover:underline">
             {showRarity ? "Hide rarity prices" : "Optional: different price for certain rarities (e.g. Rare) …"}
           </button>
         </section>
@@ -541,9 +541,9 @@ export function ImportWizard() {
 
           <ul className="mt-3 space-y-1.5 text-[13px]">
             {counts.error > 0 && <li className="flex gap-2 text-sale"><LuCircleAlert className="mt-0.5 size-4 shrink-0" /> {counts.error} rows have errors and will be skipped (see “Errors”).</li>}
-            {counts.choose > 0 && <li className="flex gap-2 text-[#a16207] dark:text-low"><LuTriangleAlert className="mt-0.5 size-4 shrink-0" /> {counts.choose} rows fit more than one shop product – choose the right one, otherwise they are skipped.</li>}
-            {counts.linkCheck > 0 && <li className="flex gap-2 text-[#a16207] dark:text-low"><LuLink className="mt-0.5 size-4 shrink-0" /> {counts.linkCheck} rows fit several cards in the card database (or the name differs) – they are saved without a card link unless you pick one.</li>}
-            {counts.sold > 0 && <li className="flex gap-2 text-[#a16207] dark:text-low"><LuTriangleAlert className="mt-0.5 size-4 shrink-0" /> {counts.sold} products were sold online since the last import{prep.soldSince ? ` (${new Date(prep.soldSince).toLocaleDateString("de-LU")})` : ""}. If your Excel doesn't include these sales yet, its stock is too high.</li>}
+            {counts.choose > 0 && <li className="flex gap-2 text-low dark:text-low"><LuTriangleAlert className="mt-0.5 size-4 shrink-0" /> {counts.choose} rows fit more than one shop product – choose the right one, otherwise they are skipped.</li>}
+            {counts.linkCheck > 0 && <li className="flex gap-2 text-low dark:text-low"><LuLink className="mt-0.5 size-4 shrink-0" /> {counts.linkCheck} rows fit several cards in the card database (or the name differs) – they are saved without a card link unless you pick one.</li>}
+            {counts.sold > 0 && <li className="flex gap-2 text-low dark:text-low"><LuTriangleAlert className="mt-0.5 size-4 shrink-0" /> {counts.sold} products were sold online since the last import{prep.soldSince ? ` (${new Date(prep.soldSince).toLocaleDateString("de-LU")})` : ""}. If your Excel doesn't include these sales yet, its stock is too high.</li>}
             {counts.noPrice > 0 && <li className="flex gap-2 text-muted"><LuEyeOff className="mt-0.5 size-4 shrink-0" /> {counts.noPrice} rows have no price → saved as admin-only.</li>}
           </ul>
 
@@ -601,7 +601,7 @@ export function ImportWizard() {
                         {d.newStock == null ? <span className="text-faint">—</span> : (
                           <span><span className="text-muted">{d.product ? d.product.stock : 0}</span> → <b>{d.action === "skip" || d.action === "error" ? (d.product?.stock ?? "—") : d.newStock}</b></span>
                         )}
-                        {d.soldOnline > 0 && <span className="block text-[11.5px] text-[#a16207] dark:text-low">{d.soldOnline} sold online</span>}
+                        {d.soldOnline > 0 && <span className="block text-[11.5px] text-low dark:text-low">{d.soldOnline} sold online</span>}
                       </td>
                       <td className="whitespace-nowrap border-b border-line py-2 pr-3">
                         {d.product && d.action === "update" && d.product.price_cents !== d.priceCents ? <><span className="text-muted">{eur(d.product.price_cents)}</span> → <b>{eur(d.priceCents)}</b></> : eur(d.priceCents)}
@@ -610,7 +610,7 @@ export function ImportWizard() {
                       <td className="border-b border-line py-2 text-[12px]">
                         {d.reason && <p className="text-muted">{d.reason}</p>}
                         {it.errors.map((e, i) => <p key={`e${i}`} className="text-sale">{e}</p>)}
-                        {it.warnings.map((w, i) => <p key={`w${i}`} className="text-[#a16207] dark:text-low">{w}</p>)}
+                        {it.warnings.map((w, i) => <p key={`w${i}`} className="text-low dark:text-low">{w}</p>)}
                         {it.notes && <p className="text-faint">Note: {it.notes}</p>}
                       </td>
                     </tr>
@@ -633,7 +633,7 @@ export function ImportWizard() {
               <p className="text-[14px] font-bold">{missing.length} products with stock are in the shop but not in this file</p>
               <p className="mt-0.5 text-[12.5px] text-muted">{missing.slice(0, 8).map((p) => `${p.name_de} (${p.stock})`).join(", ")}{missing.length > 8 ? " …" : ""}</p>
               <label className="mt-2 flex items-center gap-2 text-[13.5px] font-semibold">
-                <input type="checkbox" checked={zeroMissing} onChange={(e) => setZeroMissing(e.target.checked)} className="size-4 accent-[#6d3bf5]" />
+                <input type="checkbox" checked={zeroMissing} onChange={(e) => setZeroMissing(e.target.checked)} className="size-4 accent-brand" />
                 Set these {missing.length} products to stock 0 (they are not deleted)
               </label>
             </div>
@@ -664,7 +664,7 @@ function ActionPill({ d }: { d: Decision }) {
     stock: ["Stock", "bg-tint text-tint-ink"],
     skip: ["Skip", "bg-sunken text-muted"],
     error: ["Error", "bg-sale/15 text-sale"],
-    choose: ["Choose", "bg-low/20 text-[#a16207]"],
+    choose: ["Choose", "bg-low/20 text-low"],
   };
   const [label, cls] = map[d.action];
   return <span className={cn("inline-block whitespace-nowrap rounded-[6px] px-2 py-0.5 text-[11.5px] font-bold", cls)}>{label}</span>;

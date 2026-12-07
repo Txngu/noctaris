@@ -14,12 +14,14 @@ import { SetImages } from "./tools/SetImages";
 import { Featured } from "./tools/Featured";
 import { RestockMails } from "./tools/RestockMails";
 import { Attention, AttentionBanner, LEGACY_CONDITIONS, useAttentionCount } from "./tools/Attention";
-import { LuTriangleAlert, LuImage, LuSparkle, LuLibrary } from "react-icons/lu";
+import { LuTriangleAlert, LuImage, LuSparkle, LuLibrary, LuPalette } from "react-icons/lu";
+import { Design } from "./tools/Design";
 import { SetInventory } from "./tools/SetInventory";
 
 /** Admin pages that are not simple tables. */
 const PAGES = {
   inventory: { icon: LuBoxes, title: "Inventory", el: () => <div className="space-y-4"><AttentionBanner /><InventoryDashboard /></div> },
+  design: { icon: LuPalette, title: "Design", el: () => <Design /> },
   setstock: { icon: LuLibrary, title: "Inventory by set", el: () => <SetInventory /> },
   attention: { icon: LuTriangleAlert, title: "Needs attention", el: () => <Attention /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
@@ -38,7 +40,7 @@ import { cn } from "../../lib/cn";
 const eur = (c: unknown) => (c == null ? "—" : formatPrice(Number(c), "de"));
 const date = (d: unknown) => (d ? new Date(String(d)).toLocaleString("de-LU", { dateStyle: "short", timeStyle: "short" }) : "—");
 const pill = (text: string, tone: "ok" | "warn" | "muted" | "brand" = "muted") => (
-  <span className={cn("rounded-[6px] px-2 py-0.5 text-[12px] font-semibold", tone === "ok" ? "bg-ok/15 text-ok" : tone === "warn" ? "bg-low/20 text-[#a16207]" : tone === "brand" ? "bg-tint text-tint-ink" : "bg-sunken text-muted")}>{text}</span>
+  <span className={cn("rounded-[6px] px-2 py-0.5 text-[12px] font-semibold", tone === "ok" ? "bg-ok/15 text-ok" : tone === "warn" ? "bg-low/20 text-low" : tone === "brand" ? "bg-tint text-tint-ink" : "bg-sunken text-muted")}>{text}</span>
 );
 
 const SHOP_GAMES = [
@@ -76,7 +78,7 @@ function Signups({ row }: { row: Row }) {
     <div>
       <p className="mb-2 text-[13px] font-semibold">{list.length} sign-ups{row.capacity ? ` of ${row.capacity}` : ""}</p>
       <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-[8px] border border-line text-[13px]">
-        {list.map((s, i) => <li key={i} className="flex justify-between gap-3 px-3 py-1.5"><span>{s.name}</span><a href={`mailto:${s.email}`} className="text-brand">{s.email}</a></li>)}
+        {list.map((s, i) => <li key={i} className="flex justify-between gap-3 px-3 py-1.5"><span>{s.name}</span><a href={`mailto:${s.email}`} className="text-link">{s.email}</a></li>)}
         {!list.length && <li className="px-3 py-3 text-muted">No sign-ups yet.</li>}
       </ul>
     </div>
@@ -408,7 +410,7 @@ function useResources(locations: { value: string; label: string }[]): Record<str
       note: "Text format: blank line = new paragraph, '## ' = heading, '- ' = list item.",
       columns: [
         { key: "title_de", label: "Page" },
-        { key: "slug", label: "Address", render: (r) => <Link to={`/info/${r.slug}`} onClick={(e) => e.stopPropagation()} className="text-brand underline">/info/{String(r.slug)}</Link> },
+        { key: "slug", label: "Address", render: (r) => <Link to={`/info/${r.slug}`} onClick={(e) => e.stopPropagation()} className="text-link underline">/info/{String(r.slug)}</Link> },
         { key: "body_de", label: "Text", render: (r) => pill(String(r.body_de ?? "").trim() ? "written" : "empty", String(r.body_de ?? "").trim() ? "ok" : "warn") },
       ],
       beforeSave: (r) => ({ ...r, updated_at: new Date().toISOString() }),
@@ -539,7 +541,7 @@ export function Admin() {
   }
 
   return (
-    <div className="container-x grid grid-cols-[minmax(0,1fr)] gap-6 py-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+    <div className="container-x grid grid-cols-1 gap-6 py-6 lg:grid-cols-[220px_1fr] [&>*]:min-w-0">
       <nav aria-label="Admin" className="min-w-0 self-start rounded-tile border border-line bg-surface p-2 shadow-tile lg:sticky lg:top-[130px]">
         <p className="flex items-center gap-2 px-3 py-2 text-[12px] font-bold uppercase tracking-wide text-faint"><LuShieldAlert className="size-4" /> Admin</p>
         <ul className="no-scrollbar flex gap-1 overflow-x-auto lg:block lg:space-y-0.5">

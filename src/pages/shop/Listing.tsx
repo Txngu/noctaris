@@ -139,7 +139,7 @@ export function Listing({ config }: { config: ListingConfig }) {
     <div>
       <div className="mb-4 flex items-center justify-between">
         <p className="flex items-center gap-2 text-[16px] font-bold"><LuFilter className="size-[18px]" /> {t("list.filter")}</p>
-        {activeCount > 0 && <button onClick={reset} className="text-[13px] font-semibold text-brand underline-offset-2 hover:underline">{t("list.reset")}</button>}
+        {activeCount > 0 && <button onClick={reset} className="text-[13px] font-semibold text-link underline-offset-2 hover:underline">{t("list.reset")}</button>}
       </div>
       {all.length > 0 && (
         <FilterGroup title={t("list.price")}>
@@ -218,7 +218,7 @@ export function Listing({ config }: { config: ListingConfig }) {
                     onClick={() => setKinds(k ? [k] : [])}
                     className={cn(
                       "shrink-0 rounded-full border px-3.5 py-1.5 text-[13.5px] font-semibold transition",
-                      on ? "border-brand bg-brand text-white shadow-tile" : "border-line bg-surface text-ink hover:border-brand/40 hover:text-brand",
+                      on ? "border-brand bg-brand text-white shadow-tile" : "border-line bg-surface text-ink hover:border-brand/40 hover:text-link",
                     )}
                   >
                     {k ? kindPlural(k) : config.typeChips ? t("list.accAll") : t("list.sealedTypeAll")}
@@ -284,7 +284,7 @@ export function Listing({ config }: { config: ListingConfig }) {
 
       <section className="container-x">
         <div className="relative isolate flex min-h-[150px] flex-col justify-center overflow-hidden rounded-banner border border-line bg-[linear-gradient(100deg,#ffffff_0%,#f7f1ff_50%,#ecdfff_100%)] p-6 shadow-tile dark:bg-[linear-gradient(100deg,#14132a_0%,#1d1645_60%,#2c1a6d_100%)] md:flex-row md:items-center md:justify-between md:px-10">
-          <LogoMark className="absolute -left-10 top-1/2 -z-10 size-48 -translate-y-1/2 text-brand opacity-[0.08]" />
+          <LogoMark className="absolute -left-10 top-1/2 -z-10 size-48 -translate-y-1/2 text-link opacity-[0.08]" />
           <div className="max-w-xl md:pl-16">
             <h2 className="text-[24px] font-extrabold tracking-tight md:text-[28px]">
               {t("list.bannerTitleA")}<span className="font-semibold">{t("list.bannerTitleB")}</span>
@@ -300,7 +300,7 @@ export function Listing({ config }: { config: ListingConfig }) {
 
       {/* Mobile filter drawer */}
       <div className={cn("fixed inset-0 z-50 lg:hidden", !drawer && "pointer-events-none")} aria-hidden={!drawer}>
-        <div className={cn("absolute inset-0 bg-[#0b0a16]/50 transition-opacity", drawer ? "opacity-100" : "opacity-0")} onClick={() => setDrawer(false)} />
+        <div className={cn("absolute inset-0 bg-night/50 transition-opacity", drawer ? "opacity-100" : "opacity-0")} onClick={() => setDrawer(false)} />
         <div role="dialog" aria-modal="true" aria-label={t("list.filter")} className={cn("absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col rounded-t-[18px] bg-surface shadow-pop transition-transform duration-300", drawer ? "translate-y-0" : "translate-y-full")}>
           <div className="flex items-center justify-between border-b border-line px-5 py-3">
             <span className="mx-auto h-1 w-10 rounded-full bg-line" />

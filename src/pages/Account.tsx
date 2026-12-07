@@ -103,7 +103,7 @@ export function Account() {
                 setMode((m) => (m === "in" ? "up" : "in"));
                 setMsg(null);
               }}
-              className="w-full text-center text-[13.5px] font-semibold text-brand hover:underline"
+              className="w-full text-center text-[13.5px] font-semibold text-link hover:underline"
             >
               {mode === "in" ? t("auth.toSignUp") : t("auth.toSignIn")}
             </button>

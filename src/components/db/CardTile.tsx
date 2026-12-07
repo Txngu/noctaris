@@ -54,7 +54,7 @@ export function CardTile({
           {card.rarity && <span className="truncate">{term("rarity", card.rarity, lang, card.game)}</span>}
         </p>
         <h3 className="mt-0.5 line-clamp-2 text-[13.5px] font-bold leading-snug">
-          <Link to={`/karten/karte/${card.id}`} className="hover:text-brand">{name}</Link>
+          <Link to={`/karten/karte/${card.id}`} className="hover:text-link">{name}</Link>
         </h3>
         {as && (as.translated ? <p className="truncate text-[11.5px] text-faint" lang={as.origLang}>{as.original}</p> : <NoTranslation compact className="mt-1 self-start" />)}
         {printings.length > 0 && (
@@ -84,7 +84,7 @@ export function CardTile({
                 title={wanted ? t("db.unmarkWanted") : t("db.markWanted")}
                 className="grid size-8 place-items-center rounded-[7px] text-ink transition hover:bg-sunken"
               >
-                <LuHeart className={cn("size-[17px]", wanted && "fill-brand text-brand")} />
+                <LuHeart className={cn("size-[17px]", wanted && "fill-brand text-link")} />
               </button>
               <button
                 onClick={onAdd}

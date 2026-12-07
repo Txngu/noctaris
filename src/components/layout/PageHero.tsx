@@ -37,7 +37,7 @@ export function PageHero({
   return (
     <section className="relative isolate overflow-hidden border-b border-line">
       <div className="absolute inset-0 -z-10 bg-[radial-gradient(70%_130%_at_85%_30%,#ecdfff_0%,#f6efff_40%,#fdf4f8_70%,#faf9fd_100%)] dark:bg-[radial-gradient(60%_120%_at_80%_40%,#3a1f8a_0%,#1a1042_45%,#0b0a16_100%)]" />
-      <LogoMark className="absolute -right-24 top-1/2 -z-10 size-[460px] -translate-y-1/2 text-brand opacity-[0.06] dark:opacity-[0.12]" />
+      <LogoMark className="absolute -right-24 top-1/2 -z-10 size-[460px] -translate-y-1/2 text-link opacity-[0.06] dark:opacity-[0.12]" />
 
       {art.length > 0 && (
         <div className="pointer-events-none absolute inset-y-0 right-[3%] hidden w-[38%] md:block" aria-hidden="true">
@@ -59,11 +59,11 @@ export function PageHero({
 
       <div className={cn("container-x relative", compact ? "py-6 md:py-8" : "py-7 md:py-10")}>
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-[13px] text-muted">
-          <Link to="/" className="hover:text-brand">{t("list.home")}</Link>
+          <Link to="/" className="hover:text-link">{t("list.home")}</Link>
           {crumbs.map((c, i) => (
             <span key={i} className="flex items-center gap-1">
               <LuChevronRight className="size-3.5 text-faint" />
-              {c.to ? <Link to={c.to} className="hover:text-brand">{c.label}</Link> : <span className="text-ink" aria-current="page">{c.label}</span>}
+              {c.to ? <Link to={c.to} className="hover:text-link">{c.label}</Link> : <span className="text-ink" aria-current="page">{c.label}</span>}
             </span>
           ))}
         </nav>
@@ -71,7 +71,7 @@ export function PageHero({
           {kicker && <p className="kicker mt-5">{kicker}</p>}
           <h1 className={cn("display text-[36px] sm:text-[46px] lg:text-[52px]", kicker ? "mt-2" : "mt-4")}>
             {titleA}
-            <span className="text-brand dark:text-[#a98bff]">{titleB}</span>
+            <span className="text-link dark:text-link">{titleB}</span>
           </h1>
           {text && <p className="mt-3 max-w-[560px] text-[15.5px] leading-relaxed text-muted">{text}</p>}
           {children && <div className="mt-6">{children}</div>}
