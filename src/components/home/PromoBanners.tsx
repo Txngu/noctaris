@@ -49,7 +49,7 @@ export function PromoBanners() {
           <p className="kicker text-legendary">{t("promo.gradedKicker")}</p>
           <h2 className="mt-2 text-[24px] font-extrabold leading-tight tracking-tight text-white md:text-[27px]">{t("promo.gradedTitle")}</h2>
           <p className="mt-2 text-[14px] text-night-ink/80">{t("promo.gradedText")}</p>
-          <ButtonLink to="/graded" variant="accent" className="mt-6">
+          <ButtonLink to="/graded" variant="light" className="mt-6">
             {t("promo.gradedCta")}
           </ButtonLink>
         </div>

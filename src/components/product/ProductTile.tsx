@@ -23,7 +23,7 @@ function Badge({ product }: { product: Product }) {
     cls = "bg-tint text-tint-ink";
   } else if (product.is_new) {
     label = t("product.new");
-    cls = "btn-shine"; // "New" = worth a second look → shiny orange
+    cls = "bg-new text-white";
   }
   if (!label) return null;
   return <span className={cn("absolute left-3 top-3 z-10 rounded-[6px] px-2 py-1 text-[11.5px] font-bold leading-none", cls)}>{label}</span>;
@@ -122,7 +122,7 @@ export function ProductTile({ product, className }: { product: Product; classNam
             aria-label={`${t("product.addToCart")}: ${name}`}
             className={cn(
               "relative z-10 grid size-10 shrink-0 place-items-center rounded-[8px] transition",
-              added ? "bg-ok text-white" : "btn-shine",
+              added ? "bg-ok text-white" : "bg-brand text-on-brand hover:bg-brand-hover active:bg-brand-press",
               "disabled:bg-line disabled:text-faint",
             )}
           >

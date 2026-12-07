@@ -11,7 +11,7 @@ export const button = cva(
       variant: {
         primary: "bg-brand text-on-brand shadow-brand hover:bg-brand-hover active:bg-brand-press",
         // Orange = main purchase actions only (Add to cart, Checkout, Pay).
-        accent: "btn-shine bg-accent font-bold",
+        accent: "bg-accent text-on-accent hover:bg-accent-hover",
         light: "bg-white text-night shadow-tile ring-1 ring-black/5 hover:bg-tint",
         outline: "border border-line bg-surface text-ink hover:border-brand/40 hover:text-link",
         ghost: "text-ink hover:bg-sunken",

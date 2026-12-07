@@ -1,4 +1,4 @@
-import { LuHeart, LuPlus } from "react-icons/lu";
+import { LuHeart, LuPlus, LuShoppingCart } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
 import { cn } from "../../lib/cn";
@@ -75,8 +75,16 @@ export function CardTile({
               <span className="text-[12px] font-semibold text-faint">{t("db.notInStock")}</span>
             )}
           </span>
-          {signedIn && (
+          {(signedIn || (stockReady && shop)) && (
             <span className="flex shrink-0 gap-1">
+              {/* In stock with us: orange cart = "you can buy this" (opens the card page with our offers). */}
+              {stockReady && shop && (
+                <Link to={`/karten/karte/${card.id}`} aria-label={`${t("db.buyHere")}: ${name}`} title={t("db.buyHere")}
+                  className="grid size-8 place-items-center rounded-[7px] bg-accent text-on-accent transition hover:bg-accent-hover">
+                  <LuShoppingCart className="size-[17px]" />
+                </Link>
+              )}
+              {signedIn && <>
               <button
                 onClick={onWant}
                 aria-pressed={wanted}
@@ -94,6 +102,7 @@ export function CardTile({
               >
                 <LuPlus className="size-[18px]" />
               </button>
+              </>}
             </span>
           )}
         </div>
