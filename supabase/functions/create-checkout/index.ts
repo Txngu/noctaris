@@ -128,6 +128,27 @@ Deno.serve(async (req) => {
     const { error: iErr } = await db.from("order_items").insert(lines.map((l) => ({ order_id: order.id, product_id: l.p.id, name: l.name, unit_cents: l.p.price_cents, qty: l.qty })));
     if (iErr) throw iErr;
 
+    // Hold the stock while the customer pays (as long as the Stripe payment page lives: 31 min).
+    // Two customers can never both pay for the last copy: the second one gets "stock" here.
+    const HOLD_MIN = 31;
+    const merged = new Map<string, number>();
+    for (const l of lines) merged.set(l.p.id, (merged.get(l.p.id) ?? 0) + l.qty);
+    const { data: held, error: hErr } = await db.rpc("hold_stock", {
+      p_order: order.id,
+      p_lines: [...merged].map(([product_id, qty]) => ({ product_id, qty })),
+      p_minutes: HOLD_MIN,
+    });
+    if (hErr) throw hErr;
+    const short = (held as { product_id: string; available: number; ok: boolean }[]).find((h) => !h.ok);
+    if (short) {
+      await db.from("orders").update({ status: "cancelled" }).eq("id", order.id);
+      return json({ error: `stock:${short.product_id}:${short.available}` }, 409);
+    }
+    const releaseAndCancel = async () => {
+      await db.rpc("release_stock", { p_order: order.id });
+      await db.from("orders").update({ status: "cancelled" }).eq("id", order.id).eq("status", "pending");
+    };
+
     // Stripe Checkout. Payment methods (cards, Apple Pay, Google Pay, Klarna) are chosen in the Stripe dashboard.
     const params: Record<string, unknown> = {
       mode: "payment",
@@ -137,6 +158,8 @@ Deno.serve(async (req) => {
       success_url: `${body.success_url}${body.success_url.includes("?") ? "&" : "?"}session_id={CHECKOUT_SESSION_ID}&order=${order.number}`,
       cancel_url: body.cancel_url,
       metadata: { order_id: order.id, order_number: String(order.number) },
+      // Payment page closes together with the stock hold.
+      expires_at: Math.floor(Date.now() / 1000) + HOLD_MIN * 60,
       payment_intent_data: { metadata: { order_id: order.id } },
       line_items: Object.fromEntries(
         lines.map((l, i) => [
@@ -153,11 +176,17 @@ Deno.serve(async (req) => {
       ),
       shipping_options: { 0: { shipping_rate_data: { type: "fixed_amount", display_name: rate[`name_${lang}`] || rate.name_de, fixed_amount: { amount: shipping, currency: "eur" } } } },
     };
-    if (discount > 0) {
-      const coupon = await stripe("coupons", { amount_off: discount, currency: "eur", duration: "once", name: code ?? "Rabatt" });
-      params.discounts = { 0: { coupon: coupon.id } };
+    let session: { id: string; url: string };
+    try {
+      if (discount > 0) {
+        const coupon = await stripe("coupons", { amount_off: discount, currency: "eur", duration: "once", name: code ?? "Rabatt" });
+        params.discounts = { 0: { coupon: coupon.id } };
+      }
+      session = await stripe("checkout/sessions", params);
+    } catch (e) {
+      await releaseAndCancel(); // never keep stock held for a payment page that does not exist
+      throw e;
     }
-    const session = await stripe("checkout/sessions", params);
     await db.from("orders").update({ stripe_session_id: session.id }).eq("id", order.id);
     return json({ url: session.url, order: order.number });
   } catch (e) {

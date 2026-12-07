@@ -39,7 +39,9 @@ Deno.serve(async (req) => {
     }
   }
   if (orderId && (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed")) {
+    // Payment page expired / payment failed: cancel the pending order and give the held stock back.
     await db.from("orders").update({ status: "cancelled" }).eq("id", orderId).eq("status", "pending");
+    await db.rpc("release_stock", { p_order: orderId });
   }
   return new Response("ok");
 });
