@@ -37,6 +37,7 @@ export function CardImage({
         </span>
       ) : (
         <img
+          draggable={false}
           src={src!}
           alt={alt}
           loading={eager ? "eager" : "lazy"}

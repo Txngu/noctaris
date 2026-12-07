@@ -70,7 +70,7 @@ function SingleTile({ p }: { p: Product }) {
         <div className="mt-1.5"><Chips p={p} /></div>
         <div className="mt-auto flex items-end justify-between pt-2">
           <span className="min-w-0 truncate text-[16px] font-extrabold tracking-tight">{formatPrice(p.price_cents, lang)}</span>
-          <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("relative z-10 grid size-9 place-items-center rounded-[8px] transition disabled:bg-line disabled:text-faint", a.added ? "bg-ok text-white" : "bg-accent text-on-accent hover:bg-accent-hover")}>
+          <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("relative z-10 grid size-9 place-items-center rounded-[8px] transition disabled:bg-line disabled:text-faint", a.added ? "bg-ok text-white" : "btn-shine")}>
             {a.added ? <LuCheck className="size-[18px]" /> : <LuShoppingCart className="size-[18px]" />}
           </button>
         </div>
@@ -93,7 +93,7 @@ function SingleRow({ p }: { p: Product }) {
       <p className="hidden text-[13px] text-muted sm:block">{term("rarity", p.rarity, lang, p.game)}</p>
       <div className="hidden sm:block"><Chips p={p} /></div>
       <span className="text-[15px] font-extrabold">{formatPrice(p.price_cents, lang)}</span>
-      <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("hidden size-9 place-items-center rounded-[8px] disabled:bg-line sm:grid", a.added ? "bg-ok text-white" : "bg-accent text-on-accent hover:bg-accent-hover")}>
+      <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("hidden size-9 place-items-center rounded-[8px] disabled:bg-line sm:grid", a.added ? "bg-ok text-white" : "btn-shine")}>
         {a.added ? <LuCheck className="size-[18px]" /> : <LuShoppingCart className="size-[18px]" />}
       </button>
     </article>
@@ -177,7 +177,8 @@ export function Singles() {
 
       <div className="container-x relative z-10 -mt-5 flex flex-col-reverse gap-2.5 lg:flex-row lg:items-stretch">
         <div role="tablist" aria-label={t("list.game")} className="no-scrollbar flex min-w-0 flex-1 gap-2.5 overflow-x-auto pb-1 pt-0.5">
-          {[null, ...GAMES].map((g) => {
+          {/* Games without cards are hidden (the selected one always stays). While loading all are shown. */}
+          {[null, ...GAMES.filter((g) => q.status !== "ok" || perGame(g) > 0 || game === g)].map((g) => {
             const active = game === g;
             const style = g ? GAME_STYLE[g as keyof typeof GAME_STYLE] : null;
             return (
@@ -202,9 +203,9 @@ export function Singles() {
         {/* Graded cards have their own page – always visible, not hidden in the scrolling game row. */}
         <Link
           to="/graded"
-          className="flex shrink-0 items-center gap-3 rounded-[12px] border-2 border-[#c9a227]/60 bg-surface px-3.5 py-2 text-left shadow-tile transition hover:border-[#c9a227]"
+          className="flex shrink-0 items-center gap-3 rounded-[12px] border-2 border-accent/60 bg-surface px-3.5 py-2 text-left shadow-tile transition hover:border-accent"
         >
-          <span className="grid size-9 place-items-center rounded-full bg-[linear-gradient(150deg,#f5d77a,#b8891f)] text-white"><LuAward className="size-5" /></span>
+          <span className="grid size-9 place-items-center btn-shine rounded-full"><LuAward className="size-5" /></span>
           <span>
             <span className="block text-[14px] font-bold leading-tight">{t("singles.gradedTab")}</span>
             <span className="text-[12px] text-muted">{q.status === "ok" ? t("singles.cardsCount", { n: graded.length }) : " "}</span>
@@ -218,15 +219,6 @@ export function Singles() {
             <p className="text-[17px] font-bold">{t("list.filter")}</p>
             <button onClick={reset} className="text-[13px] font-semibold text-link hover:underline">{t("list.reset")}</button>
           </div>
-          {cheapCount > 0 && (
-            <label className="mb-4 flex cursor-pointer items-start gap-2.5 rounded-[10px] bg-sunken/70 p-3 text-[13px]">
-              <input type="checkbox" checked={showCheap} onChange={(e) => setShowCheap(e.target.checked)} className="mt-0.5 size-4 accent-brand" />
-              <span>
-                <span className="block font-semibold">{t("singles.showCheap", { price: formatPrice(minCents, lang) })}</span>
-                <span className="text-muted">{t("singles.showCheapNote", { n: cheapCount })}</span>
-              </span>
-            </label>
-          )}
           <label className="relative mb-4 block">
             <span className="sr-only">{t("singles.searchName")}</span>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("singles.searchName")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10" />
@@ -242,6 +234,16 @@ export function Singles() {
           </FilterGroup>
           {rarCounts.size > 0 && <FilterGroup title={t("singles.rarity")}><CheckList options={[...rarCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={rars} onToggle={toggle(rars, setRars)} initial={5} /></FilterGroup>}
           {inGame.length > 0 && <FilterGroup title={t("list.price")}><PriceRange min={0} max={maxPrice} value={price[1] ? price : [0, maxPrice]} onChange={setPrice} /></FilterGroup>}
+          {/* Bulk switch at the very bottom of the filters (owner, 7 Dec 2026) */}
+          {cheapCount > 0 && (
+            <label className="mt-5 flex cursor-pointer items-start gap-2.5 rounded-[10px] bg-sunken/70 p-3 text-[13px]">
+              <input type="checkbox" checked={showCheap} onChange={(e) => setShowCheap(e.target.checked)} className="mt-0.5 size-4 accent-brand" />
+              <span>
+                <span className="block font-semibold">{t("singles.showCheap", { price: formatPrice(minCents, lang) })}</span>
+                <span className="text-muted">{t("singles.showCheapNote", { n: cheapCount })}</span>
+              </span>
+            </label>
+          )}
         </aside>
 
         <div className="min-w-0">

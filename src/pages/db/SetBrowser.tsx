@@ -5,8 +5,8 @@ import { useI18n } from "../../lib/i18n";
 import { Link, navigate, useLocation } from "../../lib/router";
 import { useQuery } from "../../data/useQuery";
 import { useAuth } from "../../lib/auth";
-import { AS_LANGS, fetchSets, localName, setCompleteness, TCG_GAMES, type Region, type TcgGame, type TcgSet } from "../../data/catalog";
-import { langLabel, GAME_STYLE } from "../../components/db/games";
+import { fetchSets, localName, setCompleteness, TCG_GAMES, type Region, type TcgGame, type TcgSet } from "../../data/catalog";
+import { GAME_STYLE } from "../../components/db/games";
 import { AsSetNameNote } from "../../components/db/NoTranslation";
 import { DbHeader } from "../../components/db/DbHeader";
 import { formatDate } from "../../components/db/Price";
@@ -135,7 +135,8 @@ export function SetBrowser({ game }: { game: string }) {
   const valid = (TCG_GAMES as string[]).includes(game);
   const g = game as TcgGame;
   const region: Region = g === "pokemon" ? (query.get("region") === "as" ? "as" : "eu") : "global";
-  const asLang = AS_LANGS.includes(query.get("lang") as (typeof AS_LANGS)[number]) ? (query.get("lang") as string) : "ja";
+  // Asian sets: only the Japanese list (owner, 7 Dec 2026) – the other languages are on each card page.
+  const asLang = "ja";
   const dataLang = region === "as" ? asLang : "en";
 
   const [search, setSearch] = useState("");
@@ -193,18 +194,6 @@ export function SetBrowser({ game }: { game: string }) {
         {g === "pokemon" && (
           <div className="mb-6 space-y-3">
             <RegionTabs region={region} onChange={setRegion} />
-            {region === "as" && (
-              <Segmented
-                label={t("db.language")}
-                value={asLang}
-                onChange={(l) => {
-                  reset();
-                  navigate(`/karten/pokemon?region=as&lang=${l}`);
-                }}
-                options={AS_LANGS.map((l) => ({ value: l, label: langLabel(l, lang) }))}
-                className="w-fit max-w-full"
-              />
-            )}
           </div>
         )}
 

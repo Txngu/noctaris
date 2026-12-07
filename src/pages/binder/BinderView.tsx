@@ -18,6 +18,8 @@ import { useDismiss } from "../../components/ui/useDismiss";
 import { COLORS, GRIDS3, ORGANIZE, pageOf, variantsOf, type BinderColor, type CardInfo, type Draft, type Organize, type Slot, type Variant } from "../../data/binder3";
 import * as Ops from "../../data/binderOps";
 import { useBinderEditor } from "./useBinderEditor";
+import { supabase } from "../../lib/supabase";
+import { findPokemon } from "../../data/binders";
 import { useTray } from "./useTray";
 import { Confirm, Dialog, Section, Switch, useRelTime } from "./ui";
 import { AddCards3, type AddTab } from "./AddCards3";
@@ -84,7 +86,8 @@ function Editor({ id }: { id: string }) {
 
   // ─── Drag & drop (mouse always, touch in reorder mode) ─────────────────────
   const [drag, setDrag] = useState<{ pos: number; img: string | null; w: number; x: number; y: number; over: number | null; ok: boolean; turn: { dir: "prev" | "next"; start: number } | null } | null>(null);
-  const dragRef = useRef<{ pos: number; img: string | null; w: number; sx: number; sy: number; started: boolean; over: number | null; ok: boolean; turn: { dir: "prev" | "next"; start: number } | null } | null>(null);
+  const beginRef = useRef<() => void>(() => {});
+  const dragRef = useRef<{ hold?: number; pos: number; img: string | null; w: number; sx: number; sy: number; started: boolean; over: number | null; ok: boolean; turn: { dir: "prev" | "next"; start: number } | null } | null>(null);
   const justDragged = useRef(false);
   const draftRef = useRef(d);
   draftRef.current = d;
@@ -96,8 +99,13 @@ function Editor({ id }: { id: string }) {
   const canDropOn = (dr: Draft, pos: number) => { const s = Ops.slotAt(dr, pos); return !(s?.locked) && !Ops.pageLocked(dr, pageOf(pos, dr.slots)) && pos < Ops.capacity(dr); };
 
   const startDrag = (e: React.PointerEvent, s: Slot) => {
-    if (e.button !== 0 || (e.pointerType === "touch" && !reorder) || !d || !canMoveFrom(d, s.pos)) return;
-    dragRef.current = { pos: s.pos, img: ed.cards.get(s.card_id)?.image_large ?? ed.cards.get(s.card_id)?.image_small ?? null, w: (e.currentTarget as HTMLElement).getBoundingClientRect().width, sx: e.clientX, sy: e.clientY, started: false, over: null, ok: false, turn: null };
+    // Mouse/pen: press and drag straight away. Touch: in Reorder mode straight away, otherwise hold the card a moment
+    // (0.25 s) so the page can still be scrolled with a finger.
+    if (e.button !== 0 || !d || !canMoveFrom(d, s.pos)) return;
+    const touchHold = e.pointerType === "touch" && !reorder;
+    const ref = { pos: s.pos, img: ed.cards.get(s.card_id)?.image_large ?? ed.cards.get(s.card_id)?.image_small ?? null, w: (e.currentTarget as HTMLElement).getBoundingClientRect().width, sx: e.clientX, sy: e.clientY, started: false, over: null, ok: false, turn: null, x: e.clientX, y: e.clientY } as NonNullable<typeof dragRef.current> & { x: number; y: number };
+    if (touchHold) ref.hold = window.setTimeout(() => { if (dragRef.current === ref) { navigator.vibrate?.(15); beginRef.current(); } }, 250);
+    dragRef.current = ref;
   };
   useEffect(() => {
     let raf = 0;
@@ -110,13 +118,19 @@ function Editor({ id }: { id: string }) {
       if (r?.started) setDrag({ pos: r.pos, img: r.img, w: r.w, x: (r as unknown as { x: number }).x, y: (r as unknown as { y: number }).y, over: r.over, ok: r.ok, turn: r.turn });
       raf = requestAnimationFrame(tick);
     };
+    beginRef.current = () => {
+      const r = dragRef.current;
+      if (!r || r.started) return;
+      r.started = true;
+      raf = requestAnimationFrame(tick);
+    };
     const move = (e: PointerEvent) => {
       const r = dragRef.current;
       if (!r) return;
       if (!r.started) {
         if (Math.hypot(e.clientX - r.sx, e.clientY - r.sy) < 6) return;
-        r.started = true;
-        raf = requestAnimationFrame(tick);
+        if (r.hold) { window.clearTimeout(r.hold); dragRef.current = null; return; } // finger moved before the hold: it is a scroll
+        beginRef.current();
       }
       e.preventDefault();
       Object.assign(r, { x: e.clientX, y: e.clientY });
@@ -133,6 +147,7 @@ function Editor({ id }: { id: string }) {
     const up = () => {
       const r = dragRef.current;
       dragRef.current = null;
+      if (r?.hold) window.clearTimeout(r.hold);
       cancelAnimationFrame(raf);
       if (!r?.started) return;
       justDragged.current = true;
@@ -146,10 +161,13 @@ function Editor({ id }: { id: string }) {
         else ed.change(res.draft, { action: "card_moved", detail: { from: r.pos, to: r.over, swap: !!target } });
       }
     };
+    // While a card is dragged with a finger, the page must not scroll.
+    const noScroll = (e: TouchEvent) => { if (dragRef.current?.started) e.preventDefault(); };
+    document.addEventListener("touchmove", noScroll, { passive: false });
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
-    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); cancelAnimationFrame(raf); };
+    return () => { document.removeEventListener("touchmove", noScroll); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); cancelAnimationFrame(raf); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -349,8 +367,8 @@ function Editor({ id }: { id: string }) {
               onOrganize={(key) => (key === "custom" ? ed.change({ ...d, options: { ...d.options, organize: "custom" } }) : setAsk({ kind: "organize", key }))}
               run={run}
             />
-            {/* Save at the bottom of the panel too (like the top bar) */}
-            <div className="sticky bottom-0 -mx-4 border-t border-white/10 bg-night-2 px-4 py-3">
+            {/* Save at the very end of the panel too (like the top bar) */}
+            <div className="-mx-4 mt-2 border-t border-white/10 px-4 pb-2 pt-3">
               {ed.dirty && <p className="mb-2 flex items-center gap-1.5 text-[12.5px] font-semibold text-low-soft"><LuCircleAlert className="size-4" />{t("bnd.unsaved")}</p>}
               <div className="flex gap-2">
                 <button disabled={!ed.dirty || ed.saving} onClick={ed.save} className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[8px] bg-brand text-[13.5px] font-semibold text-on-brand hover:bg-brand-hover disabled:opacity-40">
@@ -582,13 +600,13 @@ function PageSide(p: {
           const dim = (s.missing && d.options.dim_missing) || (!s.missing && d.options.dim_collected);
           const name = c ? (c.names?.[lang] ?? c.name) : "";
           return (
-            <button key={pos} data-pos={pos} onClick={() => p.onSlot(pos)} onPointerDown={(e) => p.onDragStart(e, s)}
+            <button key={pos} data-pos={pos} onClick={() => p.onSlot(pos)} onPointerDown={(e) => p.onDragStart(e, s)} onDragStart={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}
               aria-label={`${name} #${c?.number ?? ""}${s.missing ? ` – ${t("bnd.missing")}` : ""}`}
               style={p.reorder ? { touchAction: "none" } : undefined}
-              className={cn("group relative block aspect-[63/88] select-none overflow-hidden rounded-[5px] bg-black/20 transition hover:z-10 hover:-translate-y-0.5 focus-visible:ring-[3px] focus-visible:ring-brand",
+              className={cn("group relative block aspect-[63/88] cursor-grab select-none overflow-hidden rounded-[5px] bg-black/20 transition [-webkit-touch-callout:none] active:cursor-grabbing hover:z-10 hover:-translate-y-0.5 focus-visible:ring-[3px] focus-visible:ring-brand",
                 p.drag?.pos === pos && "opacity-30", p.pick === pos && "ring-[3px] ring-glow", p.flash === pos && "animate-pulse ring-[3px] ring-low",
                 over && (p.drag?.ok ? "ring-[3px] ring-glow" : "ring-[3px] ring-sale-soft"))}>
-              <CardImage src={c?.image_small ?? c?.image_large ?? null} alt="" label={`${name} · #${c?.number ?? "—"}`} fit="cover" className={cn("size-full transition", s.flipped && "rotate-180", dim && "opacity-35 grayscale")} />
+              <CardImage src={c?.image_small ?? c?.image_large ?? null} alt="" label={`${name} · #${c?.number ?? "—"}`} fit="cover" className={cn("size-full transition", s.flipped && "rotate-180", dim && (s.missing ? "opacity-60 brightness-75 grayscale" : "opacity-60"))} />
               {s.missing && <span className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-[4px] bg-sale px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-white shadow"><LuEyeOff className="size-3" />{t("bnd.missing")}</span>}
               {s.variant !== "normal" && <VariantBadge v={s.variant} />}
               {s.locked && <LuLock className="absolute left-[4%] top-[3%] size-4 rounded bg-black/70 p-0.5 text-low" aria-label={t("bnd.locked")} />}
@@ -624,7 +642,23 @@ function BinderSearch({ d, cards, onPick, onClose }: { d: Draft; cards: Map<numb
   const { t, lang } = useI18n();
   const [q, setQ] = useState("");
   const s = q.trim().toLowerCase();
-  const hits = s ? d.items.filter((x) => { const c = cards.get(x.card_id); return !!c && ((c.names?.[lang] ?? c.name).toLowerCase().includes(s) || c.name.toLowerCase().includes(s) || (c.number ?? "").toLowerCase() === s || c.set_name.toLowerCase().includes(s)); }).slice(0, 50) : [];
+  // English/German/French Pokémon name → Pokédex number(s), so Japanese printings are found too.
+  const [nameDex, setNameDex] = useState<number[]>([]);
+  useEffect(() => {
+    if (!supabase || s.length < 3) return setNameDex([]);
+    const h = window.setTimeout(() => findPokemon(supabase!, s).then((r) => setNameDex(r.map((x) => x.dex))).catch(() => setNameDex([])), 250);
+    return () => window.clearTimeout(h);
+  }, [s]);
+  // Matches the name in every language the card has (so "Mewtwo" also finds ミュウツー) and, through the Pokédex
+  // number, every printing of a Pokémon once one of them matches.
+  const hits = useMemo(() => {
+    if (!s) return [];
+    const names = (c: CardInfo) => [c.name, ...Object.values(c.names ?? {})].filter(Boolean).map((x) => String(x).toLowerCase());
+    const direct = (c: CardInfo) => names(c).some((n) => n.includes(s)) || (c.number ?? "").toLowerCase() === s || c.set_name.toLowerCase().includes(s) || (c.set_code ?? "").toLowerCase() === s;
+    const dex = new Set<number>(nameDex);
+    for (const c of cards.values()) if (names(c).some((n) => n.includes(s))) for (const n of c.details?.dex_id ?? []) dex.add(n);
+    return d.items.filter((x) => { const c = cards.get(x.card_id); return !!c && (direct(c) || (c.details?.dex_id ?? []).some((n) => dex.has(n))); }).slice(0, 80);
+  }, [s, d.items, cards, nameDex]);
   return (
     <div className="mx-auto mt-3 max-w-[720px] rounded-[12px] border border-white/15 bg-night-3 p-3">
       <div className="flex items-center gap-2">

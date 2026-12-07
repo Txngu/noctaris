@@ -115,7 +115,7 @@ export function MainNav() {
           ) : (
             <li key={item.label}>
               <Link to={item.to} className={cn(itemCls, isActive(item, path) && "text-link")}>
-                {t(item.label)}
+                {item.to === "/neuheiten" ? <span className="btn-shine -my-1 rounded-full px-3 py-1 text-[14px] font-bold">{t(item.label)}</span> : t(item.label)}
                 {isActive(item, path) && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-brand" />}
               </Link>
             </li>

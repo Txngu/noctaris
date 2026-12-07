@@ -96,6 +96,7 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
       titleB: t(`list.${key}TitleB`),
       text: t(`list.${key}Text`),
       art: g ? GAME_ART[g] : GAME_ART.pokemon,
+      legendary: path === "/graded",
     };
   }
   if (path === "/suche") {

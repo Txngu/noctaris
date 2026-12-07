@@ -18,6 +18,8 @@ import { LogoMark } from "../../components/layout/Logo";
 import { cn } from "../../lib/cn";
 
 export type ListingConfig = {
+  /** Orange "legendary" look instead of purple (Graded Cards). */
+  legendary?: boolean;
   scope: Scope;
   crumbs: { label: string; to?: string }[];
   titleA: string;
@@ -189,7 +191,7 @@ export function Listing({ config }: { config: ListingConfig }) {
   );
 
   return (
-    <>
+    <div className={config.legendary ? "legendary-scope" : undefined}>
       {config.heroGame ? (
         <GameHero game={config.heroGame} productCount={q.status === "ok" ? all.length : undefined} />
       ) : (
@@ -314,7 +316,7 @@ export function Listing({ config }: { config: ListingConfig }) {
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 
