@@ -138,6 +138,7 @@ const fr: Dict = {
     emptyText: "Aucun produit dans cette sélection pour le moment.",
   },
   footer: {
+    cardData: "Données des cartes :",
     about: "Ton spécialiste TCG pour Pokémon, One Piece, Magic, Yu-Gi-Oh! et plus. Produits originaux, livraison rapide et service de qualité – par passion des cartes.",
     shop: "Boutique",
     service: "Service",

@@ -138,6 +138,7 @@ const en: Dict = {
     emptyText: "There are no products in this selection right now.",
   },
   footer: {
+    cardData: "Card data:",
     about: "Your TCG specialist for Pokémon, One Piece, Magic, Yu-Gi-Oh! and more. Original products, fast shipping and great service – out of passion for trading cards.",
     shop: "Shop",
     service: "Service",

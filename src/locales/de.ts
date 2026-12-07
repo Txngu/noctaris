@@ -141,6 +141,7 @@ const de = {
     emptyText: "In dieser Auswahl gibt es gerade keine Produkte.",
   },
   footer: {
+    cardData: "Kartendaten:",
     about: "Dein TCG-Spezialist für Pokémon, One Piece, Magic, Yu-Gi-Oh! und mehr. Originale Produkte, schneller Versand und erstklassiger Service – aus Leidenschaft für Sammelkarten.",
     shop: "Shop",
     service: "Service",

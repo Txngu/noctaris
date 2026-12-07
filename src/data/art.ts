@@ -24,3 +24,21 @@ export const GAME_ART: Record<string, { src: string; alt: string }[]> = {
   singles: [ART.blackLotus, ART.charizard, ART.pikachu],
   events: [ART.pikachu, ART.theOneRing, ART.charizard],
 };
+
+/**
+ * Home game tiles: only the artwork of a card (no frame, no text), cut out of the full card picture.
+ * crop: x, y = top-left of the cut-out (share of the card width / height), w = its width (share of the card width),
+ * a = picture height ÷ width. The cut-out is 4:5 like the tile.
+ * Sources: TCGdex (Pokémon), OPTCG API (One Piece), Scryfall art crop (Magic), our own storage (Yu-Gi-Oh!).
+ */
+export type TileArt = { src: string; alt: string; x: number; y: number; w: number; a: number };
+const ygo = (id: number) => `https://ioyqmtuctdzzpjonpyfw.supabase.co/storage/v1/object/public/card-images/yugioh/${id}.jpg`;
+const optcg = (id: string) => `https://optcgapi.com/media/static/Card_Images/${id}.jpg`;
+export const TILE_ART: Record<string, TileArt> = {
+  pokemon: { src: "https://assets.tcgdex.net/en/swsh/swsh7/215/high.webp", alt: "Umbreon VMAX – artwork", x: 0.22, y: 0.14, w: 0.48, a: 1.375 },
+  onepiece: { src: optcg("OP05-119"), alt: "Monkey.D.Luffy – artwork", x: 0.26, y: 0.07, w: 0.4, a: 1.397 },
+  magic: { src: `https://api.scryfall.com/cards/named?exact=${encodeURIComponent("The One Ring")}&format=image&version=art_crop`, alt: "The One Ring – artwork", x: 0.2, y: 0, w: 0.585, a: 0.73 },
+  yugioh: { src: ygo(46986414), alt: "Dark Magician – artwork", x: 0.2, y: 0.18, w: 0.55, a: 1.459 },
+  singles: { src: "https://assets.tcgdex.net/en/sv/sv03.5/199/high.webp", alt: "Charizard ex – artwork", x: 0.4, y: 0.15, w: 0.45, a: 1.375 },
+  accessories: { src: optcg("OP01-120"), alt: "Shanks – artwork", x: 0.22, y: 0.04, w: 0.4, a: 1.397 },
+};
