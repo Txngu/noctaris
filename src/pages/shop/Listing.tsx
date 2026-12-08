@@ -3,9 +3,10 @@ import { LuArrowRight, LuSlidersHorizontal, LuX, LuFilter, LuSearch } from "reac
 import { useI18n, pick } from "../../lib/i18n";
 import { useQuery } from "../../data/useQuery";
 import { fetchScope, scopeKey, type Scope } from "../../data/shop";
-import { availability, type Product } from "../../data/types";
+import { availability, graderOf, gradeOf, type Product } from "../../data/types";
 import { langLabel } from "../../components/db/games";
 import { SinglesTabs } from "../../components/shop/SinglesTabs";
+import { makeMatcher, usePokedex } from "../../data/pokedex";
 import { GameHero } from "../../components/shop/GameHero";
 import type { TcgGame } from "../../data/catalog";
 import { PageHero } from "../../components/layout/PageHero";
@@ -43,6 +44,8 @@ const KIND_ORDER = ["booster_display", "elite_trainer_box", "booster_bundle", "b
 type Sort = "best" | "new" | "priceAsc" | "priceDesc" | "name" | "avail";
 type Avail = "in_stock" | "preorder" | "coming_soon";
 
+const gradeSort = (a: string, b: string) => (Number(b) || 0) - (Number(a) || 0) || a.localeCompare(b);
+
 const langOf = (p: Product) => (p.card_language ?? p.product_language ?? "").trim().toUpperCase() || null;
 const AVAIL_RANK = { in_stock: 0, low: 1, preorder: 2, coming_soon: 3, sold_out: 4 } as const;
 
@@ -65,12 +68,14 @@ export function Listing({ config }: { config: ListingConfig }) {
   const [search, setSearch] = useState("");
   const [games, setGames] = useState<string[]>([]);
   const [avail, setAvail] = useState<Avail[]>([]);
+  const [graders, setGraders] = useState<string[]>([]);
+  const [grades, setGrades] = useState<string[]>([]);
   const [sort, setSort] = useState<Sort>("best");
   const [page, setPage] = useState(1);
   const [drawer, setDrawer] = useState(false);
 
   useEffect(() => setPrice([0, maxPrice]), [maxPrice]);
-  useEffect(() => setPage(1), [price, sets, kinds, games, avail, sort, langs, brands, search]);
+  useEffect(() => setPage(1), [price, sets, kinds, games, avail, sort, langs, brands, search, graders, grades]);
 
   const toggle = <T,>(list: T[], set: (v: T[]) => void) => (v: T) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const priceActive = price[1] > 0 && (price[0] > 0 || price[1] < maxPrice);
@@ -82,9 +87,13 @@ export function Listing({ config }: { config: ListingConfig }) {
     setAvail([]);
     setLangs([]);
     setBrands([]);
+    setGraders([]);
+    setGrades([]);
     setSearch("");
   };
   const needle = search.trim().toLowerCase();
+  const dex = usePokedex();
+  const textMatch = useMemo(() => makeMatcher(search, lang, dex), [search, lang, dex]);
 
   // Apply every filter except one → that filter's counts stay meaningful.
   const pass = (p: Product, skip?: string) =>
@@ -95,7 +104,9 @@ export function Listing({ config }: { config: ListingConfig }) {
     (skip === "avail" || !avail.length || avail.includes(availKey(p) as Avail)) &&
     (skip === "lang" || !langs.length || langs.includes(langOf(p) ?? "")) &&
     (skip === "brand" || !brands.length || brands.includes(p.brand ?? "")) &&
-    (!needle || [p.name_de, p.name_en, p.name_fr, p.set_name, p.set_code, p.card_number].some((v) => v?.toLowerCase().includes(needle)));
+    (skip === "grader" || !graders.length || graders.includes(graderOf(p) ?? "")) &&
+    (skip === "grade" || !grades.length || grades.includes(gradeOf(p) ?? "")) &&
+    (!needle || textMatch(p.name_de, p.name_en, p.name_fr, p.set_name, p.set_code, p.card_number, p.cert_number, graderOf(p) && `${graderOf(p)} ${gradeOf(p) ?? ""}`));
 
   const count = (skip: string, key: (p: Product) => string | null) => {
     const m = new Map<string, number>();
@@ -111,6 +122,8 @@ export function Listing({ config }: { config: ListingConfig }) {
   const availCounts = count("avail", availKey);
   const langCounts = count("lang", langOf);
   const brandCounts = count("brand", (p) => p.brand ?? null);
+  const graderCounts = count("grader", graderOf);
+  const gradeCounts = count("grade", gradeOf);
 
   const filtered = useMemo(() => {
     const list = all.filter((p) => pass(p));
@@ -125,7 +138,7 @@ export function Listing({ config }: { config: ListingConfig }) {
     };
     return [...list].sort(sorters[sort]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, price, sets, kinds, games, avail, sort, lang, langs, brands, needle]);
+  }, [all, price, sets, kinds, games, avail, sort, lang, langs, brands, textMatch, graders, grades]);
 
   // Sealed type chips: every type that has products here, in a fixed sensible order.
   const chipOrder = config.typeChips ?? (config.sealedTypes ? KIND_ORDER : []);
@@ -136,7 +149,20 @@ export function Listing({ config }: { config: ListingConfig }) {
   const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const shown = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const multiGame = gameCounts.size > 1;
-  const activeCount = sets.length + kinds.length + games.length + avail.length + langs.length + brands.length + (priceActive ? 1 : 0) + (needle ? 1 : 0);
+  const activeCount = sets.length + kinds.length + games.length + avail.length + langs.length + brands.length + graders.length + grades.length + (priceActive ? 1 : 0) + (needle ? 1 : 0);
+  // Every active filter as a removable chip above the results.
+  const activeChips: { key: string; label: string; remove: () => void }[] = [
+    ...graders.map((v) => ({ key: `gr-${v}`, label: v, remove: () => setGraders(graders.filter((x) => x !== v)) })),
+    ...grades.map((v) => ({ key: `gd-${v}`, label: `${t("list.grade")} ${v}`, remove: () => setGrades(grades.filter((x) => x !== v)) })),
+    ...sets.map((v) => ({ key: `s-${v}`, label: v, remove: () => setSets(sets.filter((x) => x !== v)) })),
+    ...kinds.map((v) => ({ key: `k-${v}`, label: t(`kinds.${v}`), remove: () => setKinds(kinds.filter((x) => x !== v)) })),
+    ...games.map((v) => ({ key: `g-${v}`, label: t(`games.${v}`), remove: () => setGames(games.filter((x) => x !== v)) })),
+    ...langs.map((v) => ({ key: `l-${v}`, label: langLabel(v, lang), remove: () => setLangs(langs.filter((x) => x !== v)) })),
+    ...brands.map((v) => ({ key: `b-${v}`, label: v, remove: () => setBrands(brands.filter((x) => x !== v)) })),
+    ...avail.map((v) => ({ key: `a-${v}`, label: t(`list.${v === "in_stock" ? "inStock" : v === "preorder" ? "preorder" : "soon"}`), remove: () => setAvail(avail.filter((x) => x !== v)) })),
+    ...(priceActive ? [{ key: "price", label: `€${price[0]}–${price[1]}`, remove: () => setPrice([0, maxPrice]) }] : []),
+    ...(needle ? [{ key: "q", label: `"${search.trim()}"`, remove: () => setSearch("") }] : []),
+  ];
 
   const panel = (
     <div>
@@ -147,6 +173,24 @@ export function Listing({ config }: { config: ListingConfig }) {
       {all.length > 0 && (
         <FilterGroup title={t("list.price")}>
           <PriceRange min={0} max={maxPrice} value={price[1] ? price : [0, maxPrice]} onChange={setPrice} />
+        </FilterGroup>
+      )}
+      {graderCounts.size > 0 && (
+        <FilterGroup title={t("list.grader")}>
+          <CheckList
+            options={[...graderCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([v, n]) => ({ value: v, label: v, count: n }))}
+            selected={graders}
+            onToggle={toggle(graders, setGraders)}
+          />
+        </FilterGroup>
+      )}
+      {gradeCounts.size > 0 && (
+        <FilterGroup title={t("list.grade")}>
+          <CheckList
+            options={[...gradeCounts].sort((a, b) => gradeSort(a[0], b[0])).map(([v, n]) => ({ value: v, label: v, count: n }))}
+            selected={grades}
+            onToggle={toggle(grades, setGrades)}
+          />
         </FilterGroup>
       )}
       {multiGame && (
@@ -261,6 +305,22 @@ export function Listing({ config }: { config: ListingConfig }) {
               </Select>
             </div>
           </div>
+
+          {activeChips.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2" aria-label={t("list.activeFilters")}>
+              {activeChips.map((c) => (
+                <button
+                  key={c.key}
+                  onClick={c.remove}
+                  aria-label={t("list.removeFilter", { f: c.label })}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-brand/30 bg-brand/8 pl-3 pr-2 text-[13px] font-semibold text-brand transition hover:bg-brand/15"
+                >
+                  {c.label} <LuX className="size-3.5" />
+                </button>
+              ))}
+              <button onClick={reset} className="h-8 px-1 text-[13px] font-semibold text-link underline-offset-2 hover:underline">{t("list.reset")}</button>
+            </div>
+          )}
 
           <div className="mt-4">
             {q.status === "offline" && <StateNotice kind="offline" title={t("state.notConnectedTitle")} text={t("state.notConnectedText")} />}

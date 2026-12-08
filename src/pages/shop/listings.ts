@@ -101,7 +101,7 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
   }
   if (path === "/suche") {
     const s = (query.get("q") ?? "").trim();
-    return { scope: { search: s || " " }, crumbs: [{ label: s }], titleA: t("list.searchTitleA"), titleB: s, text: t("list.searchText") };
+    return { scope: { search: s || " ", lang: document.documentElement.lang || "en" }, crumbs: [{ label: s }], titleA: t("list.searchTitleA"), titleB: s, text: t("list.searchText") };
   }
   return null;
 }

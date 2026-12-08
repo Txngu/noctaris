@@ -112,3 +112,17 @@ export const canBuy = (p: Pick<Product, "status" | "stock">) => {
   const a = availability(p);
   return a === "in_stock" || a === "low" || (a === "preorder" && p.stock > 0);
 };
+
+/** Grading company as customers see it ("psa " → "PSA"; other names keep their spelling). */
+export const graderOf = (p: Pick<Product, "grader">) => {
+  const g = (p.grader ?? "").trim().replace(/\s+/g, " ");
+  if (!g) return null;
+  return g.length <= 4 ? g.toUpperCase() : g;
+};
+/** Numerical grade: "10.0" → "10", "9,5" → "9.5". */
+export const gradeOf = (p: Pick<Product, "grade">) => {
+  const v = String(p.grade ?? "").trim().replace(",", ".");
+  if (!v) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? String(n) : v;
+};

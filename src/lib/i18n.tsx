@@ -41,7 +41,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, [lang]);
 
   const t: Ctx["t"] = (key, vars) => {
-    const value = key.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], dicts[lang]);
+    const look = (k: string) => k.split(".").reduce<unknown>((o, p) => (o as Record<string, unknown>)?.[p], dicts[lang]);
+    // "key_one" is used when n = 1 (e.g. "1 product" instead of "1 products").
+    const one = vars?.n === 1 ? look(`${key}_one`) : undefined;
+    const value = typeof one === "string" ? one : look(key);
     let s = typeof value === "string" ? value : key;
     if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
     return s;

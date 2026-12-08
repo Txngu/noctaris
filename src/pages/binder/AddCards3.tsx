@@ -15,20 +15,24 @@ import {
 import * as Ops from "../../data/binderOps";
 import type { Tray } from "./useTray";
 import { Switch } from "./ui";
+import { eraLabel, eraShort } from "../../data/jpEras";
+import { langCode } from "../../components/db/games";
 
 export type AddTab = "single" | "sets" | "tray";
+/** What happened after "Add": saved in the database, failed (nothing changed, selection kept) or a question dialog took over. */
+export type PlaceResult = { status: "saved"; n: number } | { status: "failed" } | { status: "asked" };
 type Lang = "en" | "ja";
 type Pick = { card: CardInfo; variant: Variant; qty: number };
 const pickKey = (id: number, v: Variant) => `${id}|${v}`;
 const FILTER_KEY = "noc-binder-filters";
 type Filters = Omit<SearchParams, "page" | "lang">;
-const NO_FILTERS: Filters = { q: "", set_id: null, rarity: "", artist: "", category: "", subtype: "", sort: "release_desc" };
+const NO_FILTERS: Filters = { q: "", set_id: null, rarity: "", artist: "", category: "", subtype: "", sort: "release_desc", stock: false };
 const SORTS = ["release_desc", "release_asc", "name_asc", "name_desc", "number_asc", "rarity_asc", "rarity_desc", "dex_asc", "dex_desc"] as const;
 
 export function AddCards3(p: {
   tab: AddTab; setTab: (t: AddTab) => void; onClose: () => void; tray: Tray; draft: Draft; limits: Limits; curPage: number;
   addCurrentPage: boolean; setAddCurrentPage: (v: boolean) => void;
-  onPlace: (list: Ops.NewCard[]) => boolean; onApplySet: (plan: Ops.SetPlan, placement: Ops.Placement, buffer: number, setName: string, lang: string) => boolean;
+  onPlace: (list: Ops.NewCard[]) => Promise<PlaceResult>; onApplySet: (plan: Ops.SetPlan, placement: Ops.Placement, buffer: number, setName: string, lang: string) => Promise<PlaceResult>;
 }) {
   const { t } = useI18n();
   const [lng, setLng] = useState<Lang>(() => (localStorage.getItem("noc-binder-lang") === "ja" ? "ja" : "en"));
@@ -132,7 +136,17 @@ function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
   const picks = [...sel.values()];
   const count = picks.reduce((a, x) => a + x.qty, 0);
   const flash = (s: string) => { setMsg(s); window.setTimeout(() => setMsg(""), 2500); };
-  const addNow = (list: Pick[]) => { if (p.onPlace(list.map((x) => ({ ...x, lang: lng })))) { setSel(new Map()); flash(t("bnd.added", { n: list.reduce((a, x) => a + x.qty, 0) })); } };
+  const [adding, setAdding] = useState(false);
+  // Only the button at the bottom puts cards into the binder – after the database confirmed it, the window closes
+  // and the binder shows "N cards added". If saving fails, nothing changes and the selection stays.
+  const addNow = async (list: Pick[]) => {
+    if (adding || !list.length) return;
+    setAdding(true);
+    const r = await p.onPlace(list.map((x) => ({ ...x, lang: lng })));
+    setAdding(false);
+    if (r.status === "saved" || r.status === "asked") { setSel(new Map()); p.onClose(); }
+    else flash(t("bnd.addFailedKept"));
+  };
   const toTray = () => { p.tray.add(picks.map((x) => ({ ...x, lang: lng }))); setSel(new Map()); flash(t("bnd.toTrayDone", { n: count })); };
 
   const field = "h-9 w-full rounded-[8px] border border-line bg-surface px-2 text-[13px]";
@@ -162,12 +176,24 @@ function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
             </label>
             <button onClick={() => setShowFilters(!showFilters)} aria-expanded={showFilters} className={cn(button({ variant: "outline", size: "sm" }), "lg:hidden")}>{t("bnd.filters")}</button>
           </div>
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+            <button
+              role="switch"
+              aria-checked={f.stock}
+              onClick={() => setF({ ...f, stock: !f.stock })}
+              className={cn("inline-flex h-8 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold transition", f.stock ? "border-ok bg-ok/12 text-ok" : "border-line text-muted hover:border-ok/50 hover:text-ink")}
+            >
+              <span className={cn("grid size-4 place-items-center rounded-full border", f.stock ? "border-ok bg-ok text-white" : "border-line")}>{f.stock && <LuCheck className="size-3" />}</span>
+              {t("bnd.onlyStock")}
+            </button>
+            <span className="text-[12px] text-faint">{f.stock ? t("bnd.onlyStockOn", { lang: t(`bnd.lang.${lng}`) }) : t("bnd.onlyStockOff")}</span>
+          </div>
           {showFilters && <div className="border-b border-line p-4 lg:hidden">{filtersUi}</div>}
           <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
-            <p className="mb-3 text-[12.5px] text-muted">{filtered ? t("bnd.results", { n: total }) : t("bnd.suggestions")}</p>
+            <p className="mb-3 text-[12.5px] text-muted">{filtered ? t(f.stock ? "bnd.resultsStock" : "bnd.results", { n: total }) : t("bnd.suggestions")}</p>
             {err && <p className="rounded-[10px] bg-sale/10 p-3 text-[13px] text-sale">{t("bnd.searchError")}</p>}
             {!rows && !err && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <div key={i} className="aspect-[63/100] animate-pulse rounded-[10px] bg-sunken" />)}</div>}
-            {rows && !rows.length && !loading && <p className="py-10 text-center text-[14px] text-muted">{t("bnd.noCards")}</p>}
+            {rows && !rows.length && !loading && <p className="py-10 text-center text-[14px] text-muted">{t(f.stock ? "bnd.noCardsStock" : "bnd.noCards")}</p>}
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
               {(rows ?? []).map((c) => {
                 const v = vOf(c);
@@ -177,10 +203,11 @@ function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
                 const vs = variantsOf(c);
                 const name = c.names?.[lang] ?? c.name;
                 return (
-                  <li key={c.id} className={cn("flex flex-col rounded-[12px] border bg-surface p-2 transition", s ? "border-brand ring-2 ring-brand/30" : "border-line")}>
+                  <li key={c.id} className={cn("flex flex-col rounded-[12px] border bg-surface p-2 transition", s ? "border-accent ring-2 ring-accent/35" : "border-line")}>
                     <button onClick={() => toggle(c)} aria-pressed={!!s} aria-label={t(s ? "bnd.unselect" : "bnd.select", { name })} className="relative">
                       <CardImage src={c.image_small ?? c.image_large} alt="" label={name} className="aspect-[63/88] w-full rounded-[7px]" />
-                      {s && <span className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-brand text-white shadow"><LuCheck className="size-4" /></span>}
+                      {s && <span className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-accent text-on-accent shadow"><LuCheck className="size-4" /></span>}
+                      {c.in_stock && <span className="absolute bottom-1.5 left-1.5 rounded-[5px] bg-ok px-1.5 py-0.5 text-[10.5px] font-bold text-white shadow">{t("bnd.inStock")}</span>}
                     </button>
                     <p className="mt-2 line-clamp-1 text-[13.5px] font-bold" title={name}>{name}</p>
                     <p className="line-clamp-1 text-[12px] text-muted">{c.set_name}</p>
@@ -199,7 +226,10 @@ function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
                           <button onClick={() => setQty(k, s.qty + 1)} aria-label={t("bnd.more")} className="grid size-8 place-items-center"><LuPlus className="size-3.5" /></button>
                         </span>
                       ) : (
-                        <button onClick={() => addNow([{ card: c, variant: v, qty: 1 }])} className="flex h-8 flex-1 items-center justify-center gap-1 rounded-[8px] bg-brand text-[12.5px] font-semibold text-white hover:bg-brand-hover"><LuPlus className="size-3.5" />{t("bnd.addOne")}</button>
+                        <button onClick={() => toggle(c)} aria-pressed={false} aria-label={t("bnd.select", { name })} className="flex h-8 flex-1 items-center justify-center gap-1 rounded-[8px] bg-accent text-[12.5px] font-semibold text-on-accent transition hover:bg-accent-hover active:translate-y-px"><LuPlus className="size-3.5" />{t("bnd.selectOne")}</button>
+                      )}
+                      {s && (
+                        <button onClick={() => toggle(c)} aria-pressed aria-label={t("bnd.unselect", { name })} title={t("bnd.unselect", { name })} className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-accent text-on-accent hover:bg-accent-hover"><LuCheck className="size-4" /></button>
                       )}
                     </div>
                   </li>
@@ -216,9 +246,11 @@ function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
         <div className="w-full sm:w-auto sm:min-w-[260px]"><Switch checked={p.addCurrentPage} onChange={p.setAddCurrentPage} label={t("bnd.addCurrentPage", { page: p.curPage + 1 })} /></div>
         {msg && <span role="status" className="text-[13px] font-semibold text-ok">{msg}</span>}
         <span className="ml-auto text-[13px] text-muted">{t("bnd.selected", { n: count })}</span>
-        <button disabled={!count} onClick={() => setSel(new Map())} className={button({ variant: "ghost", size: "sm" })}>{t("bnd.clearSel")}</button>
-        <button disabled={!count} onClick={toTray} className={button({ variant: "outline", size: "sm" })}><LuInbox className="size-4" />{t("bnd.toTray")}</button>
-        <button disabled={!count} onClick={() => addNow(picks)} className={button({ size: "sm" })}><LuPlus className="size-4" />{t("bnd.addN", { n: count })}</button>
+        <button disabled={!count || adding} onClick={() => setSel(new Map())} className={button({ variant: "ghost", size: "sm" })}>{t("bnd.clearSel")}</button>
+        <button disabled={!count || adding} onClick={toTray} className={button({ variant: "outline", size: "sm" })}><LuInbox className="size-4" />{t("bnd.toTray")}</button>
+        <button disabled={!count || adding} onClick={() => addNow(picks)} className={cn(button({ variant: "accent", size: "sm" }), "min-w-36")}>
+          {adding ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuPlus className="size-4" />}{adding ? t("bnd.adding") : t(count === 1 ? "bnd.addOneCard" : "bnd.addN", { n: count })}
+        </button>
       </footer>
     </>
   );
@@ -235,8 +267,8 @@ function SetsTab(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
     const s = q.trim().toLowerCase();
     const m = new Map<string, SetRow3[]>();
     for (const x of sets ?? []) {
-      if (s && ![x.name, x.name_noctaris ?? "", x.code ?? "", x.series ?? ""].some((v) => v.toLowerCase().includes(s))) continue;
-      const k = x.series || t("bnd.otherSeries");
+      if (s && ![x.name, x.name_noctaris ?? "", x.code ?? "", x.series ?? "", eraShort(x.series)].some((v) => v.toLowerCase().includes(s))) continue;
+      const k = eraLabel(x.series) || t("bnd.otherSeries");
       if (!m.has(k)) m.set(k, []);
       m.get(k)!.push(x);
     }
@@ -260,7 +292,7 @@ function SetsTab(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
           return (
             <section key={series} className="mb-4">
               <button onClick={() => setClosed((c) => { const n = new Set(c); if (n.has(series)) n.delete(series); else n.add(series); return n; })} aria-expanded={!isClosed}
-                className="mb-2 flex w-full items-center gap-2 text-left text-[12.5px] font-extrabold uppercase tracking-wide text-muted">
+                className="mb-2 flex w-full items-center gap-2 text-left text-[12.5px] font-extrabold tracking-wide text-muted">
                 <LuChevronDown className={cn("size-4 transition", isClosed && "-rotate-90")} />{series}<span className="font-semibold text-faint">{list.length}</span>
               </button>
               {!isClosed && (
@@ -271,7 +303,7 @@ function SetsTab(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
                         <span className="grid h-10 w-16 shrink-0 place-items-center">{s.logo_url || s.symbol_url ? <img src={(s.logo_url ?? s.symbol_url)!} alt="" loading="lazy" className="max-h-10 max-w-16 object-contain" /> : <span className="text-[11px] font-bold text-faint">{s.code}</span>}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13.5px] font-bold">{s.name_noctaris ?? s.name}</span>
-                          <span className="block truncate text-[12px] text-muted">{t("bnd.nCards", { n: s.card_count_official ?? s.card_count_total ?? s.cards_available })} · {s.release_date?.slice(0, 4) ?? "–"} · {s.series ?? ""}</span>
+                          <span className="block truncate text-[12px] text-muted">{t("bnd.nCards", { n: s.card_count_official ?? s.card_count_total ?? s.cards_available })} · {s.release_date?.slice(0, 4) ?? "–"} · {eraShort(s.series)}</span>
                         </span>
                       </button>
                     </li>
@@ -301,7 +333,14 @@ function SetConfig(p: Parameters<typeof AddCards3>[0] & { lng: Lang; set: SetRow
   const imp = Ops.setImpact(p.draft, plan.copies.length, placement, placement === "replace" ? 0 : buffer);
   const over = (placement === "replace" ? 0 : p.draft.items.length) + plan.copies.length > p.limits.binder_max_cards || imp.pagesAfter > p.limits.binder_max_pages;
   const name = p.set.name_noctaris ?? p.set.name;
-  const apply = () => { if (p.onApplySet(plan, placement, placement === "replace" ? 0 : buffer, name, p.lng)) p.onClose(); };
+  const [busy, setBusy] = useState(false);
+  const apply = async () => {
+    if (busy) return;
+    setBusy(true);
+    const r = await p.onApplySet(plan, placement, placement === "replace" ? 0 : buffer, name, p.lng);
+    setBusy(false);
+    if (r.status !== "failed") p.onClose();
+  };
   const radio = (k: Ops.Placement) => (
     <label key={k} className={cn("flex cursor-pointer gap-3 rounded-[10px] border p-3", placement === k ? "border-brand bg-tint/40" : "border-line")}>
       <input type="radio" name="placement" checked={placement === k} onChange={() => { setPlacement(k); setSure(false); }} className="mt-1 accent-brand" />
@@ -314,7 +353,7 @@ function SetConfig(p: Parameters<typeof AddCards3>[0] & { lng: Lang; set: SetRow
       <div className="flex items-center gap-3 border-b border-line p-3">
         <button onClick={review ? () => setReview(false) : p.back} className={button({ variant: "ghost", size: "sm" })}><LuArrowLeft className="size-4" />{t("bnd.back")}</button>
         <h3 className="min-w-0 truncate text-[15px] font-extrabold">{name}</h3>
-        <span className="text-[12.5px] text-muted">{p.set.series} · {p.set.release_date?.slice(0, 4)}</span>
+        <span className="text-[12.5px] text-muted">{eraLabel(p.set.series)} · {p.set.release_date?.slice(0, 4)}</span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {err && <p className="text-sale">{t("bnd.searchError")}</p>}
@@ -371,7 +410,7 @@ function SetConfig(p: Parameters<typeof AddCards3>[0] & { lng: Lang; set: SetRow
         {!review ? (
           <button disabled={!cards || !plan.copies.length} onClick={() => setReview(true)} className={button({ size: "sm" })}>{t("bnd.continueReview", { n: plan.copies.length })}</button>
         ) : (
-          <button disabled={over || !plan.copies.length || (placement === "replace" && p.draft.items.length > 0 && !sure)} onClick={apply} className={button({ size: "sm" })}><LuCheck className="size-4" />{t("bnd.confirmAdd")}</button>
+          <button disabled={busy || over || !plan.copies.length || (placement === "replace" && p.draft.items.length > 0 && !sure)} onClick={apply} className={button({ variant: "accent", size: "sm" })}>{busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuCheck className="size-4" />}{busy ? t("bnd.adding") : t("bnd.confirmAdd")}</button>
         )}
       </footer>
     </div>
@@ -382,7 +421,14 @@ function TrayTab(p: Parameters<typeof AddCards3>[0]) {
   const { t, lang } = useI18n();
   const [preview, setPreview] = useState<CardInfo | null>(null);
   const { tray } = p;
-  const placeAll = () => { if (p.onPlace(tray.items.map((x) => ({ card: x.card, variant: x.variant, lang: x.lang, qty: x.qty })))) tray.clear(); };
+  const [busy, setBusy] = useState(false);
+  const placeAll = async () => {
+    if (busy) return;
+    setBusy(true);
+    const r = await p.onPlace(tray.items.map((x) => ({ card: x.card, variant: x.variant, lang: x.lang, qty: x.qty })));
+    setBusy(false);
+    if (r.status !== "failed") { tray.clear(); p.onClose(); }
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
@@ -395,7 +441,7 @@ function TrayTab(p: Parameters<typeof AddCards3>[0]) {
               <span className="min-w-0 flex-1 text-[13px]">
                 <b className="block truncate text-[14px]">{x.card.names?.[lang] ?? x.card.name}</b>
                 <span className="block truncate text-muted">{x.card.set_name} · #{x.card.number}{x.card.set_total ? `/${x.card.set_total}` : ""}</span>
-                <span className="block truncate text-muted">{x.card.rarity}{x.variant !== "normal" ? ` · ${t(`bnd.var.${x.variant}`)}` : ""} · {x.lang.toUpperCase()}</span>
+                <span className="block truncate text-muted">{x.card.rarity}{x.variant !== "normal" ? ` · ${t(`bnd.var.${x.variant}`)}` : ""} · {langCode(x.lang)}</span>
               </span>
               <span className="flex items-center rounded-[8px] border border-line">
                 <button onClick={() => tray.setQty(x, x.qty - 1)} aria-label={t("bnd.less")} className="grid size-8 place-items-center"><LuMinus className="size-3.5" /></button>
@@ -410,7 +456,7 @@ function TrayTab(p: Parameters<typeof AddCards3>[0]) {
       <footer className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
         <div className="w-full sm:w-auto sm:min-w-[260px]"><Switch checked={p.addCurrentPage} onChange={p.setAddCurrentPage} label={t("bnd.addCurrentPage", { page: p.curPage + 1 })} /></div>
         <button disabled={!tray.items.length} onClick={tray.clear} className={cn(button({ variant: "ghost", size: "sm" }), "ml-auto")}>{t("bnd.clearTray")}</button>
-        <button disabled={!tray.items.length} onClick={placeAll} className={button({ size: "sm" })}><LuPlus className="size-4" />{t("bnd.placeTray", { n: tray.count })}</button>
+        <button disabled={!tray.items.length || busy} onClick={placeAll} className={button({ variant: "accent", size: "sm" })}>{busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuPlus className="size-4" />}{busy ? t("bnd.adding") : t("bnd.placeTray", { n: tray.count })}</button>
       </footer>
       {preview && (
         <div className="fixed inset-0 z-[85] grid place-items-center bg-black/70 p-4" onClick={() => setPreview(null)}>

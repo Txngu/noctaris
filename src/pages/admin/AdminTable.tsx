@@ -20,6 +20,8 @@ export type Field = {
   /** For type "custom": renders its own editor. */
   render?: (row: Row, set: (patch: Row) => void) => ReactNode;
   showIf?: (row: Row) => boolean;
+  /** Text fields: id of a <datalist> with suggestions. */
+  list?: string;
 };
 
 export type Resource = {
@@ -174,7 +176,7 @@ function FieldEditor({ f, row, set }: { f: Field; row: Row; set: (patch: Row) =>
     case "custom":
       return <>{f.render?.(row, set)}</>;
     default:
-      return <input value={(v as string) ?? ""} onChange={(e) => set({ [f.key]: e.target.value })} className={input} />;
+      return <input list={f.list} value={(v as string) ?? ""} onChange={(e) => set({ [f.key]: e.target.value })} className={input} />;
   }
 }
 

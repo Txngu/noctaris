@@ -85,18 +85,22 @@ export function useBinderEditor(id: string) {
     });
   }, []);
 
-  const save = useCallback(async () => {
-    if (!supabase || !draft || saving) return false;
+  const savingRef = useRef(false);
+  const save = useCallback(async (next?: Draft | unknown) => {
+    // Called as a click handler too (then `next` is the click event) → use the current draft.
+    const dd = next && typeof next === "object" && "items" in (next as Draft) ? (next as Draft) : draft;
+    if (!supabase || !dd || savingRef.current) return false;
+    savingRef.current = true;
     setSaving(true);
     setSaveMsg(null);
     saveId.current ??= crypto.randomUUID(); // same id on a retry → saved only once
     try {
-      const v = await saveBinder(supabase, id, version, saveId.current, draft, events.current);
+      const v = await saveBinder(supabase, id, version, saveId.current, dd, events.current);
       saveId.current = null;
       events.current = [];
       setVersion(v);
-      setSaved(draft);
-      setBinder((b) => (b ? { ...b, name: draft.name, updated_at: new Date().toISOString() } : b));
+      setSaved(dd);
+      setBinder((b) => (b ? { ...b, name: dd.name, updated_at: new Date().toISOString() } : b));
       try { localStorage.removeItem(backupKey(id)); } catch { /* ignore */ }
       setSaveMsg({ kind: "ok", key: "bnd.saved" });
       fetchHistory(supabase, id).then(setHistory).catch(() => undefined);
@@ -108,8 +112,26 @@ export function useBinderEditor(id: string) {
       return false;
     } finally {
       setSaving(false);
+      savingRef.current = false;
     }
-  }, [draft, id, saving, version]);
+  }, [draft, id, version]);
+
+  /**
+   * Change + save in one step (adding cards): the success message is only shown after the database confirmed it.
+   * If saving fails, the binder goes back to exactly how it was before, and the caller keeps the selection.
+   */
+  const commit = useCallback(async (next: Draft, ev?: BinderEvent | BinderEvent[]) => {
+    const before = draft;
+    const evLen = events.current.length;
+    setDraftState(next);
+    if (ev) events.current.push(...(Array.isArray(ev) ? ev : [ev]));
+    const ok = await save(next);
+    if (!ok) {
+      setDraftState(before);
+      events.current.splice(evLen);
+    }
+    return ok;
+  }, [draft, save]);
 
   const revert = useCallback(() => {
     if (!saved) return;
@@ -134,15 +156,56 @@ export function useBinderEditor(id: string) {
   }, [id]);
 
   // Our prices for the cards in the binder (only when stocked; NM first, else cheapest).
+  // Always the current shop price (computed in the database from our products – never sent by the browser).
   const priceSig = useMemo(() => [...new Set((draft?.items ?? []).map((s) => priceKey(s.card_id, s.lang, s.variant)))].sort().join(","), [draft]);
+  const [priceStatus, setPriceStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const loadPrices = useCallback(async () => {
+    const d = draftRef.current;
+    if (!supabase || !d) return;
+    if (!d.items.length) { setPrices(new Map()); setPriceStatus("ok"); return; }
+    setPriceStatus((st) => (st === "ok" ? st : "loading"));
+    try {
+      setPrices(await fetchPrices(supabase, d.items.map((s) => ({ card_id: s.card_id, lang: s.lang, variant: s.variant }))));
+      setPriceStatus("ok");
+    } catch {
+      setPriceStatus("error");
+    }
+  }, []);
   useEffect(() => {
-    if (!supabase || !draft || !priceSig) return;
-    const t = window.setTimeout(() => {
-      fetchPrices(supabase!, draft.items.map((s) => ({ card_id: s.card_id, lang: s.lang, variant: s.variant }))).then(setPrices).catch(() => undefined);
-    }, 300);
+    if (!draft) return;
+    const t = window.setTimeout(loadPrices, 300);
     return () => window.clearTimeout(t);
-  }, [priceSig]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [priceSig, loadPrices]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Shop prices change → refresh when the tab comes back and every 5 minutes.
+  useEffect(() => {
+    const onVis = () => document.visibilityState === "visible" && loadPrices();
+    document.addEventListener("visibilitychange", onVis);
+    const id = window.setInterval(loadPrices, 5 * 60 * 1000);
+    return () => { document.removeEventListener("visibilitychange", onVis); window.clearInterval(id); };
+  }, [loadPrices]);
+
+  /** Binder colour: applied at once and saved right away (independent of other unsaved changes). */
+  const [colorBusy, setColorBusy] = useState(false);
+  const setColor = useCallback(async (c: Draft["color"]) => {
+    if (!supabase || !draft || !saved || c === draft.color || colorBusy) return;
+    const prev = saved.color;
+    setDraftState((d) => (d ? { ...d, color: c } : d));
+    setSaved((sv) => (sv ? { ...sv, color: c } : sv));
+    setColorBusy(true);
+    const { error } = await supabase.from("binders").update({ color: c }).eq("id", id);
+    setColorBusy(false);
+    if (error) {
+      setDraftState((d) => (d ? { ...d, color: prev } : d));
+      setSaved((sv) => (sv ? { ...sv, color: prev } : sv));
+      setSaveMsg({ kind: "error", key: "bnd.colorError" });
+      return;
+    }
+    setBinder((b) => (b ? { ...b, color: c } : b));
+    setSaveMsg({ kind: "ok", key: "bnd.colorSaved" });
+  }, [colorBusy, draft, id, saved]);
   const priceOf = useCallback((s: Pick<Slot, "card_id" | "lang" | "variant">) => prices.get(priceKey(s.card_id, s.lang, s.variant)) ?? null, [prices]);
 
-  return { binder, saved, draft, version, cards, limits, history, status, saving, saveMsg, restore, dirty, change, learn, save, revert, applyRestore, dropRestore, priceOf, reload: load };
+  return { binder, saved, draft, version, cards, limits, history, status, saving, saveMsg, restore, dirty, change, commit, learn, save, revert, applyRestore, dropRestore, priceOf, priceStatus, reloadPrices: loadPrices, setColor, colorBusy, reload: load };
 }

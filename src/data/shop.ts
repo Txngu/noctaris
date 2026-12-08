@@ -1,3 +1,4 @@
+import { aliasesFor, loadPokedex, makeMatcher } from "./pokedex";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Game, Product, ProductFull, Review, ShippingRate } from "./types";
 
@@ -13,6 +14,8 @@ export type Scope = {
   deals?: boolean;
   preorder?: boolean;
   search?: string;
+  /** Website language of the search (decides which Pokémon names are recognised). */
+  lang?: string;
 };
 
 export function scopeKey(s: Scope) {
@@ -21,6 +24,10 @@ export function scopeKey(s: Scope) {
 
 /** All visible products in a scope (shop inventories are small enough to load at once). */
 export async function fetchScope(db: SupabaseClient, s: Scope): Promise<Product[]> {
+  // Search: also the English (master) Pokémon names behind a German/French name ("Glurak" → "Charizard").
+  const dex = s.search?.trim() ? await loadPokedex().catch(() => null) : null;
+  const searchLang = s.lang ?? document.documentElement.lang ?? "en";
+  const aliasTerms = s.search?.trim() ? aliasesFor(s.search, searchLang, dex).map((a) => a.trim()).slice(0, 10) : [];
   const out: Product[] = [];
   for (let from = 0; ; from += 1000) {
     let q = db.from("product_cards").select(CARD_FIELDS).neq("status", "draft");
@@ -32,12 +39,18 @@ export async function fetchScope(db: SupabaseClient, s: Scope): Promise<Product[
     if (s.preorder) q = q.eq("status", "preorder");
     if (s.search) {
       const term = s.search.replace(/[%,()]/g, " ").trim();
-      q = q.or(`name_de.ilike.%${term}%,name_en.ilike.%${term}%,name_fr.ilike.%${term}%,set_name.ilike.%${term}%`);
+      const alias = aliasTerms.flatMap((a) => [`name_en.ilike.%${a}%`, `name_de.ilike.%${a}%`]).join(",");
+      q = q.or(`name_de.ilike.%${term}%,name_en.ilike.%${term}%,name_fr.ilike.%${term}%,set_name.ilike.%${term}%${alias ? `,${alias}` : ""}`);
     }
     const { data, error } = await q.order("created_at", { ascending: false }).range(from, from + 999);
     if (error) throw error;
     out.push(...(data as Product[]));
     if (data.length < 1000) break;
+  }
+  // The database search is a rough pre-selection; keep only real matches (whole Pokémon names, so "Mewtu" ≠ "Mew").
+  if (aliasTerms.length && s.search) {
+    const match = makeMatcher(s.search, searchLang, dex);
+    return out.filter((p) => match(p.name_de, p.name_en, p.name_fr, p.set_name));
   }
   return out;
 }

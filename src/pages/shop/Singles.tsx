@@ -1,10 +1,11 @@
 import { useSettings } from "../../data/useSettings";
 import { SinglesTabs } from "../../components/shop/SinglesTabs";
 import { LangFlag, langKey } from "../../components/ui/LangFlag";
-import { langLabel } from "../../components/db/games";
+import { langCode, langLabel } from "../../components/db/games";
 import { FinishBadge, FinishSheen, finishOf } from "../../components/ui/Finish";
 import { term } from "../../data/terms";
-import { useEffect, useMemo, useState } from "react";
+import { makeMatcher, usePokedex } from "../../data/pokedex";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LuLayoutGrid, LuList, LuShoppingCart, LuHeart, LuCheck, LuTrendingUp, LuArrowRight, LuSearch, LuDatabase } from "react-icons/lu";
 import { useI18n, pick } from "../../lib/i18n";
 import { Link, navigate, useLocation } from "../../lib/router";
@@ -24,6 +25,29 @@ import { cn } from "../../lib/cn";
 
 const PER_PAGE = 30;
 type Sort = "best" | "priceDesc" | "priceAsc" | "name" | "new";
+const SORTS: Sort[] = ["best", "priceDesc", "priceAsc", "name", "new"];
+
+/** Where "Back to results" on a card page leads (the exact Single cards address with all filters). */
+export const SINGLES_RETURN_KEY = "noc-singles-return";
+const scrollKey = (hash: string) => `noc-scroll:${hash}`;
+
+/** Filters live in the address (#/einzelkarten?q=…&lang=…), so reload, back and shared links keep them. */
+function readState(q: URLSearchParams) {
+  const num = (v: string | null) => (v && Number.isFinite(Number(v)) ? Number(v) : null);
+  const pr = q.get("preis")?.split("-").map(Number);
+  return {
+    name: q.get("q") ?? "",
+    set: q.get("set") ?? "",
+    langs: q.getAll("sprache"),
+    conds: q.getAll("zustand"),
+    rars: q.getAll("rar"),
+    sort: (SORTS as string[]).includes(q.get("sort") ?? "") ? (q.get("sort") as Sort) : "best",
+    view: q.get("ansicht") === "liste" ? ("list" as const) : ("grid" as const),
+    page: Math.max(1, num(q.get("seite")) ?? 1),
+    cheap: q.get("bulk") === "1",
+    price: pr && pr.length === 2 && pr.every(Number.isFinite) ? ([pr[0], pr[1]] as [number, number]) : null,
+  };
+}
 
 function useSingleActions(p: Product) {
   const { addToCart, toggleWish, isWished, cart } = useStore();
@@ -108,8 +132,9 @@ export function Singles() {
   const loaded = q.status === "ok" ? q.data : [];
   const settings = useSettings();
   const minCents = settings.singles_min_cents ?? 100;
-  const [name, setName] = useState("");
-  const [showCheap, setShowCheap] = useState(false);
+  const [init] = useState(() => readState(query));
+  const [name, setName] = useState(init.name);
+  const [showCheap, setShowCheap] = useState(init.cheap);
   // Graded cards have their own page. Bulk (below the owner's minimum price) is left out of normal browsing,
   // but a name search or the switch still finds it – nothing is deleted.
   const graded = loaded.filter((p) => p.kind === "graded");
@@ -118,23 +143,87 @@ export function Singles() {
   const all = showCheap || name.trim() ? raw : raw.filter((p) => p.price_cents >= minCents);
   const inGame = game ? all.filter((p) => p.game === game) : all;
 
-  const [setFilter, setSetFilter] = useState("");
-  const [langs, setLangs] = useState<string[]>([]);
-  const [conds, setConds] = useState<string[]>([]);
-  const [rars, setRars] = useState<string[]>([]);
+  const [setFilter, setSetFilter] = useState(init.set);
+  const [langs, setLangs] = useState<string[]>(init.langs);
+  const [conds, setConds] = useState<string[]>(init.conds);
+  const [rars, setRars] = useState<string[]>(init.rars);
   const maxPrice = useMemo(() => Math.max(10, Math.ceil(Math.max(0, ...inGame.map((p) => p.price_cents)) / 100)), [inGame]);
-  const [price, setPrice] = useState<[number, number]>([0, 0]);
-  const [sort, setSort] = useState<Sort>("best");
-  const [view, setView] = useState<"grid" | "list">("grid");
-  const [page, setPage] = useState(1);
+  // null = no price filter (the slider shows the full range).
+  const [priceSel, setPriceSel] = useState<[number, number] | null>(init.price);
+  const price: [number, number] = priceSel ?? [0, maxPrice];
+  const setPrice = (v: [number, number]) => setPriceSel(v[0] <= 0 && v[1] >= maxPrice ? null : v);
+  const [sort, setSort] = useState<Sort>(init.sort);
+  const [view, setView] = useState<"grid" | "list">(init.view);
+  const [page, setPage] = useState(init.page);
 
-  useEffect(() => setPrice([0, maxPrice]), [maxPrice]);
-  useEffect(() => { setSetFilter(""); setLangs([]); setConds([]); setRars([]); setName(""); }, [game]);
-  useEffect(() => setPage(1), [name, setFilter, langs, conds, rars, price, sort, game, showCheap]);
+  // Another game chosen in the tabs → start fresh (not on the first render: that state came from the address).
+  const prevGame = useRef(game);
+  useEffect(() => {
+    if (prevGame.current === game) return;
+    prevGame.current = game;
+    setSetFilter(""); setLangs([]); setConds([]); setRars([]); setName(""); setPriceSel(null); setPage(1);
+  }, [game]);
+  // A filter changed → back to page 1 (again not on the first render, so a remembered page stays).
+  const filterKey = JSON.stringify([name, setFilter, langs, conds, rars, priceSel, sort, game, showCheap]);
+  const prevKey = useRef(filterKey);
+  useEffect(() => {
+    if (prevKey.current === filterKey) return;
+    prevKey.current = filterKey;
+    setPage(1);
+  }, [filterKey]);
 
-  const priceOn = price[1] > 0 && (price[0] > 0 || price[1] < maxPrice);
+  // Write the state into the address without a new history entry and without jumping to the top.
+  useEffect(() => {
+    const q = new URLSearchParams();
+    if (game) q.set("spiel", game);
+    if (name.trim()) q.set("q", name.trim());
+    if (setFilter) q.set("set", setFilter);
+    langs.forEach((v) => q.append("sprache", v));
+    conds.forEach((v) => q.append("zustand", v));
+    rars.forEach((v) => q.append("rar", v));
+    if (priceSel) q.set("preis", `${priceSel[0]}-${priceSel[1]}`);
+    if (sort !== "best") q.set("sort", sort);
+    if (view === "list") q.set("ansicht", "liste");
+    if (page > 1) q.set("seite", String(page));
+    if (showCheap) q.set("bulk", "1");
+    const qs = q.toString();
+    const hash = `#/einzelkarten${qs ? `?${qs}` : ""}`;
+    if (window.location.hash !== hash) window.history.replaceState(window.history.state, "", hash);
+    try { sessionStorage.setItem(SINGLES_RETURN_KEY, hash.slice(1)); } catch { /* ignore */ }
+  }, [game, name, setFilter, langs, conds, rars, priceSel, sort, view, page, showCheap]);
+
+  // Remember the scroll position for this exact result list; restore it when coming back.
+  useEffect(() => {
+    let t = 0;
+    const save = () => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => {
+        const h = window.location.hash;
+        if (!h.startsWith("#/einzelkarten")) return; // already on another page – keep the saved value
+        try { sessionStorage.setItem(scrollKey(h), String(Math.round(window.scrollY))); } catch { /* ignore */ }
+      }, 120);
+    };
+    window.addEventListener("scroll", save, { passive: true });
+    return () => { window.removeEventListener("scroll", save); window.clearTimeout(t); };
+  }, []);
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || q.status !== "ok") return;
+    restored.current = true;
+    let y = 0;
+    try { y = Number(sessionStorage.getItem(scrollKey(window.location.hash)) ?? 0); } catch { /* ignore */ }
+    if (y > 0) {
+      requestAnimationFrame(() => window.scrollTo({ top: y }));
+      window.setTimeout(() => window.scrollTo({ top: y }), 150); // again after images took their space
+    }
+  }, [q.status]);
+
+  const priceOn = !!priceSel;
+  // Name search in the website language: "Glurak" (DE) / "Dracaufeu" (FR) also finds the English "Charizard" cards.
+  const dex = usePokedex();
+  const nameMatch = useMemo(() => makeMatcher(name, lang, dex), [name, lang, dex]);
   const pass = (p: Product, skip?: string) =>
-    (!name || pick(p, "name", lang).toLowerCase().includes(name.toLowerCase()) || (p.card_number ?? "").toLowerCase().includes(name.toLowerCase())) &&
+    (!name.trim() || nameMatch(pick(p, "name", lang), p.name_en, p.name_de, p.card_number)) &&
     (skip === "set" || !setFilter || p.set_name === setFilter) &&
     (skip === "lang" || !langs.length || langs.includes(p.card_language ?? "")) &&
     (skip === "cond" || !conds.length || conds.includes(p.condition ?? "")) &&
@@ -150,7 +239,8 @@ export function Singles() {
   const condCounts = counts("cond", (p) => p.condition);
   const rarCounts = counts("rar", (p) => p.rarity);
   const toggle = (list: string[], set: (v: string[]) => void) => (v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const reset = () => { setName(""); setSetFilter(""); setLangs([]); setConds([]); setRars([]); setPrice([0, maxPrice]); setShowCheap(false); };
+  const reset = () => { setName(""); setSetFilter(""); setLangs([]); setConds([]); setRars([]); setPriceSel(null); setShowCheap(false); setSort("best"); setPage(1); };
+  const activeCount = (name.trim() ? 1 : 0) + (setFilter ? 1 : 0) + langs.length + conds.length + rars.length + (priceSel ? 1 : 0) + (showCheap ? 1 : 0);
 
   const filtered = useMemo(() => {
     const list = inGame.filter((p) => pass(p));
@@ -163,8 +253,10 @@ export function Singles() {
     };
     return list.sort(s[sort]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inGame, name, setFilter, langs, conds, rars, price, sort, lang, showCheap]);
+  }, [inGame, nameMatch, setFilter, langs, conds, rars, priceSel, sort, lang, showCheap]);
   const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+  // A remembered page that no longer exists (stock sold) → last page.
+  useEffect(() => { if (q.status === "ok" && page > pages) setPage(pages); }, [q.status, page, pages]);
   const shown = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const trending = [...inGame].filter((p) => p.sold_count > 0).sort((a, b) => b.sold_count - a.sold_count).slice(0, 5);
   const perGame = (g: Game) => all.filter((p) => p.game === g).length;
@@ -180,14 +272,14 @@ export function Singles() {
         <aside className="self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px]">
           <div className="mb-4 flex items-center justify-between">
             <p className="text-[17px] font-bold">{t("list.filter")}</p>
-            <button onClick={reset} className="text-[13px] font-semibold text-link hover:underline">{t("list.reset")}</button>
+            {activeCount > 0 && <button onClick={reset} className="text-[13px] font-semibold text-link hover:underline">{t("list.reset")} ({activeCount})</button>}
           </div>
           <label className="relative mb-4 block">
             <span className="sr-only">{t("singles.searchName")}</span>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("singles.searchName")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10" />
             <LuSearch className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
           </label>
-          {langCounts.size > 0 && <FilterGroup title={t("singles.language")}><CheckList options={[...langCounts].map(([v, n]) => ({ value: v, label: `${v.toUpperCase()} – ${langLabel(langKey(v), lang)}`, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} /></FilterGroup>}
+          {langCounts.size > 0 && <FilterGroup title={t("singles.language")}><CheckList options={[...langCounts].map(([v, n]) => ({ value: v, label: `${langCode(v)} – ${langLabel(langKey(v), lang)}`, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} /></FilterGroup>}
           {condCounts.size > 0 && <FilterGroup title={t("singles.condition")}><Link to="/zustaende" className="mb-2 block text-[12.5px] font-semibold text-link hover:underline">{t("cond.howWeGrade")}</Link><CheckList options={[...condCounts].sort(condOrder).map(([v, n]) => ({ value: v, label: t(`condName.${v}`) !== `condName.${v}` ? `${v} – ${t(`condName.${v}`)}` : v, count: n }))} selected={conds} onToggle={toggle(conds, setConds)} /></FilterGroup>}
           <FilterGroup title={t("list.set")}>
             <Select label={t("singles.chooseSet")} value={setFilter} onChange={setSetFilter}>
@@ -196,7 +288,7 @@ export function Singles() {
             </Select>
           </FilterGroup>
           {rarCounts.size > 0 && <FilterGroup title={t("singles.rarity")}><CheckList options={[...rarCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={rars} onToggle={toggle(rars, setRars)} initial={5} /></FilterGroup>}
-          {inGame.length > 0 && <FilterGroup title={t("list.price")}><PriceRange min={0} max={maxPrice} value={price[1] ? price : [0, maxPrice]} onChange={setPrice} /></FilterGroup>}
+          {inGame.length > 0 && <FilterGroup title={t("list.price")}><PriceRange min={0} max={maxPrice} value={price} onChange={setPrice} /></FilterGroup>}
           {/* Bulk switch at the very bottom of the filters (owner, 7 Dec 2026) */}
           {cheapCount > 0 && (
             <label className="mt-5 flex cursor-pointer items-start gap-2.5 rounded-[10px] bg-sunken/70 p-3 text-[13px]">

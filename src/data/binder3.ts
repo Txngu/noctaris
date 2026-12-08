@@ -23,6 +23,8 @@ export type CardInfo = {
   image_small: string | null; image_large: string | null;
   details?: { types?: string[] | null; illustrator?: string | null; variants?: Partial<Record<Variant, boolean>> | null; dex_id?: number[] | null; stage?: string | null; suffix?: string | null } | null;
   set_id: number | null; set_name: string; set_code: string | null; series: string | null; release_date: string | null; set_total: number | null; lang: string;
+  /** Search results only: we have this card in stock in the chosen language. */
+  in_stock?: boolean;
 };
 
 export type Slot = { pos: number; card_id: number; variant: Variant; lang: string; missing: boolean; flipped: boolean; locked: boolean };
@@ -181,9 +183,9 @@ export async function fetchPrices(db: SupabaseClient, items: { card_id: number; 
   return map;
 }
 
-export type SearchParams = { lang: "en" | "ja"; q: string; set_id: number | null; rarity: string; artist: string; category: string; subtype: string; sort: string; page: number };
+export type SearchParams = { lang: "en" | "ja"; q: string; set_id: number | null; rarity: string; artist: string; category: string; subtype: string; sort: string; page: number; stock: boolean };
 export async function searchCards3(db: SupabaseClient, p: SearchParams): Promise<{ rows: CardInfo[]; total: number }> {
-  const { data, error } = await db.rpc("binder_card_search", { p: { ...p, set_id: p.set_id ?? "", per: 24 } });
+  const { data, error } = await db.rpc("binder_card_search", { p: { ...p, set_id: p.set_id ?? "", stock: p.stock ? "1" : "", per: 24 } });
   if (error) throw error;
   const rows = (data ?? []) as (Omit<CardInfo, "names"> & { total: number })[];
   return { rows: rows.map((r) => ({ ...r, names: null })), total: Number(rows[0]?.total ?? 0) };

@@ -7,7 +7,7 @@ import { useQuery } from "../../data/useQuery";
 import { CONDITIONS, asNameInfo, fetchCard, localName, type Condition } from "../../data/catalog";
 import { DbHeader } from "../../components/db/DbHeader";
 import { useMyCards } from "../../components/db/useMyCards";
-import { langLabel } from "../../components/db/games";
+import { langCode, langLabel } from "../../components/db/games";
 import { NoTranslation } from "../../components/db/NoTranslation";
 import { CardOffers } from "../../components/shop/CardOffers";
 import { AddToBinder } from "../../components/db/AddToBinder";
@@ -105,7 +105,7 @@ function CollectionBox({ cardId, langs }: { cardId: number; langs: string[] }) {
                     className="h-7 rounded-[6px] border border-dashed border-line bg-surface px-1 text-[12px] font-normal text-muted"
                   >
                     <option value="">{t("coll.langUnknown")} – {t("coll.setLanguage")}</option>
-                    {langs.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
+                    {langs.map((l) => <option key={l} value={l}>{langCode(l)}</option>)}
                   </select>
                 )}
                 {i.condition}
@@ -128,7 +128,7 @@ function CollectionBox({ cardId, langs }: { cardId: number; langs: string[] }) {
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {langs.length > 1 && (
           <Select label={t("coll.cardLanguage")} value={cardLang} onChange={setCardLang} className="w-28">
-            {langs.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
+            {langs.map((l) => <option key={l} value={l}>{langCode(l)}</option>)}
           </Select>
         )}
         <Select label={t("db.condition")} value={cond} onChange={(v) => setCond(v as Condition)} className="w-28">
@@ -140,7 +140,7 @@ function CollectionBox({ cardId, langs }: { cardId: number; langs: string[] }) {
         </label>
         <button
           onClick={() => my.save({ card_id: cardId, condition: cond, foil, lang: cardLang, quantity: (existing?.quantity ?? 0) + 1 })}
-          className={cn(button({ size: "md" }), "flex-1")}
+          className={cn(button({ variant: "accent", size: "md" }), "flex-1")}
         >
           <LuPlus className="size-4" /> {t("db.add")}
         </button>

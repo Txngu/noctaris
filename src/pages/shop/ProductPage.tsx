@@ -1,3 +1,4 @@
+import { SINGLES_RETURN_KEY } from "./Singles";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   LuHouse, LuChevronRight, LuChevronLeft, LuMaximize2, LuMinus, LuPlus, LuShoppingCart, LuHeart, LuShieldCheck,
@@ -12,7 +13,7 @@ import { formatPrice } from "../../lib/format";
 import { useQuery } from "../../data/useQuery";
 import { useSettings } from "../../data/useSettings";
 import { fetchProduct, canReview, submitReview } from "../../data/shop";
-import { availability, canBuy, type ProductFull, type Review } from "../../data/types";
+import { availability, canBuy, graderOf, gradeOf, type ProductFull, type Review } from "../../data/types";
 import { CardImage } from "../../components/ui/CardImage";
 import { Stars } from "../../components/ui/Stars";
 import { StateNotice } from "../../components/ui/StateNotice";
@@ -366,18 +367,28 @@ export function ProductPage({ slug }: { slug: string }) {
     [t("pdp.number"), p.card_number],
     [t("pdp.rarity"), p.rarity],
     [t("pdp.condition"), p.condition],
-    [t("pdp.grade"), p.grader ? `${p.grader} ${p.grade ?? ""}${p.grade_label ? ` · ${p.grade_label}` : ""}` : null],
+    [t("pdp.grade"), p.grader ? `${graderOf(p)} ${gradeOf(p) ?? ""}${p.grade_label ? ` · ${p.grade_label}` : ""}` : null],
     [t("pdp.cert"), p.kind === "graded" ? p.cert_number : null],
   ];
 
+  // Came from Single cards → offer the exact same result list again (filters, page, scroll position).
+  const singlesBack = p.kind === "single" ? (() => { try { return sessionStorage.getItem(SINGLES_RETURN_KEY); } catch { return null; } })() : null;
+
   return (
     <>
+      {singlesBack && (
+        <div className="container-x pt-4">
+          <Link to={singlesBack} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface pl-2.5 pr-3.5 text-[13.5px] font-semibold text-ink shadow-tile transition hover:border-brand/40 hover:text-link">
+            <LuArrowLeft className="size-4" /> {t("singles.backToResults")}
+          </Link>
+        </div>
+      )}
       <nav aria-label="Breadcrumb" className="container-x flex flex-wrap items-center gap-1.5 pt-5 text-[13px] text-muted">
         <Link to="/" aria-label={t("list.home")} className="hover:text-link"><LuHouse className="size-4" /></Link>
         <LuChevronRight className="size-3.5 text-faint" />
         <Link to={isAcc ? "/zubehoer" : `/spiel/${p.game}`} className="hover:text-link">{isAcc ? t("nav.accessories") : gameName}</Link>
         <LuChevronRight className="size-3.5 text-faint" />
-        <Link to={isAcc ? `/zubehoer` : p.kind === "single" ? `/einzelkarten?spiel=${p.game}` : `/spiel/${p.game}/sealed`} className="hover:text-link">{t(`kinds.${p.kind}`)}</Link>
+        <Link to={isAcc ? `/zubehoer` : p.kind === "single" ? singlesBack ?? `/einzelkarten?spiel=${p.game}` : `/spiel/${p.game}/sealed`} className="hover:text-link">{t(`kinds.${p.kind}`)}</Link>
         {p.set_name && (<><LuChevronRight className="size-3.5 text-faint" /><span>{p.set_name}</span></>)}
         <LuChevronRight className="size-3.5 text-faint" />
         <span className="text-ink" aria-current="page">{name}</span>

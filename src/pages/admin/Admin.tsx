@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { langCode } from "../../components/db/games";
 import { LuPackage, LuReceipt, LuCalendarDays, LuLandmark, LuMapPin, LuPercent, LuTruck, LuSettings, LuFileText, LuStar, LuMail, LuNewspaper, LuShieldAlert, LuUsers, LuLifeBuoy } from "react-icons/lu";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
@@ -17,12 +18,14 @@ import { Attention, AttentionBanner, LEGACY_CONDITIONS, useAttentionCount } from
 import { LuTriangleAlert, LuImage, LuSparkle, LuLibrary, LuPalette } from "react-icons/lu";
 import { Design } from "./tools/Design";
 import { SetInventory } from "./tools/SetInventory";
+import { SealedSets, SetHint } from "./tools/SealedSets";
 
 /** Admin pages that are not simple tables. */
 const PAGES = {
   inventory: { icon: LuBoxes, title: "Inventory", el: () => <div className="space-y-4"><AttentionBanner /><InventoryDashboard /></div> },
   design: { icon: LuPalette, title: "Design", el: () => <Design /> },
   setstock: { icon: LuLibrary, title: "Inventory by set", el: () => <SetInventory /> },
+  sealedsets: { icon: LuPackage, title: "Sealed sets", el: () => <SealedSets /> },
   attention: { icon: LuTriangleAlert, title: "Needs attention", el: () => <Attention /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
   images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },
@@ -134,7 +137,7 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "name_de", label: "Name", render: (r) => (
           <span className="block min-w-[180px]"><b className="font-semibold">{String(r.name_de ?? "")}</b>{(r.set_name || r.card_number) ? <span className="block text-[12px] text-muted">{[r.set_name, r.card_number ? `#${r.card_number}` : null, r.variant].filter(Boolean).join(" · ")}</span> : null}</span>
         ) },
-        { key: "card_language", label: "Lang.", render: (r) => (r.card_language ? String(r.card_language).toUpperCase() : "—") },
+        { key: "card_language", label: "Lang.", render: (r) => (r.card_language ? langCode(String(r.card_language)) : "—") },
         { key: "sku", label: "SKU", render: (r) => <span className="font-mono text-[12px] text-muted">{String(r.sku ?? "—")}</span> },
         { key: "game", label: "Game" },
         { key: "kind", label: "Type" },
@@ -174,7 +177,8 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "stock", label: "Stock", type: "number", required: true },
         { key: "is_new", label: "Mark as new", type: "checkbox" },
         { key: "release_date", label: "Release date", type: "date" },
-        { key: "set_name", label: "Set", type: "text" },
+        { key: "set_name", label: "Set", type: "text", list: "noc-set-names-form", help: "Pick from the list – the shop's set filter is built from this." },
+        { key: "_setpick", label: "", type: "custom", render: (r, set) => <SetHint row={r} set={set} /> },
         { key: "set_code", label: "Set code", type: "text", help: "SSP, M2a, OP-14 …" },
         { key: "brand", label: "Brand", type: "text", help: "Only if known (accessories).", showIf: (r) => (ACCESSORY_KINDS as string[]).includes(String(r.kind)) },
         { key: "product_language", label: "Product language", type: "text", help: "DE, EN, FR, JP …", showIf: (r) => !isSingle(r) },
