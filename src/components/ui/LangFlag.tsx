@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { useI18n } from "../../lib/i18n";
-import { langLabel } from "../db/games";
+import { langCode, langLabel } from "../db/games";
 import { cn } from "../../lib/cn";
 
 /** Normalise card-language codes from products, sets and collections ("EN", "jp", "zh-tw" …). */
@@ -54,7 +54,7 @@ export function LangFlag({ code, showCode = true, className }: { code: string | 
       ) : (
         <span aria-hidden="true" className="grid h-[13px] min-w-[16px] place-items-center rounded-[3px] bg-ink/80 px-0.5 text-[9px] font-bold leading-none text-white">{TEXT_BADGE[k] ?? k.slice(0, 2).toUpperCase()}</span>
       )}
-      {showCode ? <span className="font-bold">{k.toUpperCase()}</span> : null}
+      {showCode ? <span className="font-bold">{langCode(k)}</span> : null}
       <span className="sr-only">{name}</span>
     </span>
   );

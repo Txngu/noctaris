@@ -2,7 +2,7 @@ import { LangFlag } from "../ui/LangFlag";
 import { FinishBadge, finishOf } from "../ui/Finish";
 import { useState } from "react";
 import { LuHeart, LuShoppingCart, LuCheck } from "react-icons/lu";
-import { productImage, type Product } from "../../data/types";
+import { productImage, graderOf, gradeOf, type Product } from "../../data/types";
 import { pick, useI18n } from "../../lib/i18n";
 import { formatPrice } from "../../lib/format";
 import { useStore } from "../../lib/store";
@@ -80,7 +80,7 @@ export function ProductTile({ product, className }: { product: Product; classNam
         </p>
         {product.kind === "graded" && product.grader && (
           <p className="mt-1 flex items-center gap-1.5">
-            <span className="rounded-[5px] bg-[linear-gradient(150deg,#f5d77a,#b8891f)] px-1.5 py-0.5 text-[11px] font-extrabold text-[#3b2a05]">{product.grader} {product.grade ?? ""}</span>
+            <span className="rounded-[5px] bg-[linear-gradient(150deg,#f5d77a,#b8891f)] px-1.5 py-0.5 text-[11px] font-extrabold text-[#3b2a05]">{graderOf(product)} {gradeOf(product) ?? ""}</span>
             {product.cert_number && <span className="truncate text-[11px] text-faint">#{product.cert_number}</span>}
           </p>
         )}

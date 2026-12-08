@@ -98,7 +98,7 @@ export function CardTile({
                 onClick={onAdd}
                 aria-label={`${t("db.add")}: ${name}`}
                 title={t("db.add")}
-                className="grid size-8 place-items-center rounded-[7px] bg-brand text-white transition hover:bg-brand-hover active:bg-brand-press"
+                className="grid size-8 place-items-center rounded-[7px] bg-accent text-on-accent transition hover:bg-accent-hover active:translate-y-px"
               >
                 <LuPlus className="size-[18px]" />
               </button>

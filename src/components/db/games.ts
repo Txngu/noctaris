@@ -11,6 +11,14 @@ export const GAME_STYLE: Record<TcgGame, { bg: string; mark: string; markClass: 
   riftbound: { bg: "linear-gradient(150deg,#3fd1c4 0%,#1c5f7a 55%,#0a1b2e 100%)", mark: "RIFTBOUND", markClass: "font-bold tracking-[0.14em]" },
 };
 
+/** Short code customers see for a card language. Japanese is "JP" (the data keeps the ISO code "ja"). */
+export function langCode(code: string | null | undefined) {
+  const c = String(code ?? "").trim().toLowerCase();
+  if (!c) return "";
+  if (c === "ja" || c === "jp" || c === "jpn") return "JP";
+  return c.toUpperCase();
+}
+
 /** Card language in the website language, with the native name, e.g. "Japanisch (日本語)". */
 export function langLabel(code: string, siteLang: string) {
   const tag = code === "zh-tw" ? "zh-Hant" : code === "zh-cn" ? "zh-Hans" : code.toLowerCase() === "jp" ? "ja" : code.toLowerCase();

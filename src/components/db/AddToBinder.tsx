@@ -40,7 +40,7 @@ export function AddToBinder({ cardId, lang: cardLang = "" }: { cardId: number; l
       <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label={t("binder.title")} className="h-9 min-w-0 flex-1 rounded-[8px] border border-line bg-surface px-2 text-[13.5px]">
         {binders.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
       </select>
-      <button onClick={add} className={button({ variant: "outline", size: "sm" })}>
+      <button onClick={add} className={button({ variant: "accent", size: "sm" })}>
         {done ? <LuCheck className="size-4 text-ok" /> : null} {done ? t("binder.added") : t("binder.addToBinder")}
       </button>
       {err && <span className="text-[12.5px] text-sale">{err}</span>}

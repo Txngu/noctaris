@@ -6,13 +6,13 @@ import { cn } from "../../lib/cn";
 import { useDismiss } from "../ui/useDismiss";
 import { NAV, type NavItem } from "./navData";
 
-const under = (path: string, to: string) => {
+export const under = (path: string, to: string) => {
   const base = to.split("?")[0];
   return path === base || path.startsWith(base + "/");
 };
 
 /** A top-level item is active when its own link matches; dropdown children count only if no top-level link does. */
-function isActive(item: NavItem, path: string) {
+export function isActive(item: NavItem, path: string) {
   if (under(path, item.to)) return true;
   if (NAV.some((n) => under(path, n.to))) return false;
   return "columns" in item && item.columns.some((c) => under(path, c.to) || c.links.some((l) => under(path, l.to)));
