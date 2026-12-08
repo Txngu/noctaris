@@ -212,16 +212,21 @@ async function fillCardCorpus(cards, log) {
 
 /** Cards that only have an image borrowed from another language – CardCorpus may have their own. */
 async function borrowedCards() {
+  // Page by id (not by offset) in small steps – a deep offset over all cards hit the statement timeout.
   const out = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await db
+  let last = null;
+  for (;;) {
+    let q = db
       .from("tcg_cards")
       .select("id,number,name,set:tcg_sets!inner(id,region,lang,external_id,code,name,name_noctaris,release_date,card_count_official,card_count_total)")
       .eq("game", "pokemon").eq("image_admin", false).like("image_note", "lang:%")
-      .order("id").range(from, from + 999);
+      .order("id").limit(500);
+    if (last != null) q = q.gt("id", last);
+    const { data, error } = await q;
     if (error) throw new Error(error.message);
     out.push(...data.map((c) => ({ ...c, upgrade: true })));
-    if (data.length < 1000) break;
+    if (data.length < 500) break;
+    last = data[data.length - 1].id;
   }
   return out;
 }
@@ -282,22 +287,26 @@ export async function sync(log) {
   const eu = cards.filter((c) => c.set.region === "eu");
   const as = cards.filter((c) => c.set.region === "as");
   log(`${cards.length} Pokémon cards without image (${eu.length} EU, ${as.length} AS)`);
-  const a = await fillEu(eu, log);
+  // Each step on its own: one failing step (e.g. a timeout) must not stop the others.
+  const step = async (name, fn) => {
+    try { return await fn(); } catch (e) { log(`  ${name} skipped: ${e.message}`); return 0; }
+  };
+  // Set logos/symbols first – quick, and what the Card Sets page shows.
+  const d = await step("CardCorpus set logos", () => fillSetLogosCardCorpus(log));
+  log(`  Set logos/symbols filled (CardCorpus): ${d}`);
+  const a = await step("EU images", () => fillEu(eu, log));
   log(`  EU: ${a} filled from the Pokémon TCG API data`);
   // Own-language picture from CardCorpus for what is still missing, then for borrowed images.
-  const still = await missingCards();
-  const cc = await fillCardCorpus(still, log);
+  const still = await step("missing list", () => missingCards()) || [];
+  const cc = await step("CardCorpus images", () => fillCardCorpus(still, log));
   log(`  CardCorpus: ${cc} cards filled with their own picture`);
-  const up = await fillCardCorpus(await borrowedCards(), log);
+  const up = await step("CardCorpus borrowed images", async () => fillCardCorpus(await borrowedCards(), log));
   log(`  CardCorpus: ${up} borrowed (other-language) images replaced by the card's own`);
-  const rest = (await missingCards()).filter((c) => c.set.region === "as");
-  const b = await fillAs(rest, log);
+  const b = await step("AS images", async () => fillAs((await missingCards()).filter((c) => c.set.region === "as"), log));
   log(`  AS: ${b} filled from the same card in another Asian language`);
-  const c = await fillSetLogos(log);
+  const c = await step("EU set logos", () => fillSetLogos(log));
   log(`  EU set logos/symbols filled (Pokémon TCG API data): ${c}`);
-  const d = await fillSetLogosCardCorpus(log);
-  log(`  Set logos/symbols filled (CardCorpus): ${d}`);
-  const left = await missingCards();
-  log(`  Still without image: ${left.length}`);
-  return { sets: d + c, cards: a + cc + up + b, prices: 0, still_missing: left.length };
+  const left = await missingCards().catch(() => null);
+  log(`  Still without image: ${left ? left.length : "?"}`);
+  return { sets: d + c, cards: a + cc + up + b, prices: 0, still_missing: left ? left.length : null };
 }
