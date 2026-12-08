@@ -17,7 +17,7 @@ npm run dev   # uses the Supabase project in .env.development
 Without Supabase keys the site still runs and shows "shop not connected" instead of products.
 
 ## Set up Supabase (free)
-1. SQL Editor → run these files in this order (each once): `schema.sql`, `catalog.sql`, `grants.sql`, `shop2.sql`, `shop3.sql`, `shop4.sql`, `shop5.sql`, `shop6.sql`, `shop7.sql`, `shop8.sql`, `shop9.sql`, `shop10.sql`, `shop11.sql` (and once `remove-pocket.sql`).
+1. SQL Editor → run these files in this order (each once): `schema.sql`, `catalog.sql`, `grants.sql`, `shop2.sql`, `shop3.sql`, `shop4.sql`, `shop5.sql`, `shop6.sql`, `shop7.sql`, `shop8.sql`, `shop9.sql`, `shop10.sql`, `shop11.sql`, `shop12.sql` (and once `remove-pocket.sql`).
 2. URL + publishable key are already in `.env.production` / `.env.development`.
 3. Make yourself admin: create an account on the site, then Table Editor → `profiles` → set `is_admin = true` for it. Then open `/#/admin`.
 
@@ -98,3 +98,37 @@ It only fills what is missing: card pictures, set logos and set symbols. It neve
 in the admin, and it replaces a picture borrowed from another language with the card's own picture.
 A set or card is only used when code/name, card count or date and card number + name all agree.
 The licence requires the credit "Card data: CardCorpus (CC BY 4.0)" – it is in the footer, please keep it.
+
+
+## Accounts: sign-up, confirmation e-mails, password reset (Supabase settings)
+The website side is done (sign-up, sign-in, "Forgot password?", new password, resend confirmation).
+E-mails are sent by Supabase – these settings are only in your Supabase dashboard:
+
+1. **Authentication → URL Configuration**
+   - Site URL: `https://txngu.github.io/noctaris/` (later your own domain)
+   - Redirect URLs: add `https://txngu.github.io/noctaris/**` (later also `https://your-domain/**`)
+2. **Authentication → Emails → SMTP Settings → Enable custom SMTP.**
+   Supabase's built-in mailer is only for testing (very few mails per hour, mainly to your own team), which is why
+   confirmation mails did not arrive. Use a real mailbox: the SMTP data of your hosting mailbox (e.g. register.lu),
+   or a free sender such as Brevo (300 mails/day) or Resend (100/day). Sender: e.g. `noreply@your-domain`.
+3. **Authentication → Rate Limits:** after SMTP is set, raise "emails per hour" (e.g. 30).
+4. **Authentication → Providers → Email:** keep "Confirm email" ON. Email OTP expiration: 3600 s (1 hour) or less.
+5. Optional but recommended – **Authentication → Emails → Templates** (lets links work in any browser):
+   - Confirm signup link: `{{ .SiteURL }}?token_hash={{ .TokenHash }}&type=email`
+   - Reset password link: `{{ .SiteURL }}?token_hash={{ .TokenHash }}&type=recovery`
+   Without this, the default links still work but must be opened in the same browser where they were requested.
+
+How it is protected: a reset link goes only to the account's own mailbox, works once and expires; "Forgot password"
+answers the same whether an account exists or not; after a new password every other device is signed out.
+Accounts created while e-mails did not work show "Waiting for verification" in Supabase → Users. Once SMTP works,
+those customers can press "Send the confirmation email again" on the sign-in page. Do not confirm or change them by hand.
+
+## Pokémon names in German/French (search)
+The card update (step `pokedex`, also part of the weekly full run) stores the official Pokémon names in EN/DE/FR/JA
+from PokéAPI data in the table `pokemon_names`. Searching "Glurak" (German site) or "Dracaufeu" (French site) finds the
+English "Charizard" products/cards. English stays the master name; Excel imports are not changed. Run it once now:
+Actions → Card database sync → Run workflow → Sources: `pokedex`.
+
+## Sealed products and their set
+The shop's Set filter lists every set that has products (from the product's "Set" field). Admin → **Sealed sets**
+shows every sealed product without a set, with a suggestion from the card database – check and save.
