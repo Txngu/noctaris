@@ -3,7 +3,7 @@
 import { db } from "./lib.mjs";
 
 const ALL = ["pokemon", "yugioh", "onepiece", "magic", "lorcana", "digimon", "riftbound"];
-const EXTRA = ["images", "pokedex"];
+const EXTRA = ["images", "pokedex", "pictures"];
 const wanted = process.argv.slice(2).filter((s) => ALL.includes(s) || EXTRA.includes(s));
 // Full run: every game + the small Pokédex name list (for searching in German/French).
 const sources = wanted.length ? wanted : [...ALL, "pokedex"];

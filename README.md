@@ -17,7 +17,7 @@ npm run dev   # uses the Supabase project in .env.development
 Without Supabase keys the site still runs and shows "shop not connected" instead of products.
 
 ## Set up Supabase (free)
-1. SQL Editor → run these files in this order (each once): `schema.sql`, `catalog.sql`, `grants.sql`, `shop2.sql`, `shop3.sql`, `shop4.sql`, `shop5.sql`, `shop6.sql`, `shop7.sql`, `shop8.sql`, `shop9.sql`, `shop10.sql`, `shop11.sql`, `shop12.sql` (and once `remove-pocket.sql`).
+1. SQL Editor → run these files in this order (each once): `schema.sql`, `catalog.sql`, `grants.sql`, `shop2.sql`, `shop3.sql`, `shop4.sql`, `shop5.sql`, `shop6.sql`, `shop7.sql`, `shop8.sql`, `shop9.sql`, `shop10.sql`, `shop11.sql`, `shop12.sql`, `shop13.sql` (and once `remove-pocket.sql`).
 2. URL + publishable key are already in `.env.production` / `.env.development`.
 3. Make yourself admin: create an account on the site, then Table Editor → `profiles` → set `is_admin = true` for it. Then open `/#/admin`.
 
@@ -132,3 +132,25 @@ Actions → Card database sync → Run workflow → Sources: `pokedex`.
 ## Sealed products and their set
 The shop's Set filter lists every set that has products (from the product's "Set" field). Admin → **Sealed sets**
 shows every sealed product without a set, with a suggestion from the card database – check and save.
+
+
+## Card pictures from picture providers (pictures only – never prices)
+Admin → **Card pictures**. Providers fill what is missing: set logos, card pictures, pictures borrowed from another
+language, and German/French/Italian/Spanish/Portuguese pictures of cards we have in stock. Pictures uploaded in the
+admin are never replaced. Prices from these APIs are dropped as soon as a response arrives and are never stored.
+
+| Provider | Status | Why |
+|---|---|---|
+| PokéWallet | **on** | Terms allow commercial use on the free plan; credit "Data by PokéWallet" (shown in the footer). Free: 100 requests/hour, 1,000/day |
+| APITCG | off | Docs give no commercial/image-rights terms; pictures come from TCGplayer's CDN. Free: 1,000 requests/month |
+| TCGAPI.dev | off | Free/Hobby/Starter are non-commercial; a shop needs Pro ($49.99/month) |
+
+A provider can only be switched on in the admin after its licence is marked as OK in the database (`commercial_ok`,
+set by SQL after checking the terms) – the database refuses anything else.
+
+Setup: create a free key at pokewallet.io → GitHub → Settings → Secrets and variables → Actions → New repository
+secret `POKEWALLET_API_KEY`. The workflow **Card pictures** (`.github/workflows/card-pictures.yml`) then runs every
+3 hours with up to 90 requests (`PICTURE_BUDGET`) and stops at 400 MB of stored pictures (`PICTURE_STORAGE_MB`;
+Supabase Free has 1 GB storage in total). Pictures are stored once in the `card-images` bucket under `pokewallet/`.
+Unsure matches (several printings with the same number, sets sharing a code) are never used automatically –
+they wait in Admin → Card pictures until you pick the right one.

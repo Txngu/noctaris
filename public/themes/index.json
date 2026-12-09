@@ -1,6 +1,11 @@
 {
-  "default": "holo-vault",
+  "default": "my-mix",
   "themes": [
+    {
+      "id": "my-mix",
+      "name": "My mix",
+      "file": "my-mix.json"
+    },
     {
       "id": "holo-vault",
       "name": "Holo Vault",

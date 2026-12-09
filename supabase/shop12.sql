@@ -17,6 +17,7 @@ drop policy if exists "pokemon names are public" on public.pokemon_names;
 create policy "pokemon names are public" on public.pokemon_names for select using (true);
 grant select on public.pokemon_names to anon, authenticated;
 -- Only the card update (service key) writes here.
+grant all on public.pokemon_names to service_role;
 
 -- ─── 2. Binder value: match our shop prices correctly ──────────────────────
 -- Before: products store the card language as "EN"/"JP", binders as "en"/"ja" → nothing matched (value €0).
