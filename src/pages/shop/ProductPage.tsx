@@ -19,7 +19,7 @@ import { Stars } from "../../components/ui/Stars";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { button } from "../../components/ui/Button";
 import { ProductTile } from "../../components/product/ProductTile";
-import { GAME_STYLE } from "../../components/db/games";
+import { GAME_STYLE, langLabel } from "../../components/db/games";
 import { formatDate } from "../../components/db/Price";
 import { cn } from "../../lib/cn";
 import { Placeholder } from "../Placeholder";
@@ -30,7 +30,7 @@ import { fetchCard, localName } from "../../data/catalog";
 
 type CardData = Awaited<ReturnType<typeof fetchCard>>;
 
-function Gallery({ images, alt, portrait }: { images: string[]; alt: string; portrait?: boolean }) {
+function Gallery({ images, alt, portrait, hi, note }: { images: string[]; alt: string; portrait?: boolean; hi?: Record<number, string | null>; note?: string | null }) {
   const { t } = useI18n();
   const [i, setI] = useState(0);
   const [zoom, setZoom] = useState(false);
@@ -66,7 +66,8 @@ function Gallery({ images, alt, portrait }: { images: string[]; alt: string; por
         </ul>
       )}
       <div className="relative flex-1 overflow-hidden rounded-tile border border-line bg-surface">
-        <CardImage src={list[i] || null} alt={alt} eager className={cn("w-full", portrait ? "aspect-[1/1] sm:aspect-[4/5]" : "aspect-[4/3]")} imgClassName={portrait ? "p-6" : "p-4"} />
+        <CardImage src={list[i] || null} hiSrc={hi?.[i] ?? null} alt={alt} eager className={cn("w-full", portrait ? "aspect-[1/1] sm:aspect-[4/5]" : "aspect-[4/3]")} imgClassName={portrait ? "p-6" : "p-4"} />
+        {note && i === 0 && <p className="absolute inset-x-3 bottom-3 rounded-[8px] bg-surface/92 px-3 py-1.5 text-center text-[12px] font-medium text-muted shadow-tile">{note}</p>}
         {list[i] && (
           <button onClick={() => setZoom(true)} aria-label="Zoom" className="absolute right-3 top-3 grid size-10 place-items-center rounded-full bg-surface/90 shadow-tile hover:bg-surface">
             <LuMaximize2 className="size-4" />
@@ -82,7 +83,7 @@ function Gallery({ images, alt, portrait }: { images: string[]; alt: string; por
       {zoom && (
         <div role="dialog" aria-modal="true" aria-label={alt} className="fixed inset-0 z-[70] grid place-items-center bg-night/90 p-4" onClick={() => setZoom(false)}>
           <button aria-label={t("header.close")} className="absolute right-4 top-4 grid size-11 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"><LuX className="size-6" /></button>
-          <img src={list[i]} alt={alt} className="max-h-[88dvh] max-w-full object-contain" onClick={(e) => e.stopPropagation()} />
+          <img src={hi?.[i] || list[i]} alt={alt} className="max-h-[88dvh] max-w-full object-contain" onClick={(e) => e.stopPropagation()} />
         </div>
       )}
     </div>
@@ -350,8 +351,17 @@ export function ProductPage({ slug }: { slug: string }) {
 
   const { product: p, reviews, related, card } = q.data;
   const isCard = !!p.card_id && (p.kind === "single" || p.kind === "graded");
-  const cardImage = card?.card.image_large ?? card?.card.image_small ?? null;
-  const galleryImages = isCard && cardImage ? [cardImage, ...p.images] : p.images;
+  // Card picture: small one first, sharp one in the background. In the card's own language (e.g. German) when we have it.
+  const cardSmall = p.card_image ?? card?.card.image_small ?? card?.card.image_large ?? null;
+  const cardLarge = p.card_image_large ?? card?.card.image_large ?? null;
+  const galleryImages = isCard && cardSmall ? [cardSmall, ...p.images] : p.images;
+  const galleryHi = isCard && cardSmall ? { 0: cardLarge } : undefined;
+  // The picture shows another printing language than the card we sell → say so honestly.
+  const soldLang = langKey(p.card_language ?? "");
+  const picLang = langKey(p.card_image_lang ?? "");
+  const pictureNote = isCard && cardSmall && soldLang && picLang && soldLang !== picLang
+    ? t("pdp.pictureLang", { shown: langLabel(picLang, lang), sold: langLabel(soldLang, lang) })
+    : null;
   const name = pick(p, "name", lang);
   const desc = pick(p, "description", lang);
   const highlights = (p[`highlights_${lang}` as const] as string[] | null)?.length ? (p[`highlights_${lang}` as const] as string[]) : p.highlights_de ?? [];
@@ -395,7 +405,7 @@ export function ProductPage({ slug }: { slug: string }) {
       </nav>
 
       <section className={cn("container-x mt-4 grid gap-8 lg:gap-10", isCard ? "lg:grid-cols-[0.85fr_1.15fr]" : "lg:grid-cols-[1.25fr_1fr]")}>
-        <Gallery images={galleryImages} alt={name} portrait={isCard} />
+        <Gallery images={galleryImages} alt={name} portrait={isCard} hi={galleryHi} note={pictureNote} />
         {isCard ? (
           <SingleCardSide p={p} card={card} />
         ) : (

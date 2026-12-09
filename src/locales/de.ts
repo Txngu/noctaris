@@ -1161,6 +1161,7 @@ const de = {
     emptyText: "Sobald Produkte im Admin-Bereich angelegt sind, erscheinen sie hier.",
   },
   pdp: {
+    pictureLang: "Bild zeigt die Ausgabe auf {shown} – du erhältst die Karte auf {sold}.",
     cert: "Zertifikat-Nr.",
     ourPriceFrom: "Unser Preis ab",
     offers: "Bei uns verfügbar",

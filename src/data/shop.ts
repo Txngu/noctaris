@@ -2,8 +2,21 @@ import { aliasesFor, loadPokedex, makeMatcher } from "./pokedex";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Game, Product, ProductFull, Review, ShippingRate } from "./types";
 
-export const CARD_FIELDS =
+const BASE_FIELDS =
   "id,slug,game,kind,name_de,name_fr,name_en,subtitle_de,subtitle_fr,subtitle_en,price_cents,compare_at_cents,stock,status,is_new,images,rating_avg,rating_count,sold_count,set_name,product_language,release_date,created_at,card_id,card_number,rarity,condition,card_language,grader,grade,sku,set_code,variant,brand,grade_label,cert_number,card_image";
+/** Product columns for lists. The two picture columns come with shop13.sql; until it ran, the old list is used. */
+let pictureCols = true;
+export let CARD_FIELDS = `${BASE_FIELDS},card_image_large,card_image_lang`;
+/** Runs a product_cards query; if the database does not know the new picture columns yet, once again without them. */
+export async function withPictureFallback<T>(run: (fields: string) => PromiseLike<{ data: T | null; error: { message: string } | null }>) {
+  const r = await run(CARD_FIELDS);
+  if (r.error && pictureCols && /card_image_(large|lang)/.test(r.error.message)) {
+    pictureCols = false;
+    CARD_FIELDS = BASE_FIELDS;
+    return run(CARD_FIELDS);
+  }
+  return r;
+}
 
 /** What a listing page shows. Filtering inside the scope happens in the browser. */
 export type Scope = {
@@ -27,25 +40,27 @@ export async function fetchScope(db: SupabaseClient, s: Scope): Promise<Product[
   // Search: also the English (master) Pokémon names behind a German/French name ("Glurak" → "Charizard").
   const dex = s.search?.trim() ? await loadPokedex().catch(() => null) : null;
   const searchLang = s.lang ?? document.documentElement.lang ?? "en";
-  const aliasTerms = s.search?.trim() ? aliasesFor(s.search, searchLang, dex).map((a) => a.trim()).slice(0, 10) : [];
+  const aliasTerms = s.search?.trim() ? aliasesFor(s.search, searchLang, dex).map((a) => a.trim()).slice(0, 24) : [];
   const out: Product[] = [];
   for (let from = 0; ; from += 1000) {
-    let q = db.from("product_cards").select(CARD_FIELDS).neq("status", "draft");
-    if (s.game) q = q.eq("game", s.game);
-    if (s.kinds?.length) q = q.in("kind", s.kinds);
-    if (s.excludeKinds?.length) q = q.not("kind", "in", `(${s.excludeKinds.join(",")})`);
-    if (s.isNew) q = q.eq("is_new", true);
-    if (s.deals) q = q.not("compare_at_cents", "is", null);
-    if (s.preorder) q = q.eq("status", "preorder");
-    if (s.search) {
-      const term = s.search.replace(/[%,()]/g, " ").trim();
-      const alias = aliasTerms.flatMap((a) => [`name_en.ilike.%${a}%`, `name_de.ilike.%${a}%`]).join(",");
-      q = q.or(`name_de.ilike.%${term}%,name_en.ilike.%${term}%,name_fr.ilike.%${term}%,set_name.ilike.%${term}%${alias ? `,${alias}` : ""}`);
-    }
-    const { data, error } = await q.order("created_at", { ascending: false }).range(from, from + 999);
+    const { data, error } = await withPictureFallback<Product[]>((fields) => {
+      let q = db.from("product_cards").select(fields).neq("status", "draft");
+      if (s.game) q = q.eq("game", s.game);
+      if (s.kinds?.length) q = q.in("kind", s.kinds);
+      if (s.excludeKinds?.length) q = q.not("kind", "in", `(${s.excludeKinds.join(",")})`);
+      if (s.isNew) q = q.eq("is_new", true);
+      if (s.deals) q = q.not("compare_at_cents", "is", null);
+      if (s.preorder) q = q.eq("status", "preorder");
+      if (s.search) {
+        const term = s.search.replace(/[%,()]/g, " ").trim();
+        const alias = aliasTerms.flatMap((a) => [`name_en.ilike.%${a}%`, `name_de.ilike.%${a}%`, `name_fr.ilike.%${a}%`]).join(",");
+        q = q.or(`name_de.ilike.%${term}%,name_en.ilike.%${term}%,name_fr.ilike.%${term}%,set_name.ilike.%${term}%${alias ? `,${alias}` : ""}`);
+      }
+      return q.order("created_at", { ascending: false }).range(from, from + 999) as unknown as PromiseLike<{ data: Product[] | null; error: { message: string } | null }>;
+    });
     if (error) throw error;
-    out.push(...(data as Product[]));
-    if (data.length < 1000) break;
+    out.push(...(data ?? []));
+    if ((data ?? []).length < 1000) break;
   }
   // The database search is a rough pre-selection; keep only real matches (whole Pokémon names, so "Mewtu" ≠ "Mew").
   if (aliasTerms.length && s.search) {
@@ -62,16 +77,16 @@ export async function fetchProduct(db: SupabaseClient, slug: string) {
   const p = data as ProductFull;
   const [reviews, related] = await Promise.all([
     db.from("reviews").select("id,author_name,rating,title,body,created_at").eq("product_id", p.id).eq("approved", true).order("created_at", { ascending: false }).limit(20),
-    db.from("product_cards").select(CARD_FIELDS).eq("game", p.game).eq("kind", p.kind).neq("id", p.id).neq("status", "draft").order("sold_count", { ascending: false }).limit(10),
+    withPictureFallback<Product[]>((f) => db.from("product_cards").select(f).eq("game", p.game).eq("kind", p.kind).neq("id", p.id).neq("status", "draft").order("sold_count", { ascending: false }).limit(10) as unknown as PromiseLike<{ data: Product[] | null; error: { message: string } | null }>),
   ]);
   return { product: p, reviews: (reviews.data ?? []) as Review[], related: (related.data ?? []) as Product[] };
 }
 
 export async function fetchProductsByIds(db: SupabaseClient, ids: string[]): Promise<Product[]> {
   if (!ids.length) return [];
-  const { data, error } = await db.from("product_cards").select(CARD_FIELDS).in("id", ids);
+  const { data, error } = await withPictureFallback<Product[]>((f) => db.from("product_cards").select(f).in("id", ids) as unknown as PromiseLike<{ data: Product[] | null; error: { message: string } | null }>);
   if (error) throw error;
-  return data as Product[];
+  return data ?? [];
 }
 
 export async function fetchShippingRates(db: SupabaseClient): Promise<ShippingRate[]> {
@@ -100,15 +115,10 @@ export async function canReview(db: SupabaseClient, productId: string) {
 
 /** Every copy of one card we sell (one product per language/condition), sold-out ones included. */
 export async function fetchCardOffers(db: SupabaseClient, cardId: number): Promise<Product[]> {
-  const { data, error } = await db
-    .from("product_cards")
-    .select(CARD_FIELDS)
-    .eq("card_id", cardId)
-    .in("kind", ["single", "graded"])
-    .neq("status", "draft")
-    .order("price_cents");
+  const { data, error } = await withPictureFallback<Product[]>((f) =>
+    db.from("product_cards").select(f).eq("card_id", cardId).in("kind", ["single", "graded"]).neq("status", "draft").order("price_cents") as unknown as PromiseLike<{ data: Product[] | null; error: { message: string } | null }>);
   if (error) throw error;
-  return data as Product[];
+  return data ?? [];
 }
 
 /** What Noctaris has in stock for each card: cheapest sellable copy and total units. Inventory only – never market data. */

@@ -1,0 +1,217 @@
+import { useCallback, useEffect, useState } from "react";
+import { LuCheck, LuCircleAlert, LuImage, LuLoaderCircle, LuLock, LuRefreshCw, LuShieldCheck, LuShieldOff } from "react-icons/lu";
+import { supabase } from "../../../lib/supabase";
+import { button } from "../../../components/ui/Button";
+import { CardImage } from "../../../components/ui/CardImage";
+import { cn } from "../../../lib/cn";
+
+/**
+ * Admin → Card pictures. Picture providers (pictures and set logos only – never prices):
+ * switch approved providers on/off, see the last run and remaining requests, check unsure matches,
+ * and take back a wrong picture. Keys are never shown here – they live in GitHub Secrets.
+ */
+type Provider = {
+  id: string; name: string; enabled: boolean; priority: number; commercial_ok: boolean; games: string[]; resolutions: string[]; languages: string[];
+  set_logos: boolean; attribution: string | null; licence_note: string | null; limits_note: string | null;
+  last_run_at: string | null; last_status: string | null; last_error: string | null; quota: { hour_left?: number | null; day_left?: number | null; used_this_run?: number; at?: string };
+};
+type Counts = { provider: string; matched: number; manual: number; ambiguous: number; not_found: number; errors: number; localized: number; set_logos: number; sets_ambiguous: number; storage_mb: number };
+type Cand = { id: string; name: string; number?: string; code?: string | null; date?: string | null };
+type CardRow = { id: number; card_id: number; provider: string; image_lang: string; match_status: string; candidates: Cand[] | null; low_url: string | null; locked: boolean; checked_at: string; card?: { name: string; number: string | null; image_small: string | null; image_note: string | null; set?: { name: string; name_noctaris: string | null; region: string | null } } };
+type SetRow = { id: number; set_id: number; provider: string; match_status: string; candidates: Cand[] | null; set?: { name: string; name_noctaris: string | null; code: string | null; region: string | null; release_date: string | null } };
+
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "never");
+const OLD = "2000-01-01T00:00:00Z"; // makes the next run look at it again
+
+export function ImageProviders() {
+  const [providers, setProviders] = useState<Provider[] | null>(null);
+  const [counts, setCounts] = useState<Counts[]>([]);
+  const [cards, setCards] = useState<CardRow[]>([]);
+  const [sets, setSets] = useState<SetRow[]>([]);
+  const [recent, setRecent] = useState<CardRow[]>([]);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState("");
+
+  const load = useCallback(async () => {
+    if (!supabase) return setErr("Not connected");
+    const [p, c, a, s, r] = await Promise.all([
+      supabase.from("image_providers").select("*").order("priority"),
+      supabase.rpc("image_review_counts"),
+      supabase.from("card_image_map").select("id,card_id,provider,image_lang,match_status,candidates,low_url,locked,checked_at,card:tcg_cards(name,number,image_small,image_note,set:tcg_sets(name,name_noctaris,region))").eq("match_status", "ambiguous").eq("locked", false).order("checked_at", { ascending: false }).limit(60),
+      supabase.from("set_image_map").select("id,set_id,provider,match_status,candidates,set:tcg_sets(name,name_noctaris,code,region,release_date)").eq("match_status", "ambiguous").eq("locked", false).limit(60),
+      supabase.from("card_image_map").select("id,card_id,provider,image_lang,match_status,candidates,low_url,locked,checked_at,card:tcg_cards(name,number,image_small,image_note,set:tcg_sets(name,name_noctaris,region))").not("low_url", "is", null).order("checked_at", { ascending: false }).limit(24),
+    ]);
+    if (p.error) return setErr(/image_providers/.test(p.error.message) ? "Run supabase/shop13.sql in Supabase first." : p.error.message);
+    setProviders(p.data as Provider[]);
+    setCounts((c.data as Counts[]) ?? []);
+    setCards((a.data as unknown as CardRow[]) ?? []);
+    setSets((s.data as unknown as SetRow[]) ?? []);
+    setRecent((r.data as unknown as CardRow[]) ?? []);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const flash = (m: string) => { setMsg(m); window.setTimeout(() => setMsg(""), 3500); };
+  const run = async (key: string, fn: () => Promise<{ error: { message: string } | null }>, ok: string) => {
+    setBusy(key);
+    const { error } = await fn();
+    setBusy(null);
+    if (error) return flash(`Not saved: ${error.message}`);
+    flash(ok);
+    void load();
+  };
+
+  const toggle = (p: Provider) => run(`p-${p.id}`, async () => supabase!.from("image_providers").update({ enabled: !p.enabled }).eq("id", p.id), p.enabled ? `${p.name} switched off` : `${p.name} switched on`);
+  const priority = (p: Provider, v: number) => run(`pr-${p.id}`, async () => supabase!.from("image_providers").update({ priority: v }).eq("id", p.id), "Order saved");
+  // Picking a candidate: the next run downloads exactly that picture; the choice is locked against automatic changes.
+  const pickCard = (r: CardRow, c: Cand | null) => run(`c-${r.id}`, async () => supabase!.from("card_image_map").update(c ? { external_id: c.id, match_status: "manual", locked: true, checked_at: OLD, error: null } : { match_status: "not_found", locked: true }).eq("id", r.id), c ? "Saved – the picture comes with the next run" : "Marked: no matching picture");
+  const pickSet = (r: SetRow, c: Cand | null) => run(`s-${r.id}`, async () => supabase!.from("set_image_map").update(c ? { external_set_id: c.id, match_status: "manual", locked: true, checked_at: OLD, error: null } : { match_status: "not_found", locked: true }).eq("id", r.id), c ? "Saved – the logo comes with the next run" : "Marked: no matching set");
+  // Wrong picture: removed from the card (only if it still is the provider's picture) and never fetched again for it.
+  const wrong = (r: CardRow) => run(`w-${r.id}`, async () => {
+    if (r.image_lang === "") {
+      const a = await supabase!.from("tcg_cards").update({ image_small: null, image_large: null, image_note: null }).eq("id", r.card_id).eq("image_note", r.provider);
+      if (a.error) return a;
+    }
+    return supabase!.from("card_image_map").update({ match_status: "not_found", locked: true }).eq("id", r.id);
+  }, "Picture removed and blocked for this card");
+
+  if (err) return <p className="rounded-[8px] bg-sale/10 px-3 py-2 text-[14px] text-sale">{err}</p>;
+  if (!providers) return <div className="h-40 animate-pulse rounded-tile bg-sunken" />;
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-tile border border-line bg-surface p-4 text-[14px] leading-relaxed">
+        <p className="flex items-center gap-2 font-bold"><LuImage className="size-[18px]" /> Card pictures and set logos from picture providers</p>
+        <p className="mt-1 text-muted">
+          Used <b>only for pictures</b> – never for prices. They fill what is missing: set logos, card pictures, and German/French/… pictures
+          of cards we sell. Pictures you uploaded yourself are never replaced. The update runs every 3 hours (GitHub → Actions → Card pictures).
+          Keys are only in GitHub Secrets, never here.
+        </p>
+        {msg && <p role="status" className="mt-2 font-semibold text-ok">{msg}</p>}
+      </div>
+
+      <section>
+        <h2 className="mb-2 text-[16px] font-bold">Providers</h2>
+        <ul className="space-y-3">
+          {providers.map((p) => {
+            const c = counts.find((x) => x.provider === p.id);
+            return (
+              <li key={p.id} className="rounded-tile border border-line bg-surface p-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-[16px] font-bold">{p.name}</p>
+                  <span className={cn("rounded-full px-2.5 py-0.5 text-[12px] font-bold", p.enabled ? "bg-ok/15 text-ok" : "bg-sunken text-muted")}>{p.enabled ? "Active" : "Off"}</span>
+                  <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-bold", p.commercial_ok ? "bg-ok/10 text-ok" : "bg-sale/10 text-sale")}>
+                    {p.commercial_ok ? <LuShieldCheck className="size-3.5" /> : <LuShieldOff className="size-3.5" />}{p.commercial_ok ? "Shop use allowed" : "Not approved for a shop"}
+                  </span>
+                  <span className="ml-auto flex items-center gap-2 text-[13px]">
+                    Order
+                    <input type="number" min={1} max={999} defaultValue={p.priority} onBlur={(e) => Number(e.target.value) !== p.priority && priority(p, Number(e.target.value))} className="h-8 w-16 rounded-[7px] border border-line bg-surface px-2" />
+                    <button
+                      onClick={() => toggle(p)}
+                      disabled={busy === `p-${p.id}` || (!p.commercial_ok && !p.enabled)}
+                      title={!p.commercial_ok ? "Can only be switched on after its licence for a shop is confirmed" : undefined}
+                      className={button({ variant: p.enabled ? "outline" : "primary", size: "sm" })}
+                    >
+                      {busy === `p-${p.id}` ? <LuLoaderCircle className="size-4 animate-spin" /> : p.enabled ? "Switch off" : "Switch on"}
+                    </button>
+                  </span>
+                </div>
+                <dl className="mt-3 grid gap-x-6 gap-y-1 text-[13px] sm:grid-cols-2">
+                  <div><dt className="inline font-semibold">Games: </dt><dd className="inline text-muted">{p.games.join(", ") || "–"}</dd></div>
+                  <div><dt className="inline font-semibold">Sizes: </dt><dd className="inline text-muted">{p.resolutions.join(" + ") || "–"}</dd></div>
+                  <div><dt className="inline font-semibold">Picture languages: </dt><dd className="inline text-muted">{p.languages.join(", ").toUpperCase().replace("JA", "JP") || "–"}</dd></div>
+                  <div><dt className="inline font-semibold">Set logos: </dt><dd className="inline text-muted">{p.set_logos ? "yes" : "no"}</dd></div>
+                  <div className="sm:col-span-2"><dt className="inline font-semibold">Licence: </dt><dd className="inline text-muted">{p.licence_note}</dd></div>
+                  <div className="sm:col-span-2"><dt className="inline font-semibold">Limits: </dt><dd className="inline text-muted">{p.limits_note}</dd></div>
+                  {p.attribution && <div className="sm:col-span-2"><dt className="inline font-semibold">Credit in the footer: </dt><dd className="inline text-muted">“{p.attribution}”</dd></div>}
+                  <div><dt className="inline font-semibold">Last run: </dt><dd className="inline text-muted">{when(p.last_run_at)}{p.last_status ? ` · ${p.last_status}` : ""}</dd></div>
+                  {(p.quota?.hour_left != null || p.quota?.day_left != null) && (
+                    <div><dt className="inline font-semibold">Requests left: </dt><dd className="inline text-muted">{p.quota.hour_left ?? "?"} this hour · {p.quota.day_left ?? "?"} today ({p.quota.used_this_run ?? 0} used in last run)</dd></div>
+                  )}
+                  {p.last_error && <div className="sm:col-span-2 text-sale"><dt className="inline font-semibold">Last problem: </dt><dd className="inline">{p.last_error}</dd></div>}
+                </dl>
+                {c && (c.matched + c.manual + c.ambiguous + c.not_found + c.set_logos > 0) && (
+                  <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-[13px]">
+                    <span><b>{c.matched + c.manual}</b> cards matched</span>
+                    <span><b>{c.localized}</b> localized pictures</span>
+                    <span><b>{c.set_logos}</b> set logos</span>
+                    <span className={c.ambiguous + c.sets_ambiguous ? "text-sale" : ""}><b>{c.ambiguous + c.sets_ambiguous}</b> to check</span>
+                    <span><b>{c.not_found}</b> not available</span>
+                    <span><b>{c.storage_mb}</b> MB stored</span>
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section>
+        <h2 className="mb-1 text-[16px] font-bold">Sets to check ({sets.length})</h2>
+        <p className="mb-2 text-[13px] text-muted">The provider has several sets that could be this one. Pick the right one – nothing is used until you do.</p>
+        {!sets.length && <p className="rounded-tile border border-line bg-surface p-4 text-[14px] text-muted"><LuCheck className="mr-1 inline size-4 text-ok" />Nothing to check.</p>}
+        <ul className="space-y-2">
+          {sets.map((r) => (
+            <li key={r.id} className="rounded-tile border border-line bg-surface p-3 text-[13.5px]">
+              <p className="font-semibold">{r.set?.name_noctaris || r.set?.name} <span className="font-normal text-muted">· {r.set?.code ?? "–"} · {r.set?.region === "as" ? "JP" : "EU"} · {r.set?.release_date ?? "?"}</span></p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {(r.candidates ?? []).map((c) => (
+                  <button key={c.id} onClick={() => pickSet(r, c)} disabled={busy === `s-${r.id}`} className="rounded-[8px] border border-line px-2.5 py-1.5 text-left hover:border-brand/50 hover:bg-brand/5">
+                    {c.name} <span className="text-muted">· {c.code ?? "–"} · {c.date ?? "?"}</span>
+                  </button>
+                ))}
+                <button onClick={() => pickSet(r, null)} className="rounded-[8px] px-2.5 py-1.5 text-muted hover:bg-sunken">None of these</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2 className="mb-1 text-[16px] font-bold">Cards to check ({cards.length})</h2>
+        <p className="mb-2 text-[13px] text-muted">Several printings share this card number (e.g. Poké Ball Pattern) or the name differs. Pick the printing that is exactly this card.</p>
+        {!cards.length && <p className="rounded-tile border border-line bg-surface p-4 text-[14px] text-muted"><LuCheck className="mr-1 inline size-4 text-ok" />Nothing to check.</p>}
+        <ul className="space-y-2">
+          {cards.map((r) => (
+            <li key={r.id} className="grid grid-cols-[56px_1fr] gap-3 rounded-tile border border-line bg-surface p-3 text-[13.5px]">
+              <CardImage src={r.card?.image_small} alt="" className="aspect-[63/88] w-14 rounded-[4px]" label={r.card?.name} />
+              <div className="min-w-0">
+                <p className="font-semibold">{r.card?.name} <span className="font-normal text-muted">#{r.card?.number ?? "–"} · {r.card?.set?.name_noctaris || r.card?.set?.name}{r.image_lang ? ` · picture ${r.image_lang.toUpperCase()}` : ""}</span></p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(Array.isArray(r.candidates) ? r.candidates : []).map((c) => (
+                    <button key={c.id} onClick={() => pickCard(r, c)} disabled={busy === `c-${r.id}`} className="rounded-[8px] border border-line px-2.5 py-1.5 text-left hover:border-brand/50 hover:bg-brand/5">
+                      {c.name} <span className="text-muted">· {c.number}</span>
+                    </button>
+                  ))}
+                  <button onClick={() => pickCard(r, null)} className="rounded-[8px] px-2.5 py-1.5 text-muted hover:bg-sunken">None of these</button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2 className="mb-1 text-[16px] font-bold">Latest pictures</h2>
+        <p className="mb-2 text-[13px] text-muted">If a picture is wrong, “Wrong picture” removes it from the card and blocks it. You can then upload your own in Missing images.</p>
+        {!recent.length && <p className="rounded-tile border border-line bg-surface p-4 text-[14px] text-muted">No pictures yet – they appear after the first run with a key.</p>}
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+          {recent.map((r) => (
+            <li key={r.id} className="rounded-tile border border-line bg-surface p-2 text-[12px]">
+              <CardImage src={r.low_url} alt={r.card?.name ?? ""} className="aspect-[63/88] w-full rounded-[4px]" />
+              <p className="mt-1.5 truncate font-semibold">{r.card?.name}</p>
+              <p className="truncate text-muted">#{r.card?.number ?? "–"}{r.image_lang ? ` · ${r.image_lang.toUpperCase()}` : ""}{r.locked ? " · locked" : ""}</p>
+              {!r.locked ? (
+                <button onClick={() => wrong(r)} disabled={busy === `w-${r.id}`} className="mt-1 inline-flex items-center gap-1 font-semibold text-sale hover:underline"><LuCircleAlert className="size-3.5" />Wrong picture</button>
+              ) : (
+                <span className="mt-1 inline-flex items-center gap-1 text-muted"><LuLock className="size-3.5" />Checked by you</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <button onClick={() => void load()} className={button({ variant: "outline", size: "sm" })}><LuRefreshCw className="size-4" />Reload</button>
+    </div>
+  );
+}

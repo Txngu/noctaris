@@ -61,20 +61,24 @@ export function usePokedex() {
 }
 
 /**
- * English (master) names meant by a search in the website language, e.g. ("glurak", "de") → [" charizard "].
- * Only names of the chosen website language are recognised (plus Japanese, which shows the same in every language).
+ * All official names of the Pokémon meant by a search, e.g. ("glurak", "de") → [" charizard ", " dracaufeu ", " リザードン "]
+ * and ("charizard", "de") → [" glurak ", " dracaufeu ", " リザードン "].
+ * Recognised: the English (master) name, the name in the website language and the Japanese name.
+ * So on the German site "Charizard" also finds products named "Glurak", and "Glurak" finds "Charizard".
  */
 export function aliasesFor(term: string, siteLang: string, dex: DexEntry[] | null): string[] {
   const t = fold(term).trim();
   if (!dex || t.length < 3) return [];
   const col = siteLang === "de" ? "de" : siteLang === "fr" ? "fr" : null;
   const out = new Set<string>();
+  let hits = 0;
   for (const e of dex) {
-    const names = [col ? e[col] : null, e.ja].filter(Boolean) as string[];
-    if (names.some((n) => fold(n).trim().startsWith(t) || (t.length >= 4 && fold(n).includes(` ${t}`)))) out.add(fold(e.en));
-    if (out.size >= 25) break;
+    const names = [e.en, col ? e[col] : null, e.ja].filter(Boolean) as string[];
+    if (!names.some((n) => fold(n).trim().startsWith(t) || (t.length >= 4 && fold(n).includes(` ${t}`)))) continue;
+    for (const n of [e.en, e.de, e.fr, e.ja]) if (n) out.add(fold(n));
+    if (++hits >= 25) break;
   }
-  // The typed word already is the English name → nothing extra needed.
+  // The typed word itself is already searched as plain text.
   out.delete(fold(t));
   return [...out];
 }

@@ -1158,6 +1158,7 @@ const en: Dict = {
     emptyText: "Products will appear here once they are added in the admin area.",
   },
   pdp: {
+    pictureLang: "Picture shows the {shown} print – you receive the {sold} card.",
     cert: "Cert number",
     ourPriceFrom: "Our price from",
     offers: "Available at Noctaris",

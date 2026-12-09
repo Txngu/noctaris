@@ -56,6 +56,10 @@ export type Product = {
   cert_number?: string | null;
   /** Image of the linked card in the card database (singles without own photos). */
   card_image?: string | null;
+  /** Large picture of the card (localized when we have the card's own language). */
+  card_image_large?: string | null;
+  /** Language of the card picture shown ("en", "de", "ja"…) – may differ from the card we sell. */
+  card_image_lang?: string | null;
 };
 
 /** Product image: own photo first, else the card image from the database. */

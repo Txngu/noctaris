@@ -15,10 +15,11 @@ import { SetImages } from "./tools/SetImages";
 import { Featured } from "./tools/Featured";
 import { RestockMails } from "./tools/RestockMails";
 import { Attention, AttentionBanner, LEGACY_CONDITIONS, useAttentionCount } from "./tools/Attention";
-import { LuTriangleAlert, LuImage, LuSparkle, LuLibrary, LuPalette } from "react-icons/lu";
+import { LuTriangleAlert, LuImage, LuImages, LuSparkle, LuLibrary, LuPalette } from "react-icons/lu";
 import { Design } from "./tools/Design";
 import { SetInventory } from "./tools/SetInventory";
 import { SealedSets, SetHint } from "./tools/SealedSets";
+import { ImageProviders } from "./tools/ImageProviders";
 
 /** Admin pages that are not simple tables. */
 const PAGES = {
@@ -26,6 +27,7 @@ const PAGES = {
   design: { icon: LuPalette, title: "Design", el: () => <Design /> },
   setstock: { icon: LuLibrary, title: "Inventory by set", el: () => <SetInventory /> },
   sealedsets: { icon: LuPackage, title: "Sealed sets", el: () => <SealedSets /> },
+  pictures: { icon: LuImages, title: "Card pictures", el: () => <ImageProviders /> },
   attention: { icon: LuTriangleAlert, title: "Needs attention", el: () => <Attention /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
   images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },

@@ -1158,6 +1158,7 @@ const fr: Dict = {
     emptyText: "Les produits apparaîtront ici dès qu'ils seront ajoutés dans l'administration.",
   },
   pdp: {
+    pictureLang: "L'image montre l'édition en {shown} – tu reçois la carte en {sold}.",
     cert: "N° de certificat",
     ourPriceFrom: "Notre prix dès",
     offers: "Disponible chez nous",

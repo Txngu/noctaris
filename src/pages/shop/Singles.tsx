@@ -93,7 +93,7 @@ function SingleTile({ p }: { p: Product }) {
         <div className="mt-1.5"><Chips p={p} /></div>
         <div className="mt-auto flex items-end justify-between pt-2">
           <span className="min-w-0 truncate text-[16px] font-extrabold tracking-tight">{formatPrice(p.price_cents, lang)}</span>
-          <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("relative z-10 grid size-9 place-items-center rounded-[8px] transition disabled:bg-line disabled:text-faint", a.added ? "bg-ok text-white" : "bg-brand text-on-brand hover:bg-brand-hover")}>
+          <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("relative z-10 grid size-9 place-items-center rounded-[8px] transition disabled:bg-line disabled:text-faint", a.added ? "bg-ok text-white" : "bg-accent text-on-accent hover:bg-accent-hover")}>
             {a.added ? <LuCheck className="size-[18px]" /> : <LuShoppingCart className="size-[18px]" />}
           </button>
         </div>
@@ -116,7 +116,7 @@ function SingleRow({ p }: { p: Product }) {
       <p className="hidden text-[13px] text-muted sm:block">{term("rarity", p.rarity, lang, p.game)}</p>
       <div className="hidden sm:block"><Chips p={p} /></div>
       <span className="text-[15px] font-extrabold">{formatPrice(p.price_cents, lang)}</span>
-      <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("hidden size-9 place-items-center rounded-[8px] disabled:bg-line sm:grid", a.added ? "bg-ok text-white" : "bg-brand text-on-brand hover:bg-brand-hover")}>
+      <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("hidden size-9 place-items-center rounded-[8px] disabled:bg-line sm:grid", a.added ? "bg-ok text-white" : "bg-accent text-on-accent hover:bg-accent-hover")}>
         {a.added ? <LuCheck className="size-[18px]" /> : <LuShoppingCart className="size-[18px]" />}
       </button>
     </article>
