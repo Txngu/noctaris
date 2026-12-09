@@ -3,7 +3,7 @@
 // Preview for comparing: add ?theme=collectors-plum to the address – only that browser changes, the live site does not.
 // Every file is checked; an invalid file is ignored and the last working palette stays.
 import schema from "../../public/themes/schema.json";
-import builtIn from "../../public/themes/holo-vault.json";
+import builtIn from "../../public/themes/my-mix.json";
 
 export type Palette = {
   id: string; name: string; personality?: string; version?: number;

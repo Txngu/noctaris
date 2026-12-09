@@ -1,5 +1,5 @@
 import { GAMES } from "../../data/types";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { LuArrowRight, LuInstagram, LuYoutube, LuHeart, LuLoaderCircle } from "react-icons/lu";
 import { SiDiscord, SiTiktok } from "react-icons/si";
 import { useI18n } from "../../lib/i18n";
@@ -167,6 +167,7 @@ export function Footer() {
               <a href="https://cardcorpus.com" target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-ink hover:underline">CardCorpus</a>{" "}
               (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-ink hover:underline">CC BY 4.0</a>)
             </span>
+            <ImageCredits />
           </p>
           <p className="flex items-center gap-1.5">
             {t("footer.madeWith")} <LuHeart className="size-3.5 fill-sale text-sale" aria-hidden="true" /> {t("footer.tagline")}
@@ -174,5 +175,31 @@ export function Footer() {
         </div>
       </div>
     </footer>
+  );
+}
+
+/** Credit lines that active picture providers require (e.g. "Data by PokéWallet"), loaded once. */
+let creditsCache: Promise<{ id: string; name: string; attribution: string }[]> | null = null;
+const PROVIDER_LINKS: Record<string, string> = { pokewallet: "https://pokewallet.io" };
+function ImageCredits() {
+  const [list, setList] = useState<{ id: string; name: string; attribution: string }[]>([]);
+  useEffect(() => {
+    if (!supabase) return;
+    creditsCache ??= Promise.resolve(supabase.rpc("image_credits")).then(({ data }) => (data as { id: string; name: string; attribution: string }[]) ?? []).catch(() => []);
+    let alive = true;
+    creditsCache.then((l) => alive && setList(l));
+    return () => { alive = false; };
+  }, []);
+  return (
+    <>
+      {list.map((c) => (
+        <span key={c.id} className="whitespace-nowrap">
+          {" · "}
+          {PROVIDER_LINKS[c.id] ? (
+            <a href={PROVIDER_LINKS[c.id]} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-ink hover:underline">{c.attribution}</a>
+          ) : c.attribution}
+        </span>
+      ))}
+    </>
   );
 }

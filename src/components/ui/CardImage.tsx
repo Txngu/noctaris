@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "../../lib/cn";
 import { LogoMark } from "../layout/Logo";
 
@@ -14,6 +14,7 @@ export function CardImage({
   fit = "contain",
   eager,
   label,
+  hiSrc,
 }: {
   src?: string | null;
   alt: string;
@@ -23,8 +24,26 @@ export function CardImage({
   eager?: boolean;
   /** Shown on the placeholder when there is no image (e.g. "Pikachu · #025"). */
   label?: string;
+  /**
+   * Sharper picture for detail views. The small picture shows at once; the large one loads in the background
+   * and replaces it when complete (same size box → no jump). If it fails, the small one simply stays.
+   */
+  hiSrc?: string | null;
 }) {
-  const [state, setState] = useState<"loading" | "ok" | "error">(src ? "loading" : "error");
+  const [state, setState] = useState<"loading" | "ok" | "error">(src || hiSrc ? "loading" : "error");
+  const base = src || hiSrc || null;
+  const [shown, setShown] = useState<string | null>(base);
+  useEffect(() => {
+    setShown(base);
+    setState(base ? "loading" : "error");
+    if (!hiSrc || hiSrc === base) return;
+    let alive = true;
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => { if (alive) { setShown(hiSrc); setState("ok"); } };
+    img.src = hiSrc;
+    return () => { alive = false; img.onload = null; };
+  }, [base, hiSrc]);
 
   return (
     <span className={cn("relative block overflow-hidden", className)}>
@@ -38,7 +57,7 @@ export function CardImage({
       ) : (
         <img
           draggable={false}
-          src={src!}
+          src={shown!}
           alt={alt}
           loading={eager ? "eager" : "lazy"}
           decoding="async"
