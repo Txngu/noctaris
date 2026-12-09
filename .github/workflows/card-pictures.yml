@@ -1,0 +1,28 @@
+name: Card pictures (PokéWallet)
+
+on:
+  schedule:
+    - cron: "41 */3 * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: card-pictures
+  cancel-in-progress: false
+
+jobs:
+  pictures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save @supabase/supabase-js@2
+      - run: node sync/run.mjs pictures
+        env:
+          SUPABASE_URL: https://ioyqmtuctdzzpjonpyfw.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          POKEWALLET_API_KEY: ${{ secrets.POKEWALLET_API_KEY }}
+          PICTURE_BUDGET: "90"
+          PICTURE_STORAGE_MB: "400"
