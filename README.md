@@ -73,7 +73,7 @@ Weekly price history is kept for 1 year for cards that are in someone's collecti
 - Customers switch it off in their account, on the wishlist or via the link in the e-mail (`/#/abmelden?token=…`).
 
 ## Prices shown to customers
-Only Noctaris' own selling prices (cheapest copy in stock). Cardmarket/market data is visible to admins only.
+Only Noctaris' own selling prices (cheapest copy in stock). External market prices (Cardmarket, TCGplayer …) are not stored, loaded or shown anywhere – also not for admins (shop16.sql).
 
 ## Placeholders to replace
 - Logo: `src/components/layout/Logo.tsx`
@@ -174,3 +174,8 @@ they wait in Admin → Card pictures until you pick the right one.
 - **Max EK** is stored as its own field (maximum purchase price), never as the selling price. Percentages are kept as written.
 - **Cardmarket**: a card opens an exact Cardmarket page only when a verified link was saved (by you, by import, or by an admin "for all"). Otherwise it opens a clearly labelled Cardmarket search. No IDs are guessed, nothing is scraped.
 - **Needs attention** now includes the old "Sealed sets" page, with filters for game, category and issue.
+
+## No Asian characters on the site (shop17.sql)
+- Run **shop17.sql**, then **Actions → Card database sync → Run workflow** with `names` once (it also runs after every Pokémon sync).
+- `names` copies the **official English card names** of Japanese/Asian printings from CardCorpus (CC BY 4.0, same credit in the footer) – e.g. シロナのミカルゲ → "Cynthia's Spiritomb". Only taken when set, number and original name agree. The original name stays in the database (search still works with Japanese names).
+- Until then, names are built from the Pokédex + fixed pieces (trainer names, Mega, regional forms). Sets without a verified English name show their set code.

@@ -14,14 +14,14 @@ import { db, getJson, pool } from "../lib.mjs";
 const TCGDEX = "https://api.tcgdex.net/v2";
 const RAW = "https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/master";
 const AS_ORDER = ["ja", "zh-tw", "zh-cn", "ko", "id", "th"]; // preferred language for a borrowed image
-const CC = "https://pokemon.cardcorpus.com/v1";
+export const CC = "https://pokemon.cardcorpus.com/v1";
 const CC_IMG = (id, w) => `https://img.cardcorpus.com/s1/${w}/${id}.avif`;
 /** Our set language → CardCorpus catalog. */
 const CC_CATALOG = { en: "english", ja: "japanese", "zh-tw": "zh-hant", "zh-cn": "zh-hans", ko: "korean", th: "thai", id: "indonesian" };
 
 const norm = (s) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
 /** "001" = "1", "H01" = "H1", "SWSH001" = "SWSH1". */
-const nnum = (s) => {
+export const nnum = (s) => {
   let v = String(s ?? "");
   try { v = decodeURIComponent(v); } catch { /* keep */ }
   return norm(v).replace(/(^|[a-z])0+(?=\d)/g, "$1");
@@ -147,10 +147,10 @@ async function ccSets(catalog) {
   return ccCatalogs.get(catalog);
 }
 /** Like norm, but keeps Japanese/Korean/Chinese/Thai letters (norm would turn those names into ""). */
-const unorm = (s) => String(s ?? "").toLowerCase().normalize("NFKC").replace(/&/g, "and").replace(/[^\p{L}\p{N}]/gu, "");
+export const unorm = (s) => String(s ?? "").toLowerCase().normalize("NFKC").replace(/&/g, "and").replace(/[^\p{L}\p{N}]/gu, "");
 const days = (a, b) => (a && b ? Math.abs(new Date(a) - new Date(b)) / 864e5 : null);
 /** Our set → the one CardCorpus set of the same printing (by set code, then name; count/date decide ties). Null if unsure. */
-async function ccMatch(s) {
+export async function ccMatch(s) {
   const catalog = CC_CATALOG[s.region === "eu" ? "en" : s.lang];
   if (!catalog) return null;
   const list = await ccSets(catalog);

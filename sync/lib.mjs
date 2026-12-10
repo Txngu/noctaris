@@ -101,6 +101,8 @@ export async function upsertCards(setId, input) {
 
 /** Price rows: { card_id, source, eur_market, … }. Values are rounded to cents. */
 export async function upsertPrices(input) {
+  // Owner decision (10 Dec 2026): no external market prices are stored or shown. Nothing is sent.
+  if (input) return 0;
   const rows = [...new Map(input.filter((r) => r && r.card_id).map((r) => [r.card_id, r])).values()];
   let n = 0;
   for (let i = 0; i < rows.length; i += 500) {

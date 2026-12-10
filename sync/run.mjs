@@ -3,12 +3,14 @@
 import { db } from "./lib.mjs";
 
 const ALL = ["pokemon", "yugioh", "onepiece", "magic", "lorcana", "digimon", "riftbound"];
-const EXTRA = ["images", "pokedex", "pictures"];
+const EXTRA = ["images", "names", "pokedex", "pictures"];
 const wanted = process.argv.slice(2).filter((s) => ALL.includes(s) || EXTRA.includes(s));
 // Full run: every game + the small Pokédex name list (for searching in German/French).
 const sources = wanted.length ? wanted : [...ALL, "pokedex"];
 // Second image sources for Pokémon cards without image – always right after a Pokémon sync.
 if (sources.includes("pokemon") && !sources.includes("images")) sources.push("images");
+// Official English names for Japanese/Asian cards – also right after a Pokémon sync.
+if (sources.includes("pokemon") && !sources.includes("names")) sources.push("names");
 let failed = 0;
 
 for (const name of sources) {
