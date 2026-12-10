@@ -61,10 +61,10 @@ async function fetchShowcase(db: SupabaseClient, game: TcgGame, lang: string): P
   if (latest.length && game !== "pokemon") {
     const { data } = await db
       .from("tcg_card_list")
-      .select("id,name,names,image_large,image_small,eur_market")
+      .select("id,name,names,image_large,image_small")
       .in("set_id", latest.slice(0, 3))
       .not("image_large", "is", null)
-      .order("eur_market", { ascending: false, nullsFirst: false })
+      .order("number_sort", { ascending: false, nullsFirst: false }) // highest numbers = secret rares; no market prices
       .limit(3);
     cards = (data ?? []) as Showcase["cards"];
   }

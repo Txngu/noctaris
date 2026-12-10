@@ -90,14 +90,14 @@ export type PriceRow = {
 export function localName(row: { name: string; names?: Record<string, string>; name_noctaris?: string | null }, lang: Lang) {
   // Shown names never use Japanese/Korean/Chinese characters (central rules in lib/displayName).
   if ("name_noctaris" in row) return displaySetName(row, lang);
-  return displayCardName(row.names?.[lang] || row.name, pokedexNow());
+  return displayCardName(row.names?.[lang] || row.name, pokedexNow(), row.names);
 }
 
 /** Pokémon AS card: original language, and whether a reliable translated name exists. */
 export function asNameInfo(card: { name: string; names?: Record<string, string>; details?: Record<string, unknown> }, lang: Lang) {
   const orig = typeof card.details?.orig_lang === "string" ? (card.details.orig_lang as string) : null;
   if (!orig) return null;
-  return { origLang: orig, original: card.name, translated: !!card.names?.[lang] };
+  return { origLang: orig, original: card.name, translated: !!(card.names?.[lang] || card.names?.en) };
 }
 
 /** A set is complete only if every card the source lists is in our database. */
@@ -159,19 +159,16 @@ export async function fetchSetCards(db: SupabaseClient, setId: number): Promise<
 }
 
 export async function fetchCard(db: SupabaseClient, id: number) {
-  const [{ data: card, error }, { data: price }, { data: history }] = await Promise.all([
-    db.from("tcg_card_list").select("*").eq("id", id).maybeSingle(),
-    db.from("tcg_prices").select("*").eq("card_id", id).maybeSingle(),
-    db.from("tcg_price_history").select("week,eur_market,converted").eq("card_id", id).order("week"),
-  ]);
+  // Market prices are not used anywhere (owner decision 10 Dec 2026) – only our own shop prices.
+  const { data: card, error } = await db.from("tcg_card_list").select("*").eq("id", id).maybeSingle();
   if (error) throw error;
   if (!card) return null;
   const set = await fetchSet(db, (card as TcgCard).set_id);
   return {
     card: card as TcgCard,
     set,
-    price: (price as PriceRow | null) ?? null,
-    history: (history ?? []) as { week: string; eur_market: number | null; converted: boolean }[],
+    price: null as PriceRow | null,
+    history: [] as { week: string; eur_market: number | null; converted: boolean }[],
   };
 }
 
@@ -227,27 +224,20 @@ export async function setWanted(db: SupabaseClient, userId: string, cardId: numb
 export type CollectionEntry = CollectionItem & { card: TcgCard & { set: Pick<TcgSet, "id" | "name" | "names" | "game" | "region" | "lang" | "cards_available"> } };
 
 const EMBED =
-  "card:tcg_cards!inner(*,set:tcg_sets!inner(id,name,names,name_noctaris,game,region,lang,cards_available),price:tcg_prices(eur_market,eur_low,eur_avg,eur_foil,converted,scope,original_currency,source,source_updated_at))";
+  "card:tcg_cards!inner(*,set:tcg_sets!inner(id,name,names,name_noctaris,game,region,lang,cards_available))";
 
 type RawCard = Omit<TcgCard, "eur_market" | "eur_low" | "eur_avg" | "eur_foil" | "converted" | "price_scope" | "original_currency" | "price_source" | "price_updated_at"> & {
   set: CollectionEntry["card"]["set"];
-  price: (Pick<PriceRow, "eur_market" | "eur_low" | "eur_avg" | "eur_foil" | "converted" | "scope" | "original_currency" | "source" | "source_updated_at">) | null;
+  price?: null; // market prices are no longer loaded
 };
 
 /** Flatten the embedded price into the same shape the set pages use. */
 function flatten(raw: RawCard): CollectionEntry["card"] {
-  const { price: p, ...rest } = raw;
+  const { price: _unused, ...rest } = raw;
   return {
     ...rest,
-    eur_market: p?.eur_market ?? null,
-    eur_low: p?.eur_low ?? null,
-    eur_avg: p?.eur_avg ?? null,
-    eur_foil: p?.eur_foil ?? null,
-    converted: p?.converted ?? null,
-    price_scope: p?.scope ?? null,
-    original_currency: p?.original_currency ?? null,
-    price_source: p?.source ?? null,
-    price_updated_at: p?.source_updated_at ?? null,
+    eur_market: null, eur_low: null, eur_avg: null, eur_foil: null, converted: null,
+    price_scope: null, original_currency: null, price_source: null, price_updated_at: null,
   };
 }
 

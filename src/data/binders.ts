@@ -41,14 +41,14 @@ export type WantRow = {
   created_at: string;
   card: Pick<TcgCard, "id" | "name" | "names" | "number" | "rarity" | "image_small" | "game" | "details"> & {
     set: Pick<TcgSet, "id" | "name" | "names" | "game" | "region" | "lang">;
-    price: { eur_market: number | null; eur_foil: number | null; converted: boolean | null; scope: string | null; original_currency: string | null } | null;
+    price?: null; // market prices are no longer loaded
   };
 };
 
 export async function fetchMyWants(db: SupabaseClient) {
   const { data, error } = await db
     .from("collection_wants")
-    .select("card_id,quantity,created_at,card:tcg_cards!inner(id,name,names,number,rarity,image_small,game,details,set:tcg_sets!inner(id,name,names,name_noctaris,game,region,lang),price:tcg_prices(eur_market,eur_foil,converted,scope,original_currency))")
+    .select("card_id,quantity,created_at,card:tcg_cards!inner(id,name,names,number,rarity,image_small,game,details,set:tcg_sets!inner(id,name,names,name_noctaris,game,region,lang))")
     .order("created_at", { ascending: false })
     .limit(2000);
   if (error) throw error;

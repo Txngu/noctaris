@@ -56,7 +56,7 @@ export function CardTile({
         <h3 className="mt-0.5 line-clamp-2 text-[13.5px] font-bold leading-snug">
           <Link to={`/karten/karte/${card.id}`} className="hover:text-link">{name}</Link>
         </h3>
-        {as && (as.translated ? <p className="truncate text-[11.5px] text-faint" lang={as.origLang}>{as.original}</p> : <NoTranslation compact className="mt-1 self-start" />)}
+        {as && (as.translated ? null : <NoTranslation compact className="mt-1 self-start" />)}
         {printings.length > 0 && (
           <p className="mt-1 flex flex-wrap gap-1" title={t("finish.exists")}>
             {printings.map((f) => <FinishBadge key={f} finish={f} />)}

@@ -1,5 +1,5 @@
 /**
- * Japanese Pokémon TCG eras (series) in Latin letters, with the original Japanese in brackets.
+ * Japanese Pokémon TCG eras (series) in Latin letters only (no Japanese characters are shown).
  * Only the recognised names of the real eras – nothing invented. Eras already written in Latin letters
  * (VS, web, ADV, PCG, LEGEND, BW, XY, XY BREAK) stay as they are. Unknown names are shown unchanged.
  */
@@ -21,13 +21,14 @@ const hasJapanese = (s: string) => /[぀-ヿ㐀-鿿＀-￯]/.test(s);
 export function eraLabel(series: string | null | undefined): string {
   const s = String(series ?? "").trim();
   if (!s) return "";
-  return ERAS[s] ?? s;
+  // Never show Japanese characters: an unknown Japanese era is shown as "Other".
+  return ERAS[s] ?? (hasJapanese(s) ? "Other" : s);
 }
 
 /** Only the Latin part (for compact places), falling back to the original. */
 export function eraShort(series: string | null | undefined): string {
   const s = String(series ?? "").trim();
-  return ERAS[s] ?? s;
+  return ERAS[s] ?? (hasJapanese(s) ? "Other" : s);
 }
 
 export { hasJapanese };
@@ -40,4 +41,4 @@ const RARITIES: Record<string, string> = {
   "キャラクタースーパーレア": "Character Super Rare", "スーパーレア": "Super Rare", "シークレットレア": "Secret Rare",
   "プロモ": "Promo", "エーススペック": "ACE SPEC", "色違い": "Shiny", "なし": "None",
 };
-export const rarityLabel = (r: string | null | undefined) => (r ? RARITIES[r.trim()] ?? r : "");
+export const rarityLabel = (r: string | null | undefined) => (r ? RARITIES[r.trim()] ?? (hasJapanese(r) ? "" : r) : "");

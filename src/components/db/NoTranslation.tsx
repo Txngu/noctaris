@@ -24,7 +24,6 @@ export function NoctarisName({ original, className }: { original: string; classN
       <span title={t("db.noctarisNameLong")} className="inline-flex items-center gap-1 rounded-[6px] bg-tint px-2 py-0.5 text-[11px] font-semibold text-tint-ink">
         <LuTag className="size-3" /> {t("db.noctarisName")}
       </span>
-      <span className="text-[12px] text-faint">{original}</span>
     </span>
   );
 }

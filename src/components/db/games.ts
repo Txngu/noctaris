@@ -28,8 +28,8 @@ export function langLabel(code: string, siteLang: string) {
   } catch {
     /* unknown code → show it as is */
   }
-  const native = AS_LANG_LABEL[code];
-  return native && native !== local ? `${local} (${native})` : local;
+  // Only Latin letters on the site – the native script is not shown.
+  return local;
 }
 
 export const AS_LANG_LABEL: Record<string, string> = {
