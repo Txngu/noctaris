@@ -166,3 +166,11 @@ they wait in Admin → Card pictures until you pick the right one.
 - **Colours:** presets or any `#RRGGBB`.
 - After running shop14.sql, run **Actions → Card database sync → Run workflow** with `pokedex` once
   (adds Italian, Spanish, Korean, Chinese and romanised Japanese Pokémon names to the search).
+
+## Binder capacity, list import, Needs attention (shop15.sql)
+- Run **shop15.sql** in the Supabase SQL editor after shop14.sql. Then upload the new files (the deploy installs `pdfjs-dist` itself).
+- **Capacity** = pages × places per page, max 100 pages (6×6 → 3,600 cards). Changing the layout never deletes cards. Set binders pick the smallest layout that fits.
+- **Import list** (binder toolbar): PDF with text, Excel (.xlsx), CSV. Every row needs **card name + set (name or code) + card number**. Only exactly found cards are imported; everything else is shown with a reason and can be fixed in the dialog or downloaded as CSV. Files are read only in the browser – nothing is sent to other services. Scanned PDFs (no text) cannot be read (no OCR).
+- **Max EK** is stored as its own field (maximum purchase price), never as the selling price. Percentages are kept as written.
+- **Cardmarket**: a card opens an exact Cardmarket page only when a verified link was saved (by you, by import, or by an admin "for all"). Otherwise it opens a clearly labelled Cardmarket search. No IDs are guessed, nothing is scraped.
+- **Needs attention** now includes the old "Sealed sets" page, with filters for game, category and issue.

@@ -56,7 +56,15 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
   try {
     const body = (await req.json()) as Body;
-    const lang = body.lang ?? "de";
+    const lang = (["de", "fr", "en"] as const).includes(body.lang as "de") ? (body.lang as "de" | "fr" | "en") : "de";
+    // Return pages must be on our own site (no redirect to foreign pages after paying).
+    const site = new URL(Deno.env.get("SITE_URL") ?? "https://txngu.github.io/noctaris");
+    const ownUrl = (u: unknown) => {
+      try { const x = new URL(String(u)); return x.origin === site.origin || (x.hostname === "localhost" && x.protocol === "http:"); } catch { return false; }
+    };
+    if (!ownUrl(body.success_url) || !ownUrl(body.cancel_url)) return json({ error: "return_url" }, 400);
+    if (!Array.isArray(body.items) || body.items.length > 100) return json({ error: "empty_cart" }, 400);
+    if (body.items.some((i) => typeof i?.id !== "string" || !Number.isInteger(i?.qty) || i.qty < 1 || i.qty > 999)) return json({ error: "qty" }, 400);
     if (!body.items?.length) return json({ error: "empty_cart" }, 400);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email ?? "")) return json({ error: "email" }, 400);
     if (!required(body.shipping_address)) return json({ error: "address" }, 400);
