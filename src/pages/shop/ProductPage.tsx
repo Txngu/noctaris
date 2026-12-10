@@ -139,7 +139,7 @@ function BuyBox({ p }: { p: ProductFull }) {
             setQty(1);
             window.setTimeout(() => setAdded(false), 2500);
           }}
-          className={cn(button({ size: "lg" }), "flex-1", added && "bg-ok text-white hover:bg-ok")}
+          className={cn(button({ variant: "accent", size: "lg" }), "flex-1", added && "bg-ok text-white hover:bg-ok")}
         >
           {added ? <LuCheck className="size-5" /> : <LuShoppingCart className="size-5" />}
           {added ? t("pdp.added") : a === "sold_out" ? t("pdp.soldOut") : t("product.addToCart")}
@@ -164,7 +164,7 @@ function Trust() {
   const { t } = useI18n();
   const s = useSettings();
   return (
-    <ul className="mt-6 grid grid-cols-3 gap-3 border-t border-line pt-5">
+    <ul className="mt-6 grid gap-3 border-t border-line pt-5 min-[420px]:grid-cols-3">
       {[
         [LuShieldCheck, t("trust.original"), t("trust.originalSub")],
         [LuTruck, t("trust.shipping"), t("trust.shippingSub")],
@@ -172,9 +172,9 @@ function Trust() {
       ].map(([Icon, a1, b], n) => {
         const I = Icon as typeof LuTruck;
         return (
-          <li key={n} className="flex items-start gap-2">
+          <li key={n} className="flex min-w-0 items-start gap-2">
             <I className="mt-0.5 size-6 shrink-0 stroke-[1.5]" />
-            <span className="text-[12px] leading-tight"><b className="block text-[12.5px]">{a1 as string}</b><span className="text-muted">{b as string}</span></span>
+            <span className="min-w-0 break-words text-[12px] leading-tight"><b className="block text-[12.5px]">{a1 as string}</b><span className="text-muted">{b as string}</span></span>
           </li>
         );
       })}
@@ -424,7 +424,7 @@ export function ProductPage({ slug }: { slug: string }) {
       </section>
 
       <section className="container-x mt-10 grid gap-5 lg:grid-cols-[1fr_340px]">
-        <div className="rounded-tile border border-line bg-surface p-5 shadow-tile md:p-6">
+        <div className="min-w-0 rounded-tile border border-line bg-surface p-5 shadow-tile md:p-6">
           <div role="tablist" className="no-scrollbar flex gap-6 overflow-x-auto border-b border-line">
             {([["desc", t("pdp.tabDesc")], ["details", t("pdp.tabDetails")], ["shipping", t("pdp.tabShipping")]] as const).map(([k, label]) => (
               <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("relative shrink-0 pb-3 text-[14px] font-semibold", tab === k ? "text-link" : "text-muted hover:text-ink")}>

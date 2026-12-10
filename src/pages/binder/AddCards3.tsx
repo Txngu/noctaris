@@ -1,6 +1,6 @@
 // "Add cards" window: Single cards (search, filters, 12 suggestions), Sets (by series, placement, variants,
 // capacity review) and the Tray. English and Japanese printings only (decided 7 Dec 2026).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useMemo, useState } from "react";
 import { LuX, LuSearch, LuPlus, LuMinus, LuInbox, LuLayers, LuSquareStack, LuChevronDown, LuLoaderCircle, LuTrash2, LuCheck, LuRotateCcw, LuArrowLeft } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
@@ -15,7 +15,8 @@ import {
 import * as Ops from "../../data/binderOps";
 import type { Tray } from "./useTray";
 import { Switch } from "./ui";
-import { eraLabel, eraShort } from "../../data/jpEras";
+import { eraLabel, eraShort, rarityLabel } from "../../data/jpEras";
+import { latinName, usePokedex } from "../../data/pokedex";
 import { langCode } from "../../components/db/games";
 
 export type AddTab = "single" | "sets" | "tray";
@@ -37,11 +38,14 @@ export function AddCards3(p: {
   const { t } = useI18n();
   const [lng, setLng] = useState<Lang>(() => (localStorage.getItem("noc-binder-lang") === "ja" ? "ja" : "en"));
   useEffect(() => { try { localStorage.setItem("noc-binder-lang", lng); } catch { /* ignore */ } }, [lng]);
+  // Registered once (see Dialog): re-registering on every render could drop the Escape key.
+  const closeRef = useRef(p.onClose);
+  closeRef.current = p.onClose;
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && p.onClose();
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") closeRef.current(); };
     document.addEventListener("keydown", k);
     return () => document.removeEventListener("keydown", k);
-  }, [p]);
+  }, []);
   const nav = (k: AddTab, icon: React.ReactNode, label: string, badge?: number) => (
     <button role="tab" aria-selected={p.tab === k} onClick={() => p.setTab(k)}
       className={cn("flex items-center gap-2 rounded-[8px] px-3 py-2 text-left text-[13.5px] font-semibold", p.tab === k ? "bg-tint text-tint-ink" : "text-muted hover:bg-sunken hover:text-ink")}>
@@ -91,6 +95,7 @@ function usePrices(cards: CardInfo[], lng: Lang) {
 
 function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
   const { t, lang } = useI18n();
+  const dex = usePokedex();
   const { lng } = p;
   const [persist, setPersist] = useState(() => !!localStorage.getItem(FILTER_KEY));
   const [f, setF] = useState<Filters>(() => { try { return { ...NO_FILTERS, ...(JSON.parse(localStorage.getItem(FILTER_KEY) ?? "null") ?? {}) }; } catch { return NO_FILTERS; } });
@@ -155,7 +160,7 @@ function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
       <label className="block font-semibold">{t("bnd.sortBy")}<select value={f.sort} onChange={(e) => setF({ ...f, sort: e.target.value })} className={cn(field, "mt-1 font-normal")}>{SORTS.map((s) => <option key={s} value={s}>{t(`bnd.sort.${s}`)}</option>)}</select></label>
       <label className="block font-semibold">{t("bnd.subtype")}<select value={f.subtype} onChange={(e) => setF({ ...f, subtype: e.target.value })} className={cn(field, "mt-1 font-normal")}><option value="">{t("bnd.all")}</option>{SUBTYPES.map((s) => <option key={s} value={s}>{s === "LvX" ? "Level-Up (LV.X)" : s}</option>)}</select></label>
       <label className="block font-semibold">{t("bnd.supertype")}<select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} className={cn(field, "mt-1 font-normal")}><option value="">{t("bnd.all")}</option>{vals.categories.map((c) => <option key={c} value={c}>{t(`bnd.cat.${c}`) === `bnd.cat.${c}` ? c : t(`bnd.cat.${c}`)}</option>)}</select></label>
-      <label className="block font-semibold">{t("bnd.f.rarity")}<select value={f.rarity} onChange={(e) => setF({ ...f, rarity: e.target.value })} className={cn(field, "mt-1 font-normal")}><option value="">{t("bnd.all")}</option>{vals.rarities.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
+      <label className="block font-semibold">{t("bnd.f.rarity")}<select value={f.rarity} onChange={(e) => setF({ ...f, rarity: e.target.value })} className={cn(field, "mt-1 font-normal")}><option value="">{t("bnd.all")}</option>{vals.rarities.map((r) => <option key={r} value={r}>{rarityLabel(r)}</option>)}</select></label>
       <label className="block font-semibold">{t("bnd.f.artist")}<input value={f.artist} onChange={(e) => setF({ ...f, artist: e.target.value })} placeholder={t("bnd.artistPh")} className={cn(field, "mt-1 font-normal")} /></label>
       <label className="block font-semibold">{t("bnd.f.set")}<select value={f.set_id ?? ""} onChange={(e) => setF({ ...f, set_id: e.target.value ? Number(e.target.value) : null })} className={cn(field, "mt-1 font-normal")}><option value="">{t("bnd.all")}</option>{sets.map((s) => <option key={s.id} value={s.id}>{s.name_noctaris ?? s.name}</option>)}</select></label>
       <Switch checked={persist} onChange={setPersist} label={t("bnd.keepFilters")} />
@@ -201,7 +206,7 @@ function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
                 const s = sel.get(k);
                 const price = prices.get(priceKey(c.id, lng, v));
                 const vs = variantsOf(c);
-                const name = c.names?.[lang] ?? c.name;
+                const name = latinName(c.names?.[lang] ?? c.name, dex);
                 return (
                   <li key={c.id} className={cn("flex flex-col rounded-[12px] border bg-surface p-2 transition", s ? "border-accent ring-2 ring-accent/35" : "border-line")}>
                     <button onClick={() => toggle(c)} aria-pressed={!!s} aria-label={t(s ? "bnd.unselect" : "bnd.select", { name })} className="relative">
@@ -419,6 +424,7 @@ function SetConfig(p: Parameters<typeof AddCards3>[0] & { lng: Lang; set: SetRow
 
 function TrayTab(p: Parameters<typeof AddCards3>[0]) {
   const { t, lang } = useI18n();
+  const dex = usePokedex();
   const [preview, setPreview] = useState<CardInfo | null>(null);
   const { tray } = p;
   const [busy, setBusy] = useState(false);
@@ -439,7 +445,7 @@ function TrayTab(p: Parameters<typeof AddCards3>[0]) {
             <li key={`${x.card.id}|${x.variant}|${x.lang}`} className="flex items-center gap-3 rounded-[10px] border border-line p-2">
               <button onClick={() => setPreview(x.card)} aria-label={t("bnd.preview")}><CardImage src={x.card.image_small} alt="" fit="cover" className="h-[70px] w-[50px] rounded-[4px]" /></button>
               <span className="min-w-0 flex-1 text-[13px]">
-                <b className="block truncate text-[14px]">{x.card.names?.[lang] ?? x.card.name}</b>
+                <b className="block truncate text-[14px]">{latinName(x.card.names?.[lang] ?? x.card.name, dex)}</b>
                 <span className="block truncate text-muted">{x.card.set_name} · #{x.card.number}{x.card.set_total ? `/${x.card.set_total}` : ""}</span>
                 <span className="block truncate text-muted">{x.card.rarity}{x.variant !== "normal" ? ` · ${t(`bnd.var.${x.variant}`)}` : ""} · {langCode(x.lang)}</span>
               </span>

@@ -402,7 +402,7 @@ export function Cart() {
               <button
                 onClick={pay}
                 disabled={busy || !rate || problems.length > 0 || q.status !== "ok"}
-                className={cn(button({ size: "lg" }), "mt-4 w-full")}
+                className={cn(button({ variant: "accent", size: "lg" }), "mt-4 w-full")}
               >
                 {busy && <LuLoaderCircle className="size-5 animate-spin" />}
                 {busy ? t("cart.redirecting") : t("cart.toPayment")}

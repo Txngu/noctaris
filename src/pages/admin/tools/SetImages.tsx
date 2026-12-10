@@ -1,3 +1,4 @@
+import { IMAGE_ACCEPT, fileExt, imageFileProblem } from "../../../lib/imageFile";
 import { useEffect, useState } from "react";
 import { LuImage, LuUpload, LuCheck, LuLoaderCircle } from "react-icons/lu";
 import { supabase } from "../../../lib/supabase";
@@ -41,8 +42,10 @@ export function SetImages() {
   };
   const upload = async (s: Row, field: "logo_url" | "symbol_url", f: File) => {
     if (!supabase) return;
+    const bad = imageFileProblem(f);
+    if (bad) return setErr(bad);
     setBusy(`${s.id}-${field}`);
-    const path = `sets/${s.id}-${field === "logo_url" ? "logo" : "symbol"}-${Date.now()}.${(f.name.split(".").pop() ?? "png").toLowerCase()}`;
+    const path = `sets/${s.id}-${field === "logo_url" ? "logo" : "symbol"}-${Date.now()}.${fileExt(f)}`;
     const { error } = await supabase.storage.from("product-images").upload(path, f, { cacheControl: "31536000", contentType: f.type });
     if (error) { setBusy(null); return setErr(error.message); }
     await save(s, field, supabase.storage.from("product-images").getPublicUrl(path).data.publicUrl);
@@ -60,7 +63,7 @@ export function SetImages() {
           </span>
           <label className={cn(button({ variant: "outline", size: "sm" }), "cursor-pointer")}>
             {busy === key ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuUpload className="size-4" />} Upload
-            <input type="file" accept="image/*" className="sr-only" onChange={(e) => e.target.files?.[0] && upload(s, field, e.target.files[0])} />
+            <input type="file" accept={IMAGE_ACCEPT} className="sr-only" onChange={(e) => e.target.files?.[0] && upload(s, field, e.target.files[0])} />
           </label>
         </div>
         <div className="mt-1.5 flex gap-1.5">
@@ -104,8 +107,8 @@ export function SetImages() {
           {rows.map((s) => (
             <li key={s.id} className="flex flex-wrap items-start gap-4 px-4 py-4">
               <div className="w-[220px]">
-                <p className="font-bold">{s.name_noctaris ?? s.name}</p>
-                <p className="text-[12px] text-muted">{[s.code ?? s.external_id, s.name_noctaris ? s.name : null, s.release_date].filter(Boolean).join(" · ")}</p>
+                <p className="font-bold" title={s.name}>{s.name_noctaris ?? (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(s.name) ? `${s.external_id} (no English name yet)` : s.name)}</p>
+                <p className="text-[12px] text-muted">{[s.code ?? s.external_id, s.release_date].filter(Boolean).join(" · ")}</p>
                 {s.logo_note && <p className="mt-1 text-[11.5px] font-semibold text-faint">source: {s.logo_note}</p>}
               </div>
               {slot(s, "logo_url", "Logo")}

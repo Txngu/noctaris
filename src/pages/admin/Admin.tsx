@@ -31,7 +31,7 @@ const PAGES = {
   attention: { icon: LuTriangleAlert, title: "Needs attention", el: () => <Attention /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
   images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },
-  setimages: { icon: LuImage, title: "Set images", el: () => <SetImages /> },
+  setimages: { icon: LuImage, title: "Missing set logos", el: () => <SetImages /> },
   featured: { icon: LuSparkle, title: "Featured cards", el: () => <Featured /> },
   restock: { icon: LuMailCheck, title: "Restock e-mails", el: () => <RestockMails /> },
 };

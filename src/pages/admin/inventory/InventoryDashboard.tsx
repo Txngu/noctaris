@@ -8,6 +8,7 @@ import { ACCESSORY_KINDS } from "../../../data/types";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
 import { onlineSales } from "./data";
+import { makeMatcher, usePokedex } from "../../../data/pokedex";
 
 type P = { id: string; sku: string | null; name_de: string; kind: string; game: string; stock: number; status: string; price_cents: number; card_language: string | null; condition: string | null };
 type Move = { id: number; product_id: string | null; product_name: string | null; sku: string | null; qty_before: number; qty_after: number; diff: number; reason: string; import_id: string | null; created_at: string };
@@ -85,12 +86,14 @@ export function InventoryDashboard() {
     return s;
   }, [products]);
 
+  const dex = usePokedex();
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
+    const match = makeMatcher(q, "en", dex); // Pokémon names in any language (same search as the shop)
     const r = (products ?? []).filter((p) =>
       (cat === "all" || group(p.kind) === cat) &&
       (stockF === "all" || (stockF === "out" ? p.stock <= 0 : stockF === "low" ? p.stock > 0 && p.stock <= 3 : stockF === "in" ? p.stock > 0 : p.status === "draft")) &&
-      (!needle || p.name_de.toLowerCase().includes(needle) || (p.sku ?? "").toLowerCase().includes(needle)),
+      (!needle || match(p.name_de, (p as { name_en?: string | null }).name_en, (p as { name_fr?: string | null }).name_fr, p.sku)),
     );
     const sorters: Record<string, (a: P, b: P) => number> = {
       stockAsc: (a, b) => a.stock - b.stock || a.name_de.localeCompare(b.name_de),
@@ -99,7 +102,7 @@ export function InventoryDashboard() {
       price: (a, b) => b.price_cents - a.price_cents,
     };
     return r.sort(sorters[sort]);
-  }, [products, q, cat, stockF, sort]);
+  }, [products, q, cat, stockF, sort, dex]);
   const PER = 50;
   const rows = list.slice(page * PER, page * PER + PER);
 
@@ -148,7 +151,7 @@ export function InventoryDashboard() {
       a.href = URL.createObjectURL(blob);
       a.download = `Noctaris online sales ${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
-      URL.revokeObjectURL(a.href);
+      { const u = a.href; window.setTimeout(() => URL.revokeObjectURL(u), 1500); } // revoking at once can cancel the download in some browsers
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

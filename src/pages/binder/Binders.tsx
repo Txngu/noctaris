@@ -9,7 +9,7 @@ import { Link, navigate } from "../../lib/router";
 import { cn } from "../../lib/cn";
 import { findPokemon } from "../../data/binders";
 import {
-  COLORS, DEFAULT_OPTS, VARIANTS, createBinder3, deleteBinder3, fetchLimits, fetchMyBinders3, fetchPokemonCards3, fetchSetCards3, fetchSets3, saveBinder, saveErrorKey, variantsOf,
+  colorCss, newUid, DEFAULT_OPTS, VARIANTS, createBinder3, deleteBinder3, fetchLimits, fetchMyBinders3, fetchPokemonCards3, fetchSetCards3, fetchSets3, saveBinder, saveErrorKey, variantsOf,
   type BinderSummary, type CardInfo, type Draft, type Limits, type SetRow3, type Variant,
 } from "../../data/binder3";
 import * as Ops from "../../data/binderOps";
@@ -105,7 +105,7 @@ function BinderRow({ b, onDelete }: { b: BinderSummary; onDelete: () => void }) 
   const r = rel(b.updated_at);
   return (
     <li className="flex items-center gap-3 px-4 py-3">
-      <span className="relative h-12 w-9 shrink-0 overflow-hidden rounded-r-[4px] rounded-l-[2px] shadow" style={{ background: COLORS[b.color] ?? COLORS.theme }}>
+      <span className="relative h-12 w-9 shrink-0 overflow-hidden rounded-r-[4px] rounded-l-[2px] shadow" style={{ background: colorCss(b.color) }}>
         <span className="absolute inset-y-0 left-0 w-[22%] bg-black/30" />
       </span>
       <Link to={`/binder/${b.id}`} className="min-w-0 flex-1">
@@ -139,7 +139,7 @@ function BinderTile({ b, onDelete }: { b: BinderSummary; onDelete: () => void })
       {/* Simple binder "book": coloured cover, spine with rings, the name on the front. */}
       <Link to={`/binder/${b.id}`} aria-label={b.name} className="relative block bg-sunken px-6 pb-4 pt-5">
         <span className="relative mx-auto flex aspect-[4/5] max-h-[220px] w-full max-w-[176px] items-center justify-center overflow-hidden rounded-r-[10px] rounded-l-[4px] text-center shadow-[0_10px_24px_rgb(0_0_0/0.25)] transition-transform duration-300 group-hover:-translate-y-1 group-hover:rotate-[-1deg]"
-          style={{ background: COLORS[b.color] ?? COLORS.theme }}>
+          style={{ background: colorCss(b.color) }}>
           <span className="absolute inset-y-0 left-0 w-[14%] bg-black/30 shadow-[inset_-2px_0_4px_rgb(0_0_0/0.25)]" />
           <span className="absolute inset-y-[18%] left-[3.5%] flex flex-col justify-between">{[0, 1, 2].map((k) => <span key={k} className="block size-2 rounded-full bg-white/35 ring-1 ring-black/30" />)}</span>
           <span className="absolute inset-[7%] left-[20%] rounded-[6px] border border-white/15" />
@@ -220,7 +220,7 @@ function CreateBinder({ limits, onClose, onDone }: { limits: Limits; onClose: ()
       if (kind !== "custom") {
         const draft: Draft = {
           name: name.trim(), description: desc.trim(), color: "theme", cols: 3, slots: 9, pages, options: DEFAULT_OPTS, page_meta: [],
-          items: plan.copies.map((c, i) => ({ pos: i, card_id: c.card.id, variant: c.variant, lang: lng, missing: false, flipped: false, locked: false })),
+          items: plan.copies.map((c, i) => ({ pos: i, uid: newUid(), card_id: c.card.id, variant: c.variant, lang: lng, missing: false, flipped: false, locked: false })),
         };
         try {
           await saveBinder(supabase, b.id, b.version, crypto.randomUUID(), draft, [{ action: "set_added", detail: { set: kind === "set" ? set?.name_noctaris ?? set?.name : dex?.name, cards: plan.copies.length, placement: "replace" } }]);

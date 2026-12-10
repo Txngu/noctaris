@@ -1,5 +1,5 @@
 // Small shared pieces for the binder screens: dialog, confirm, switch, collapsible section, relative time.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LuChevronDown, LuX } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { button } from "../../components/ui/Button";
@@ -7,11 +7,15 @@ import { cn } from "../../lib/cn";
 
 export function Dialog({ title, onClose, children, wide, footer, labelledBy }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode; labelledBy?: string }) {
   const { t } = useI18n();
+  // Registered once (onClose through a ref): re-registering on every render could drop a key press that
+  // arrives while another listener's state update re-renders the page.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") closeRef.current(); };
     document.addEventListener("keydown", k);
     return () => document.removeEventListener("keydown", k);
-  }, [onClose]);
+  }, []);
   return (
     <div role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : labelledBy} className="fixed inset-0 z-[80] grid place-items-center bg-night/70 p-2 text-ink backdrop-blur-[2px] sm:p-4" onClick={onClose}>
       <div className={cn("anim-pop flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-[16px] bg-surface shadow-pop", wide ? "max-w-[720px]" : "max-w-[460px]")} onClick={(e) => e.stopPropagation()}>
@@ -43,12 +47,12 @@ export function Confirm({ title, text, confirm, danger, onYes, onNo, children }:
   );
 }
 
-export function Switch({ checked, onChange, label, hint, dark }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; dark?: boolean }) {
+export function Switch({ checked, onChange, label, hint, dark, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; dark?: boolean; disabled?: boolean }) {
   return (
-    <label className="flex cursor-pointer items-start justify-between gap-3 py-1.5">
+    <label className={cn("flex cursor-pointer items-start justify-between gap-3 py-1.5", disabled && "cursor-wait opacity-60")}>
       <span className="text-[13.5px]">{label}{hint && <span className={cn("block text-[12px]", dark ? "text-white/50" : "text-muted")}>{hint}</span>}</span>
       <span className="relative mt-0.5 inline-flex shrink-0">
-        <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+        <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
         <span className={cn("h-5 w-9 rounded-full transition peer-focus-visible:ring-2 peer-focus-visible:ring-brand", checked ? "bg-brand" : dark ? "bg-white/20" : "bg-line")} />
         <span className={cn("absolute top-0.5 size-4 rounded-full bg-white shadow transition", checked ? "left-[18px]" : "left-0.5")} />
       </span>

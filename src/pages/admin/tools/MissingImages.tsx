@@ -1,3 +1,4 @@
+import { IMAGE_ACCEPT, fileExt, imageFileProblem } from "../../../lib/imageFile";
 import { useEffect, useState } from "react";
 import { LuImageOff, LuUpload, LuCheck, LuLoaderCircle, LuChevronLeft } from "react-icons/lu";
 import { supabase } from "../../../lib/supabase";
@@ -67,8 +68,10 @@ export function MissingImages() {
 
   const upload = async (c: Card, f: File) => {
     if (!supabase) return;
+    const bad = imageFileProblem(f);
+    if (bad) return setErr(bad);
     setBusy(c.id);
-    const path = `cards/${c.id}-${Date.now()}.${(f.name.split(".").pop() ?? "jpg").toLowerCase()}`;
+    const path = `cards/${c.id}-${Date.now()}.${fileExt(f)}`;
     const { error } = await supabase.storage.from("product-images").upload(path, f, { cacheControl: "31536000", contentType: f.type });
     if (error) { setBusy(null); return setErr(error.message); }
     const { data } = supabase.storage.from("product-images").getPublicUrl(path);
@@ -98,7 +101,7 @@ export function MissingImages() {
               <p className="mt-0.5 text-[12.5px] text-muted">Name each file with the card number, e.g. <code>{open.code ?? open.external_id}_083.jpg</code> or <code>083.jpg</code>. Only scans of exactly this set and language. You see every match before anything is uploaded.</p>
               <label className={cn(button({ variant: "outline", size: "sm" }), "mt-3 cursor-pointer")}>
                 <LuUpload className="size-4" /> Choose scans
-                <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => e.target.files?.length && pickBatch(e.target.files)} />
+                <input type="file" accept={IMAGE_ACCEPT} multiple className="sr-only" onChange={(e) => e.target.files?.length && pickBatch(e.target.files)} />
               </label>
               {batch && (
                 <div className="mt-3">

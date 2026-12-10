@@ -18,6 +18,7 @@ import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink, button } from "../../components/ui/Button";
 import { PageHero } from "../../components/layout/PageHero";
 import { cn } from "../../lib/cn";
+import { makeMatcher, usePokedex } from "../../data/pokedex";
 
 function ProductWishes() {
   const { t } = useI18n();
@@ -41,6 +42,7 @@ function CardWishes() {
   const [game, setGame] = useState("all");
   const [set, setSet] = useState("all");
   const [needle, setNeedle] = useState("");
+  const dex = usePokedex();
   const [onlyStock, setOnlyStock] = useState(false);
   const [busy, setBusy] = useState<number | null>(null);
   const [moved, setMoved] = useState<number | null>(null);
@@ -53,11 +55,12 @@ function CardWishes() {
     for (const w of wants) if (game === "all" || w.card.game === game) m.set(w.card.set.id, localName(w.card.set, lang));
     return [...m].sort((a, b) => a[1].localeCompare(b[1]));
   }, [wants, game, lang]);
+  const match = makeMatcher(needle, lang, dex);
   const list = wants.filter((w) =>
     (game === "all" || w.card.game === game) &&
     (set === "all" || String(w.card.set.id) === set) &&
     (!onlyStock || data?.offers.has(w.card_id)) &&
-    (!needle || localName(w.card, lang).toLowerCase().includes(needle.toLowerCase())),
+    (!needle.trim() || match(w.card.name, localName(w.card, lang), ...Object.values(w.card.names ?? {}), w.card.number)),
   );
 
   if (!ready) return <div className="h-40 animate-pulse rounded-tile bg-sunken" />;

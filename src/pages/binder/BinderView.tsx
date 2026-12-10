@@ -1,11 +1,10 @@
 // Binder editor: left tools, binder pages in the middle, settings on the right (drawers on small screens).
 // All edits change a draft; "Save" writes everything in one transaction, "Revert" returns to the last save.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import {
   LuPlus, LuLayers, LuInbox, LuSearch, LuArrowLeftRight, LuPalette, LuPrinter, LuTrash2, LuChevronLeft, LuChevronRight, LuChevronsLeft, LuChevronsRight,
   LuListX, LuLock, LuLockOpen, LuEllipsisVertical, LuPencil, LuSave, LuUndo2, LuLoaderCircle, LuSettings2, LuX, LuRotateCw, LuEyeOff, LuEye, LuMove,
-  LuExternalLink, LuCheck, LuImage, LuHistory, LuChartPie, LuLayoutGrid, LuSparkles, LuArrowDownUp, LuFiles, LuCircleAlert,
+  LuExternalLink, LuCheck, LuImage, LuHistory, LuChartPie, LuLayoutGrid, LuSparkles, LuArrowDownUp, LuFiles, LuCircleAlert, LuShare2, LuTag,
 } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
@@ -16,11 +15,15 @@ import { CardImage } from "../../components/ui/CardImage";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink, button } from "../../components/ui/Button";
 import { useDismiss } from "../../components/ui/useDismiss";
-import { COLORS, GRIDS3, ORGANIZE, pageOf, variantsOf, type BinderColor, type CardInfo, type Draft, type Organize, type Slot, type Variant } from "../../data/binder3";
+import { GRIDS3, ORGANIZE, colorCss, isHex, pageOf, saveSlotPrice, variantsOf, type CardInfo, type Draft, type Organize, type PresetColor, type Slot, type Variant } from "../../data/binder3";
 import * as Ops from "../../data/binderOps";
 import { useBinderEditor } from "./useBinderEditor";
 import { supabase } from "../../lib/supabase";
-import { findPokemon } from "../../data/binders";
+import { dexIdsFor, makeMatcher, latinName, restWordsOf, usePokedex, type DexEntry } from "../../data/pokedex";
+import { ShareDialog } from "./ShareDialog";
+import { rarityLabel } from "../../data/jpEras";
+import { ColorPicker } from "./ColorPicker";
+import { cardmarketLink, isCardmarketUrl } from "./cardmarket";
 import { useTray } from "./useTray";
 import { Confirm, Dialog, Section, Switch, useRelTime } from "./ui";
 import { AddCards3, type AddTab, type PlaceResult } from "./AddCards3";
@@ -48,10 +51,11 @@ export function BinderView({ id }: { id: string }) {
 }
 
 function Editor({ id }: { id: string }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const ed = useBinderEditor(id);
   const tray = useTray();
   const wide = useWide();
+  const dex = usePokedex();
   const perView = wide ? 2 : 1;
   const [view, setView] = useState(0);
   const [curPage, setCurPage] = useState(0);
@@ -65,12 +69,26 @@ function Editor({ id }: { id: string }) {
   const [note, setNote] = useState<{ kind: "error" | "ok"; text: string } | null>(null);
   // Removal mode: its own state – normal clicks, reorder and adding never select cards for removal,
   // and leaving the mode always forgets the selection.
+  // Selected card copies are kept by their uid, so a selection never points at the wrong card after a move.
   const [removeMode, setRemoveMode] = useState(false);
-  const [removeSel, setRemoveSel] = useState<Set<number>>(new Set());
+  const [removeSel, setRemoveSel] = useState<Set<string>>(new Set());
   const [removing, setRemoving] = useState(false);
   const exitRemove = () => { setRemoveMode(false); setRemoveSel(new Set()); };
-  const [ask, setAsk] = useState<null | { kind: "removeSel" } | { kind: "clear" } | { kind: "revert" } | { kind: "grid"; cols: number; slots: number } | { kind: "organize"; key: Organize } | { kind: "pageFull"; run: (mode: "next" | "newPage") => void }>(null);
+  // Reorder mode: its own selection (several cards, across pages) – never shared with removal.
+  const [sel, setSel] = useState<string[]>([]);
+  const selRef = useRef<string[]>([]);
+  selRef.current = sel;
+  const anchor = useRef<number | null>(null);
+  const exitReorder = () => { setReorder(false); setPick(null); setSel([]); anchor.current = null; };
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [moveTarget, setMoveTarget] = useState<number | null>(null); // reorder mode: empty slot tapped as destination
+  const shiftKey = useRef(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [ask, setAsk] = useState<null | { kind: "removeSel" } | { kind: "removeOne"; uid: string } | { kind: "clear" } | { kind: "revert" } | { kind: "grid"; cols: number; slots: number } | { kind: "organize"; key: Organize } | { kind: "pageFull"; run: (mode: "next" | "newPage") => void } | { kind: "groupDrop"; plan: Extract<Ops.GroupPlan, { ok: true }> }>(null);
+  const [compactChoice, setCompactChoice] = useState(true);
+  const [sortScope, setSortScope] = useState<Ops.SortScope>("binder");
   const [colorOpen, setColorOpen] = useState(false);
+  const [colorPreview, setColorPreview] = useState<string | null>(null);
   const colorBtn = useRef<HTMLDivElement>(null);
 
   const d = ed.draft;
@@ -91,6 +109,21 @@ function Editor({ id }: { id: string }) {
   const say = (kind: "error" | "ok", text: string) => { setNote({ kind, text }); window.setTimeout(() => setNote((n) => (n?.text === text ? null : n)), 4000); };
   const opErr = (e: Ops.OpError) => say("error", t(`bnd.op.${e}`, { cards: ed.limits.binder_max_cards, pages: ed.limits.binder_max_pages }));
   const run = (r: Ops.OpResult, ev?: Parameters<typeof ed.change>[1]) => { if (!r.ok) { opErr(r.error); return false; } ed.change(r.draft, ev); return true; };
+  const applyGroup = (plan: Extract<Ops.GroupPlan, { ok: true }>) => {
+    ed.change(plan.draft, { action: "cards_moved", detail: { n: plan.moved, to: plan.target, shifted: plan.shifted } });
+    setSel([]);
+    anchor.current = null;
+    setCurPage(pageOf(plan.target, plan.draft.slots));
+    setView(viewOfPage(pageOf(plan.target, plan.draft.slots)));
+    say("ok", t("bnd.movedN", { n: plan.count }));
+  };
+  // The drag handlers are registered once; these refs give them the current values.
+  const limitsRef = useRef(ed.limits);
+  limitsRef.current = ed.limits;
+  const opErrRef = useRef(opErr);
+  opErrRef.current = opErr;
+  const applyGroupRef = useRef(applyGroup);
+  applyGroupRef.current = applyGroup;
 
   // ─── Drag & drop (mouse always, touch in reorder mode) ─────────────────────
   const [drag, setDrag] = useState<{ pos: number; img: string | null; w: number; x: number; y: number; over: number | null; ok: boolean; turn: { dir: "prev" | "next"; start: number } | null } | null>(null);
@@ -163,10 +196,20 @@ function Editor({ id }: { id: string }) {
       setDrag(null);
       const dr = draftRef.current;
       if (dr && r.over != null && r.over !== r.pos) {
-        const target = Ops.slotAt(dr, r.over);
-        const res = Ops.moveCard(dr, r.pos, r.over);
-        if (!res.ok) opErr(res.error);
-        else ed.change(res.draft, { action: "card_moved", detail: { from: r.pos, to: r.over, swap: !!target } });
+        const dragged = Ops.slotAt(dr, r.pos);
+        const group = selRef.current;
+        if (dragged && group.length > 1 && group.includes(dragged.uid)) {
+          // Several selected cards: they move together, in their order, starting at the drop position.
+          const plan = Ops.moveGroup(dr, group, r.over, "insert", limitsRef.current);
+          if (!plan.ok) opErrRef.current(plan.error);
+          else if (plan.shifted > 0 || plan.pagesAdded > 0) setAsk({ kind: "groupDrop", plan }); // show what moves before doing it
+          else applyGroupRef.current(plan);
+        } else {
+          const target = Ops.slotAt(dr, r.over);
+          const res = Ops.moveCard(dr, r.pos, r.over);
+          if (!res.ok) opErrRef.current(res.error);
+          else ed.change(res.draft, { action: "card_moved", detail: { from: r.pos, to: r.over, swap: !!target } });
+        }
       }
     };
     // While a card is dragged with a finger, the page must not scroll.
@@ -179,7 +222,7 @@ function Editor({ id }: { id: string }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setPick(null); } };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setPick(null); setSel((cur) => (cur.length ? [] : cur)); } };
     document.addEventListener("keydown", k);
     return () => document.removeEventListener("keydown", k);
   }, []);
@@ -188,7 +231,7 @@ function Editor({ id }: { id: string }) {
   if (ed.status === "missing") return <div className="container-x py-16"><StateNotice kind="empty" title={t("bnd.notFound")} action={<ButtonLink to="/binder">{t("bnd.backToList")}</ButtonLink>} /></div>;
   if (ed.status === "error" || !d || !ed.binder) return <div className="container-x py-16"><StateNotice kind="error" title={t("bnd.loadError")} action={<button onClick={ed.reload} className={button()}>{t("bnd.retry")}</button>} /></div>;
 
-  const color = COLORS[d.color] ?? COLORS.theme;
+  const color = colorPreview ?? colorCss(d.color);
   // Binder size follows the screen height: a whole page (rows × card height + page padding) fits into the
   // visible area below the header, so nobody has to scroll to see the bottom row. Cards keep their 63:88 shape.
   const rows = Math.max(1, Math.ceil(d.slots / Math.max(1, d.cols)));
@@ -198,19 +241,40 @@ function Editor({ id }: { id: string }) {
   const missing = d.items.filter((s) => s.missing).length;
   const collected = d.items.length - missing;
   const pct = d.items.length ? Math.round((collected / d.items.length) * 100) : 0;
+  // Two separate totals – never mixed: our selling prices, and the prices the user typed in themselves.
   const value = d.items.reduce((sum, s) => sum + (!s.missing ? ed.priceOf(s)?.price_cents ?? 0 : 0), 0);
   const priced = d.items.filter((s) => ed.priceOf(s)).length;
+  const manualTotal = d.items.reduce((sum, s) => sum + (s.manual_price_cents ?? 0), 0);
+  const manualCount = d.items.filter((s) => s.manual_price_cents != null).length;
   const label = (p: number) => d.page_meta.find((m) => m.page === p)?.label ?? "";
 
   // ─── Actions ──────────────────────────────────────────────────────────────
-  const clickSlot = (pos: number) => {
+  const clickSlot = (pos: number, e?: { shiftKey: boolean }) => {
     if (justDragged.current) return;
+    shiftKey.current = !!e?.shiftKey;
     setCurPage(pageOf(pos, per));
     const s = Ops.slotAt(d, pos);
     if (removeMode) {
       if (!s) return;
       if (s.locked || Ops.pageLocked(d, pageOf(pos, per))) return opErr(s.locked ? "lockedCard" : "lockedPage");
-      setRemoveSel((cur) => { const n = new Set(cur); if (n.has(pos)) n.delete(pos); else n.add(pos); return n; });
+      setRemoveSel((cur) => { const n = new Set(cur); if (n.has(s.uid)) n.delete(s.uid); else n.add(s.uid); return n; });
+      return;
+    }
+    // Reorder mode: tap / click selects (Ctrl/Cmd adds, Shift selects a range); "Move" or dragging moves them all.
+    if (reorder && !pick) {
+      if (!s) {
+        if (sel.length) { setMoveTarget(pos); setMoveOpen(true); }
+        return;
+      }
+      if (!canMoveFrom(d, pos)) return opErr(s.locked ? "lockedCard" : "lockedPage");
+      if (shiftKey.current && anchor.current != null) {
+        const [a, b] = [Math.min(anchor.current, pos), Math.max(anchor.current, pos)];
+        const range = d.items.filter((x) => x.pos >= a && x.pos <= b && canMoveFrom(d, x.pos)).map((x) => x.uid);
+        setSel((cur) => [...cur, ...range.filter((u) => !cur.includes(u))]);
+      } else {
+        setSel((cur) => (cur.includes(s.uid) ? cur.filter((u) => u !== s.uid) : [...cur, s.uid]));
+        anchor.current = pos;
+      }
       return;
     }
     if (pick != null) {
@@ -222,7 +286,6 @@ function Editor({ id }: { id: string }) {
       return ed.change(res.draft, { action: "card_moved", detail: { from: pick, to: pos, swap: !!target } });
     }
     if (!s) return setAddTab("single");
-    if (reorder) return canMoveFrom(d, pos) ? setPick(pos) : opErr(s.locked ? "lockedCard" : "lockedPage");
     setOpen(pos);
   };
 
@@ -277,19 +340,29 @@ function Editor({ id }: { id: string }) {
   };
 
   /** Remove exactly the selected cards (only binder positions – the card itself stays in the card database). */
-  const removeSelected = async () => {
-    const chosen = [...removeSel].filter((pos) => { const s = Ops.slotAt(d, pos); return s && !s.locked && !Ops.pageLocked(d, pageOf(pos, per)); });
-    if (!chosen.length) return;
-    const gone = new Set(chosen);
-    const next = { ...d, items: d.items.filter((x) => !gone.has(x.pos)) };
+  // Remove exactly the chosen copies; by default the cards behind close the gaps (keeping their order).
+  // Saved at once; on failure the binder stays exactly as it was.
+  const removeUids = async (uids: Set<string>, compact: boolean) => {
+    const r = Ops.removeCards(d, uids, compact);
+    if (!r.ok) { opErr(r.error); return false; }
+    const n = r.removed ?? 0;
+    const gone = d.items.filter((x) => uids.has(x.uid) && !x.locked);
     setRemoving(true);
-    const ok = await ed.commit(next, chosen.map((pos) => ({ action: "card_removed", detail: { pos, card_id: Ops.slotAt(d, pos)?.card_id } })));
+    const evs = [...gone.map((x) => ({ action: "card_removed", detail: { pos: x.pos, card_id: x.card_id, name: ed.cards.get(x.card_id)?.name } })), ...(compact ? [{ action: "compacted", detail: {} }] : [])];
+    // The choice (close gaps or keep them) is remembered for this binder.
+    const next = compact === d.options.compact_on_remove ? r.draft : { ...r.draft, options: { ...r.draft.options, compact_on_remove: compact } };
+    const ok = await ed.commit(next, evs);
     setRemoving(false);
-    setAsk(null);
-    if (!ok) return say("error", t("bnd.removeFailed"));
-    exitRemove();
-    say("ok", t(chosen.length === 1 ? "bnd.removedOne" : "bnd.removedN", { n: chosen.length }));
+    if (!ok) { say("error", t("bnd.removeFailed")); return false; }
+    say("ok", t(n === 1 ? "bnd.removedOne" : "bnd.removedN", { n }));
+    return true;
   };
+  const removeSelected = async () => {
+    const ok = await removeUids(removeSel, compactChoice);
+    setAsk(null);
+    if (ok) exitRemove();
+  };
+
 
   const slotCard = open != null ? Ops.slotAt(d, open) : undefined;
   const pageOptions = Array.from({ length: d.pages }, (_, p) => p);
@@ -333,12 +406,17 @@ function Editor({ id }: { id: string }) {
           <Tool icon={<LuLayers />} label={t("bnd.sets")} onClick={() => setAddTab("sets")} />
           <Tool icon={<LuInbox />} label={t("bnd.tray")} onClick={() => setAddTab("tray")} badge={tray.count || undefined} />
           <Tool icon={<LuSearch />} label={t("bnd.searchBinder")} onClick={() => setSearch((v) => !v)} active={search} />
-          <Tool icon={<LuArrowLeftRight />} label={t("bnd.reorder")} onClick={() => { exitRemove(); setReorder((v) => !v); setPick(null); }} active={reorder} />
-          <Tool icon={<LuListX />} label={t("bnd.removeMode")} onClick={() => { if (removeMode) exitRemove(); else { setRemoveMode(true); setReorder(false); setPick(null); } }} active={removeMode} danger />
+          <Tool icon={<LuArrowLeftRight />} label={t("bnd.reorder")} onClick={() => { exitRemove(); if (reorder) exitReorder(); else { setReorder(true); setPick(null); } }} active={reorder} />
+          <Tool icon={<LuListX />} label={t("bnd.removeMode")} onClick={() => { if (removeMode) exitRemove(); else { exitReorder(); setRemoveMode(true); setCompactChoice(d.options.compact_on_remove); } }} active={removeMode} danger />
           <div ref={colorBtn} className="relative">
             <Tool icon={<LuPalette />} label={t("bnd.color")} onClick={() => setColorOpen((v) => !v)} active={colorOpen} />
           </div>
-          {colorOpen && <ColorPop anchor={colorBtn} value={d.color} busy={ed.colorBusy} onClose={() => setColorOpen(false)} onPick={(c) => ed.setColor(c)} />}
+          {colorOpen && (
+            <ColorPicker anchor={colorBtn} value={colorCss(d.color)} preset={isHex(d.color) ? null : (d.color as PresetColor)} busy={ed.colorBusy}
+              onPreview={setColorPreview} onClose={() => { setColorOpen(false); setColorPreview(null); }}
+              onPick={async (c) => { const ok = await ed.setColor(c); setColorPreview(null); return ok; }} />
+          )}
+          <Tool icon={<LuShare2 />} label={t("bnd.share")} onClick={() => setShareOpen(true)} />
           <Tool icon={<LuPrinter />} label={t("bnd.exportPdf")} onClick={() => (ed.dirty ? say("error", t("bnd.saveBeforePrint")) : window.open(`#/binder/${id}/print`, "_blank"))} />
           <Tool icon={<LuTrash2 />} label={t("bnd.clear")} onClick={() => setAsk({ kind: "clear" })} danger />
         </nav>
@@ -353,16 +431,19 @@ function Editor({ id }: { id: string }) {
             <div role="status" className="mx-auto mt-3 flex max-w-[720px] flex-wrap items-center gap-3 rounded-[10px] border border-sale-soft/60 bg-sale/25 px-3 py-2 text-[13px]">
               <LuListX className="size-4 shrink-0 text-sale-soft" />
               <span className="flex-1">{removeSel.size ? t("bnd.removeSelected", { n: removeSel.size }) : t("bnd.removeModeHint")}</span>
+              <label className="flex items-center gap-1.5 text-[12.5px] text-white/85"><input type="checkbox" checked={compactChoice} onChange={(e) => setCompactChoice(e.target.checked)} className="size-4 accent-[var(--color-brand)]" />{t("bnd.closeGaps")}</label>
               {removeSel.size > 0 && <button onClick={() => setRemoveSel(new Set())} className="rounded-[7px] px-2 py-1 font-semibold text-white/80 hover:bg-white/10">{t("bnd.clearSel")}</button>}
               <button disabled={!removeSel.size} onClick={() => setAsk({ kind: "removeSel" })} className="rounded-[7px] bg-sale px-2.5 py-1 font-semibold text-white hover:bg-sale/85 disabled:opacity-40">{t("bnd.removeSelectedBtn", { n: removeSel.size })}</button>
               <button onClick={exitRemove} className="rounded-[7px] bg-white/10 px-2.5 py-1 font-semibold hover:bg-white/20">{t("bnd.cancel")}</button>
             </div>
           )}
           {reorder && (
-            <div role="status" className="mx-auto mt-3 flex max-w-[720px] items-center gap-3 rounded-[10px] border border-brand/50 bg-brand/15 px-3 py-2 text-[13px]">
+            <div role="status" className="sticky top-[160px] z-20 mx-auto mt-3 flex max-w-[720px] flex-wrap items-center gap-2 rounded-[10px] border border-brand/50 bg-night-2/95 px-3 py-2 text-[13px] backdrop-blur md:top-[180px]">
               <LuArrowLeftRight className="size-4 shrink-0 text-glow" />
-              <span className="flex-1">{pick == null ? t("bnd.reorderOn") : t("bnd.reorderPicked")}</span>
-              <button onClick={() => { setReorder(false); setPick(null); }} className="rounded-[7px] bg-white/10 px-2.5 py-1 font-semibold hover:bg-white/20">{t("bnd.reorderExit")}</button>
+              <span className="min-w-[150px] flex-1">{sel.length ? <b>{t(sel.length === 1 ? "bnd.selectedOne" : "bnd.selectedN", { n: sel.length })}</b> : <>{t("bnd.reorderOn")} <span className="hidden text-white/55 lg:inline">{t("bnd.reorderKeys")}</span></>}</span>
+              <button disabled={!sel.length} onClick={() => { setMoveTarget(null); setMoveOpen(true); }} className="flex items-center gap-1.5 rounded-[7px] bg-brand px-2.5 py-1 font-semibold text-on-brand hover:bg-brand-hover disabled:opacity-40"><LuMove className="size-4" />{t("bnd.moveSelected")}</button>
+              {sel.length > 0 && <button onClick={() => { setSel([]); anchor.current = null; }} className="rounded-[7px] px-2 py-1 font-semibold text-white/80 hover:bg-white/10">{t("bnd.clearSel")}</button>}
+              <button onClick={exitReorder} className="rounded-[7px] bg-white/10 px-2.5 py-1 font-semibold hover:bg-white/20">{t("bnd.reorderExit")}</button>
             </div>
           )}
           {pick != null && !reorder && (
@@ -372,7 +453,7 @@ function Editor({ id }: { id: string }) {
             </div>
           )}
           {note && <p role="status" className={cn("mx-auto mt-3 max-w-[720px] rounded-[10px] px-3 py-2 text-center text-[13px]", note.kind === "error" ? "bg-sale/50 text-sale-soft" : "bg-ok/50 text-ok-soft")}>{note.text}</p>}
-          {search && <BinderSearch d={d} cards={ed.cards} onPick={(pos) => { goPage(pageOf(pos, per)); setFlash(pos); window.setTimeout(() => setFlash(null), 2400); }} onClose={() => setSearch(false)} />}
+          {search && <BinderSearch d={d} cards={ed.cards} dex={dex} onPick={(pos) => { goPage(pageOf(pos, per)); setFlash(pos); window.setTimeout(() => setFlash(null), 2400); }} onClose={() => setSearch(false)} />}
 
           <div className="relative mt-3 flex items-center justify-center gap-2 sm:gap-3">
             <TurnArrow dir="prev" disabled={view === 0} onClick={() => go(view - 1)} progress={drag?.turn?.dir === "prev" ? drag.turn : null} />
@@ -384,8 +465,8 @@ function Editor({ id }: { id: string }) {
                   <div key={`none${p}`} className="rounded-[14px] border border-dashed border-white/10" />
                 ) : (
                   <PageSide
-                    key={p} page={p} d={d} color={color} cards={ed.cards} current={p === curPage} label={label(p)} locked={Ops.pageLocked(d, p)}
-                    onFocus={() => setCurPage(p)} drag={drag} pick={pick} flash={flash} reorder={reorder} priceOf={ed.priceOf} removing={removeMode ? removeSel : null}
+                    key={p} page={p} d={d} color={color} cards={ed.cards} dex={dex} current={p === curPage} label={label(p)} locked={Ops.pageLocked(d, p)}
+                    onFocus={() => setCurPage(p)} drag={drag} pick={pick} flash={flash} reorder={reorder} priceOf={ed.priceOf} removing={removeMode ? removeSel : null} selected={reorder ? sel : null}
                     onSlot={clickSlot} onDragStart={startDrag}
                     onRename={(lab) => ed.change(Ops.setPageMeta(d, p, { label: lab }), { action: "page_renamed", detail: { page: p + 1, label: lab } })}
                     onLock={(v) => ed.change(Ops.setPageMeta(d, p, { locked: v }), { action: v ? "page_locked" : "page_unlocked", detail: { page: p + 1 } })}
@@ -405,7 +486,7 @@ function Editor({ id }: { id: string }) {
           <div className="no-scrollbar h-full w-[360px] max-w-[92vw] overflow-y-auto rounded-l-[18px] border-white/10 bg-night-2 px-5 py-3 text-[14.5px] lg:w-auto lg:border lg:border-r-0 lg:shadow-[-8px_0_30px_rgb(0_0_0/0.25)]" style={wide ? { height: "calc(100dvh - 180px)" } : undefined} onClick={(e) => e.stopPropagation()}>
             <button onClick={() => setPanel(false)} className="ml-auto mt-1 grid size-9 place-items-center rounded-full hover:bg-white/10 lg:hidden" aria-label={t("bnd.close")}><LuX className="size-5" /></button>
             <SidePanel
-              d={d} ed={ed} cap={cap} collected={collected} missing={missing} pct={pct} value={value} priced={priced} goPage={goPage}
+              d={d} ed={ed} cap={cap} collected={collected} missing={missing} pct={pct} value={value} priced={priced} manualTotal={manualTotal} manualCount={manualCount} onShare={() => setShareOpen(true)} goPage={goPage}
               onGrid={(cols, slots) => setAsk({ kind: "grid", cols, slots })}
               onOrganize={(key) => (key === "custom" ? ed.change({ ...d, options: { ...d.options, organize: "custom" } }) : setAsk({ kind: "organize", key }))}
               run={run}
@@ -445,14 +526,28 @@ function Editor({ id }: { id: string }) {
           isCover={d.options.cover_pos === slotCard.pos} onClose={() => setOpen(null)}
           onPatch={(patch, ev) => { ed.change(Ops.updateSlot(d, slotCard.pos, patch), ev); }}
           onCover={(v) => ed.change({ ...d, options: { ...d.options, cover_pos: v ? slotCard.pos : null } }, { action: "settings_changed", detail: { cover: v } })}
-          onMove={() => { setPick(slotCard.pos); setOpen(null); }}
-          onRemove={() => { const c = ed.cards.get(slotCard.card_id); if (run(Ops.removeCard(d, slotCard.pos), { action: "card_removed", detail: { card_id: slotCard.card_id, name: c?.name, pos: slotCard.pos } })) setOpen(null); }}
+          onMove={() => { exitRemove(); setReorder(true); setSel([slotCard.uid]); anchor.current = slotCard.pos; setOpen(null); setMoveTarget(null); setMoveOpen(true); }}
+          onRemove={() => { setCompactChoice(d.options.compact_on_remove); setAsk({ kind: "removeOne", uid: slotCard.uid }); }}
+          binderId={id}
+          onPrice={(patch, persisted) => ed.patchSlot(slotCard.uid, patch, persisted)} dex={dex}
         />
       )}
 
       {ask?.kind === "removeSel" && (
         <Confirm danger title={t("bnd.removeTitle", { n: removeSel.size })} text={t("bnd.removeText", { n: removeSel.size })} confirm={removing ? t("bnd.removing") : t("bnd.removeYes", { n: removeSel.size })}
-          onNo={() => !removing && setAsk(null)} onYes={() => { if (!removing) void removeSelected(); }} />
+          onNo={() => !removing && setAsk(null)} onYes={() => { if (!removing) void removeSelected(); }}>
+          <CompactChoice value={compactChoice} onChange={setCompactChoice} />
+        </Confirm>
+      )}
+      {ask?.kind === "removeOne" && (
+        <Confirm danger title={t("bnd.removeTitle", { n: 1 })} text={t("bnd.removeText", { n: 1 })} confirm={removing ? t("bnd.removing") : t("bnd.removeYes", { n: 1 })}
+          onNo={() => !removing && setAsk(null)} onYes={async () => { if (removing) return; const ok = await removeUids(new Set([ask.uid]), compactChoice); setAsk(null); if (ok) setOpen(null); }}>
+          <CompactChoice value={compactChoice} onChange={setCompactChoice} />
+        </Confirm>
+      )}
+      {ask?.kind === "groupDrop" && (
+        <Confirm title={t("bnd.moveTitle", { n: sel.length })} text={t("bnd.movePreview", { n: ask.plan.count, shifted: ask.plan.shifted, page: pageOf(ask.plan.target, per) + 1, pos: (ask.plan.target % per) + 1 }) + (ask.plan.pagesAdded ? ` ${t("bnd.movePagesAdded", { n: ask.plan.pagesAdded })}` : "")}
+          confirm={t("bnd.moveYes")} onNo={() => setAsk(null)} onYes={() => { applyGroup(ask.plan); setAsk(null); }} />
       )}
       {ask?.kind === "clear" && (
         <Confirm danger title={t("bnd.clearTitle")} text={t("bnd.clearText")} confirm={t("bnd.clearYes")} onNo={() => setAsk(null)}
@@ -466,11 +561,28 @@ function Editor({ id }: { id: string }) {
       {ask?.kind === "organize" && (
         <Confirm title={t("bnd.organizeTitle")} text={t("bnd.organizeText", { by: t(`bnd.org.${ask.key}`) })} confirm={t("bnd.organizeYes")} onNo={() => setAsk(null)}
           onYes={() => {
-            const next = Ops.organize(d, ask.key, ed.cards, (s) => ed.priceOf(s)?.price_cents ?? null);
-            ed.change({ ...next, options: { ...next.options, organize: ask.key } }, { action: "sorted", detail: { by: ask.key } });
+            const r = Ops.organize(d, ask.key, ed.cards, (s) => ed.priceOf(s)?.price_cents ?? null, sortScope, curPage);
             setAsk(null);
-          }} />
+            if (!r.ok) return opErr(r.error);
+            ed.change({ ...r.draft, options: { ...r.draft.options, organize: ask.key } }, { action: "sorted", detail: { by: ask.key, scope: sortScope } });
+            if (sortScope === "binder") goPage(0);
+            say("ok", r.pinned ? t("bnd.sortedPinned", { n: r.pinned }) : t("bnd.sortedDone"));
+          }}>
+          <fieldset className="mt-3 grid gap-1.5 text-[13.5px]">
+            <legend className="mb-1 font-semibold">{t("bnd.sortScope")}</legend>
+            {(["binder", "page"] as const).map((k) => (
+              <label key={k} className="flex items-center gap-2"><input type="radio" name="scope" checked={sortScope === k} onChange={() => setSortScope(k)} className="size-4 accent-[var(--color-brand)]" />
+                {k === "binder" ? t("bnd.scopeBinder") : t("bnd.scopePage", { n: curPage + 1 })}</label>
+            ))}
+            <p className="text-[12px] text-muted">{t("bnd.sortCompactHint")}</p>
+          </fieldset>
+        </Confirm>
       )}
+      {moveOpen && sel.length > 0 && (
+        <MoveDialog d={d} sel={sel} limits={ed.limits} curPage={curPage} preset={moveTarget} label={label} onClose={() => setMoveOpen(false)}
+          onApply={(plan) => { applyGroup(plan); setMoveOpen(false); }} />
+      )}
+      {shareOpen && <ShareDialog binderId={id} name={d.name} color={color} preview={d.items.slice(0, 9).map((x) => ed.cards.get(x.card_id)?.image_small ?? null)} dirty={ed.dirty} onClose={() => setShareOpen(false)} />}
       {ask?.kind === "pageFull" && (
         <Dialog title={t("bnd.pageFullTitle", { page: curPage + 1 })} onClose={() => setAsk(null)} footer={<>
           <button onClick={() => setAsk(null)} className={button({ variant: "ghost", size: "sm" })}>{t("bnd.cancel")}</button>
@@ -495,64 +607,6 @@ function Tool({ icon, label, onClick, active, primary, danger, badge }: { icon: 
   );
 }
 
-/**
- * Binder colours. Drawn in a layer on top of the whole page (portal), so it can never end up behind the binder
- * or be cut off by the toolbar; positioned next to the colour button and kept inside the screen.
- */
-function ColorPop({ anchor, value, busy, onPick, onClose }: { anchor: React.RefObject<HTMLDivElement | null>; value: BinderColor; busy: boolean; onPick: (c: BinderColor) => void; onClose: () => void }) {
-  const { t } = useI18n();
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-  const close = useCallback(() => onClose(), [onClose]);
-  useEffect(() => {
-    const place = () => {
-      const r = anchor.current?.getBoundingClientRect();
-      if (!r) return;
-      const w = 236, h = 168, gap = 8;
-      const wide = window.innerWidth >= 1024;
-      let left = wide ? r.right + gap : r.left;
-      let top = wide ? r.top : r.bottom + gap;
-      left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
-      top = Math.max(8, Math.min(top, window.innerHeight - h - 8));
-      setPos({ top, left });
-    };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
-  }, [anchor]);
-  useEffect(() => {
-    const onDown = (e: PointerEvent) => {
-      const n = e.target as Node;
-      if (ref.current?.contains(n) || anchor.current?.contains(n)) return;
-      close();
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
-  }, [anchor, close]);
-  if (!pos) return null;
-  return createPortal(
-    <div ref={ref} role="dialog" aria-label={t("bnd.color")} style={{ top: pos.top, left: pos.left }} className="fixed z-[90] w-[236px] rounded-[12px] border border-white/15 bg-night-3 p-3 text-white shadow-[0_18px_40px_-10px_rgba(0,0,0,.6)]">
-      <p className="mb-2 flex items-center justify-between text-[12.5px] font-semibold text-white/80">
-        {t("bnd.color")}
-        {busy && <LuLoaderCircle className="size-3.5 animate-spin" aria-label={t("bnd.saving")} />}
-      </p>
-      <div className="grid grid-cols-5 gap-2">
-        {(Object.keys(COLORS) as BinderColor[]).map((c) => (
-          <button key={c} onClick={() => onPick(c)} disabled={busy} title={t(`bnd.colors.${c}`)} aria-label={t(`bnd.colors.${c}`)} aria-pressed={value === c}
-            className={cn("grid size-9 place-items-center rounded-full ring-1 ring-white/25 transition hover:scale-110 disabled:cursor-wait", value === c && "ring-[3px] ring-accent")} style={{ background: COLORS[c] }}>
-            {value === c && <LuCheck className="size-4 text-white drop-shadow" />}
-          </button>
-        ))}
-      </div>
-      <p className="mt-2.5 text-[12px] text-white/60">{t(`bnd.colors.${value}`)} · {t("bnd.colorAuto")}</p>
-    </div>,
-    document.body,
-  );
-}
-
 function PageBar({ view, views, go, curPage, pages, label, goPage, onAddPage }: { view: number; views: number; go: (v: number) => void; curPage: number; pages: number[]; label: (p: number) => string; goPage: (p: number) => void; onAddPage: () => void }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -563,10 +617,10 @@ function PageBar({ view, views, go, curPage, pages, label, goPage, onAddPage }: 
   const nav = "grid size-9 place-items-center rounded-[8px] border border-white/15 hover:bg-white/10 disabled:opacity-30";
   return (
     <div className="flex flex-wrap items-center justify-center gap-1.5">
-      <button className={nav} disabled={view === 0} onClick={() => go(0)} aria-label={t("bnd.firstPage")}><LuChevronsLeft className="size-4" /></button>
+      <button className={cn(nav, "max-sm:hidden")} disabled={view === 0} onClick={() => go(0)} aria-label={t("bnd.firstPage")}><LuChevronsLeft className="size-4" /></button>
       <button className={nav} disabled={view === 0} onClick={() => go(view - 1)} aria-label={t("bnd.prevPage")}><LuChevronLeft className="size-4" /></button>
       <div ref={ref} className="relative">
-        <button onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open} className="flex h-9 min-w-[170px] items-center justify-between gap-2 rounded-[8px] border border-white/15 bg-white/5 px-3 text-[13px] font-semibold">
+        <button onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open} className="flex h-9 min-w-[140px] items-center justify-between sm:min-w-[170px] gap-2 rounded-[8px] border border-white/15 bg-white/5 px-3 text-[13px] font-semibold">
           <span className="truncate">{t("bnd.pageN", { n: curPage + 1 })}{label(curPage) ? ` · ${label(curPage)}` : ""} <span className="font-normal text-white/50">/ {pages.length}</span></span>
           <LuChevronRight className={cn("size-4 transition", open ? "-rotate-90" : "rotate-90")} />
         </button>
@@ -587,8 +641,8 @@ function PageBar({ view, views, go, curPage, pages, label, goPage, onAddPage }: 
         )}
       </div>
       <button className={nav} disabled={view >= views - 1} onClick={() => go(view + 1)} aria-label={t("bnd.nextPage")}><LuChevronRight className="size-4" /></button>
-      <button className={nav} disabled={view >= views - 1} onClick={() => go(views - 1)} aria-label={t("bnd.lastPage")}><LuChevronsRight className="size-4" /></button>
-      <button onClick={onAddPage} className="ml-1 flex h-9 items-center gap-1.5 rounded-[8px] border border-white/15 px-3 text-[13px] font-semibold hover:bg-white/10"><LuPlus className="size-4" />{t("bnd.addPage")}</button>
+      <button className={cn(nav, "max-sm:hidden")} disabled={view >= views - 1} onClick={() => go(views - 1)} aria-label={t("bnd.lastPage")}><LuChevronsRight className="size-4" /></button>
+      <button onClick={onAddPage} aria-label={t("bnd.addPage")} className="ml-1 flex h-9 items-center gap-1.5 rounded-[8px] border border-white/15 px-2.5 text-[13px] font-semibold hover:bg-white/10 sm:px-3"><LuPlus className="size-4" /><span className="max-sm:sr-only">{t("bnd.addPage")}</span></button>
     </div>
   );
 }
@@ -598,7 +652,7 @@ function TurnArrow({ dir, disabled, onClick, progress }: { dir: "prev" | "next";
   const pct = progress ? Math.min(1, (Date.now() - progress.start) / TURN_MS) : 0;
   return (
     <button data-turn={disabled ? undefined : dir} disabled={disabled} onClick={onClick} aria-label={dir === "prev" ? t("bnd.prevPage") : t("bnd.nextPage")}
-      className={cn("relative grid size-10 shrink-0 place-items-center rounded-full border border-white/15 bg-white/[0.06] text-white/70 transition hover:bg-white/15 hover:text-white disabled:opacity-20 sm:size-12", progress && "scale-110 border-glow bg-brand/30 text-white")}>
+      className={cn("relative hidden size-10 shrink-0 place-items-center rounded-full border border-white/15 bg-white/[0.06] text-white/70 transition hover:bg-white/15 hover:text-white disabled:opacity-20 sm:grid sm:size-12", progress && "scale-110 border-glow bg-brand/30 text-white")}>
       {progress && (
         <svg className="absolute -inset-1 size-[calc(100%+8px)]" viewBox="0 0 40 40" aria-hidden="true">
           <circle cx="20" cy="20" r="17" fill="none" stroke="rgba(255,255,255,.15)" strokeWidth="3" />
@@ -628,10 +682,12 @@ function Cover({ d, color, collected, missing, pct }: { d: Draft; color: string;
 
 type DragState = { pos: number; over: number | null; ok: boolean } | null;
 function PageSide(p: {
-  page: number; d: Draft; color: string; cards: Map<number, CardInfo>; current: boolean; label: string; locked: boolean; drag: DragState; pick: number | null; flash: number | null; reorder: boolean;
-  /** Removal mode: positions selected for removal (null = mode off). */
-  removing?: Set<number> | null;
-  priceOf: (s: Slot) => { price_cents: number } | null; onFocus: () => void; onSlot: (pos: number) => void; onDragStart: (e: React.PointerEvent, s: Slot) => void;
+  page: number; d: Draft; color: string; cards: Map<number, CardInfo>; dex: DexEntry[] | null; current: boolean; label: string; locked: boolean; drag: DragState; pick: number | null; flash: number | null; reorder: boolean;
+  /** Removal mode: card copies (uids) selected for removal (null = mode off). */
+  removing?: Set<string> | null;
+  /** Reorder mode: selected card copies in selection order (null = mode off). */
+  selected?: string[] | null;
+  priceOf: (s: Slot) => { price_cents: number } | null; onFocus: () => void; onSlot: (pos: number, e?: { shiftKey: boolean }) => void; onDragStart: (e: React.PointerEvent, s: Slot) => void;
   onRename: (l: string) => void; onLock: (v: boolean) => void; onInsertAfter: () => void; onRemove: () => void;
 }) {
   const { t, lang } = useI18n();
@@ -679,36 +735,51 @@ function PageSide(p: {
           const over = p.drag?.over === pos;
           if (!s) {
             return (
-              <button key={pos} data-pos={pos} onClick={() => p.onSlot(pos)} aria-label={p.pick != null ? t("bnd.dropHere") : t("bnd.emptySlot", { n: i + 1 })}
+              <button key={pos} data-pos={pos} onClick={(e) => p.onSlot(pos, e)} aria-label={p.pick != null || p.selected?.length ? t("bnd.dropHere") : t("bnd.emptySlot", { n: i + 1 })}
                 className={cn("relative grid aspect-[63/88] place-items-center rounded-[5px] border border-dashed border-white/15 text-white/25 transition hover:border-white/40 hover:text-white/70",
-                  (p.pick != null || p.drag) && !p.locked && "border-glow/60 text-glow", over && (p.drag?.ok ? "border-2 border-solid border-glow bg-glow/20" : "border-sale-soft bg-sale-soft/10"))}>
+                  (p.pick != null || p.drag || !!p.selected?.length) && !p.locked && "border-glow/60 text-glow", over && (p.drag?.ok ? "border-2 border-solid border-glow bg-glow/20" : "border-sale-soft bg-sale-soft/10"))}>
                 {over ? <span className="text-[10.5px] font-bold uppercase">{p.drag?.ok ? t("bnd.dropHere") : <LuLock className="size-4" />}</span> : <LuPlus className="size-4" />}
               </button>
             );
           }
           const c = p.cards.get(s.card_id);
-          const price = d.options.show_prices ? p.priceOf(s)?.price_cents ?? null : null;
+          // The user's own price comes first in their binder (marked "My"); otherwise our selling price.
+          const manual = d.options.show_prices ? s.manual_price_cents ?? null : null;
+          const price = d.options.show_prices && manual == null ? p.priceOf(s)?.price_cents ?? null : null;
+          const selIdx = p.selected ? p.selected.indexOf(s.uid) : -1;
+          const removeOn = !!p.removing?.has(s.uid);
           const dim = (s.missing && d.options.dim_missing) || (!s.missing && d.options.dim_collected);
-          const name = c ? (c.names?.[lang] ?? c.name) : "";
+          const name = c ? latinName(c.names?.[lang] ?? c.name, p.dex) : "";
           return (
-            <button key={pos} data-pos={pos} onClick={() => p.onSlot(pos)} onPointerDown={(e) => p.onDragStart(e, s)} onDragStart={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}
+            <button key={pos} data-pos={pos} onClick={(e) => p.onSlot(pos, e)} onPointerDown={(e) => p.onDragStart(e, s)} onDragStart={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}
               aria-label={`${name} #${c?.number ?? ""}${s.missing ? ` – ${t("bnd.missing")}` : ""}`}
-              aria-pressed={p.removing ? p.removing.has(pos) : undefined}
+              aria-pressed={p.removing ? removeOn : p.selected ? selIdx >= 0 : undefined}
               style={p.reorder ? { touchAction: "none" } : undefined}
               className={cn("group relative block aspect-[63/88] cursor-grab select-none overflow-hidden rounded-[5px] bg-black/20 transition [-webkit-touch-callout:none] active:cursor-grabbing hover:z-10 hover:-translate-y-0.5 focus-visible:ring-[3px] focus-visible:ring-brand",
                 p.drag?.pos === pos && "opacity-30", p.pick === pos && "ring-[3px] ring-glow", p.flash === pos && "animate-pulse ring-[3px] ring-low",
                 over && (p.drag?.ok ? "ring-[3px] ring-glow" : "ring-[3px] ring-sale-soft"),
-                p.removing && "cursor-pointer active:cursor-pointer", p.removing?.has(pos) && "ring-[3px] ring-sale")}>
+                (p.removing || p.selected) && "cursor-pointer active:cursor-pointer", removeOn && "ring-[3px] ring-sale", selIdx >= 0 && "ring-[3px] ring-glow")}>
               <CardImage src={c?.image_small ?? c?.image_large ?? null} alt="" label={`${name} · #${c?.number ?? "—"}`} fit="cover" className={cn("size-full transition", s.flipped && "rotate-180", dim && (s.missing ? "opacity-60 brightness-75 grayscale" : "opacity-60"))} />
               {s.missing && <span className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-[4px] bg-sale px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-white shadow"><LuEyeOff className="size-3" />{t("bnd.missing")}</span>}
               {s.variant !== "normal" && <VariantBadge v={s.variant} />}
               {s.locked && <LuLock className="absolute left-[4%] top-[3%] size-4 rounded bg-black/70 p-0.5 text-low" aria-label={t("bnd.locked")} />}
               {p.removing && !s.locked && !p.locked && (
-                <span aria-hidden="true" className={cn("absolute right-[5%] top-[4%] grid size-6 place-items-center rounded-full border-2 shadow", p.removing.has(pos) ? "border-white bg-sale text-white" : "border-white/80 bg-black/45")}>
-                  {p.removing.has(pos) && <LuCheck className="size-3.5" />}
+                <span aria-hidden="true" className={cn("absolute right-[5%] top-[4%] grid size-6 place-items-center rounded-full border-2 shadow", removeOn ? "border-white bg-sale text-white" : "border-white/80 bg-black/45")}>
+                  {removeOn && <LuCheck className="size-3.5" />}
                 </span>
               )}
-              {p.removing?.has(pos) && <span aria-hidden="true" className="absolute inset-0 bg-sale/25" />}
+              {removeOn && <span aria-hidden="true" className="absolute inset-0 bg-sale/25" />}
+              {p.selected && !s.locked && !p.locked && (
+                <span aria-hidden="true" className={cn("absolute right-[5%] top-[4%] grid size-6 place-items-center rounded-full border-2 text-[11px] font-extrabold shadow", selIdx >= 0 ? "border-white bg-brand text-on-brand" : "border-white/80 bg-black/45")}>
+                  {selIdx >= 0 ? selIdx + 1 : ""}
+                </span>
+              )}
+              {selIdx >= 0 && <span aria-hidden="true" className="absolute inset-0 bg-brand/25" />}
+              {manual != null && (
+                <span title={t("bnd.myPrice")} className="absolute bottom-[3%] left-[4%] flex items-center gap-0.5 rounded-[4px] bg-night/90 px-1 py-px text-[10px] font-bold leading-tight text-accent">
+                  <LuTag className="size-2.5" aria-label={t("bnd.myPrice")} />{formatPrice(manual, lang)}
+                </span>
+              )}
               {price != null && <span className="absolute bottom-[3%] left-[4%] rounded-[4px] bg-night/85 px-1 py-px text-[10px] font-bold leading-tight text-ok-soft">{formatPrice(price, lang)}</span>}
               {over && <span className="absolute inset-x-0 bottom-0 bg-brand/90 py-0.5 text-center text-[9.5px] font-bold uppercase text-white">{p.drag?.ok ? t("bnd.swapHere") : t("bnd.locked")}</span>}
             </button>
@@ -737,27 +808,23 @@ function MenuItem({ icon, children, onClick, danger }: { icon: ReactNode; childr
   return <button role="menuitem" onClick={onClick} className={cn("flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left hover:bg-white/10 [&_svg]:size-4", danger && "text-sale-soft")}>{icon}{children}</button>;
 }
 
-function BinderSearch({ d, cards, onPick, onClose }: { d: Draft; cards: Map<number, CardInfo>; onPick: (pos: number) => void; onClose: () => void }) {
+function BinderSearch({ d, cards, dex, onPick, onClose }: { d: Draft; cards: Map<number, CardInfo>; dex: DexEntry[] | null; onPick: (pos: number) => void; onClose: () => void }) {
   const { t, lang } = useI18n();
   const [q, setQ] = useState("");
-  const s = q.trim().toLowerCase();
-  // English/German/French Pokémon name → Pokédex number(s), so Japanese printings are found too.
-  const [nameDex, setNameDex] = useState<number[]>([]);
-  useEffect(() => {
-    if (!supabase || s.length < 3) return setNameDex([]);
-    const h = window.setTimeout(() => findPokemon(supabase!, s).then((r) => setNameDex(r.map((x) => x.dex))).catch(() => setNameDex([])), 250);
-    return () => window.clearTimeout(h);
-  }, [s]);
-  // Matches the name in every language the card has (so "Mewtwo" also finds ミュウツー) and, through the Pokédex
-  // number, every printing of a Pokémon once one of them matches.
+  const s = q.trim();
+  // Same search as the shop: a Pokémon name in any language finds every printing of it (English, German, Japanese …),
+  // plus card number, set name or set code ("glurak 199", "151").
   const hits = useMemo(() => {
     if (!s) return [];
-    const names = (c: CardInfo) => [c.name, ...Object.values(c.names ?? {})].filter(Boolean).map((x) => String(x).toLowerCase());
-    const direct = (c: CardInfo) => names(c).some((n) => n.includes(s)) || (c.number ?? "").toLowerCase() === s || c.set_name.toLowerCase().includes(s) || (c.set_code ?? "").toLowerCase() === s;
-    const dex = new Set<number>(nameDex);
-    for (const c of cards.values()) if (names(c).some((n) => n.includes(s))) for (const n of c.details?.dex_id ?? []) dex.add(n);
-    return d.items.filter((x) => { const c = cards.get(x.card_id); return !!c && (direct(c) || (c.details?.dex_id ?? []).some((n) => dex.has(n))); }).slice(0, 80);
-  }, [s, d.items, cards, nameDex]);
+    const match = makeMatcher(s, lang, dex);
+    const ids = new Set(dexIdsFor(s, dex));
+    return d.items.filter((x) => {
+      const c = cards.get(x.card_id);
+      if (!c) return false;
+      if (match(c.name, ...Object.values(c.names ?? {}), c.set_name, c.set_code, c.number)) return true;
+      return ids.size > 0 && (c.details?.dex_id ?? []).some((n) => ids.has(n)) && restWordsOf(s, dex).every((w) => [c.number, c.set_name, c.set_code].some((v) => String(v ?? "").toLowerCase().includes(w)));
+    }).slice(0, 80);
+  }, [s, d.items, cards, dex, lang]);
   return (
     <div className="mx-auto mt-3 max-w-[720px] rounded-[12px] border border-white/15 bg-night-3 p-3">
       <div className="flex items-center gap-2">
@@ -770,7 +837,7 @@ function BinderSearch({ d, cards, onPick, onClose }: { d: Draft; cards: Map<numb
           {hits.map((x) => { const c = cards.get(x.card_id)!; return (
             <li key={x.pos}><button onClick={() => onPick(x.pos)} className="flex w-full items-center gap-3 rounded-[7px] px-2 py-1.5 text-left text-[13px] hover:bg-white/10">
               <CardImage src={c.image_small} alt="" fit="cover" className="h-10 w-7 shrink-0 rounded-[3px]" />
-              <span className="min-w-0 flex-1"><b className="block truncate">{c.names?.[lang] ?? c.name}</b><span className="text-white/50">{c.set_name} · #{c.number}</span></span>
+              <span className="min-w-0 flex-1"><b className="block truncate">{latinName(c.names?.[lang] ?? c.name, dex)}</b><span className="text-white/50">{c.set_name} · #{c.number}</span></span>
               <span className="shrink-0 text-[12px] text-white/60">{t("bnd.pagePos", { page: pageOf(x.pos, d.slots) + 1, pos: (x.pos % d.slots) + 1 })}</span>
             </button></li>
           ); })}
@@ -781,14 +848,15 @@ function BinderSearch({ d, cards, onPick, onClose }: { d: Draft; cards: Map<numb
   );
 }
 
-function CardDialog({ slot, perPage, card, price, pageLocked, isCover, onClose, onPatch, onCover, onMove, onRemove }: {
+function CardDialog({ slot, perPage, card, price, pageLocked, isCover, onClose, onPatch, onCover, onMove, onRemove, binderId, onPrice, dex }: {
   slot: Slot; perPage: number; card?: CardInfo; price: { price_cents: number; condition: string | null; updated_at: string } | null; pageLocked: boolean; isCover: boolean; onClose: () => void;
   onPatch: (patch: Partial<Slot>, ev: { action: string; detail?: Record<string, unknown> }) => void; onCover: (v: boolean) => void; onMove: () => void; onRemove: () => void;
+  binderId: string; onPrice: (patch: Partial<Slot>, persisted: boolean) => void; dex: DexEntry[] | null;
 }) {
   const { t, lang } = useI18n();
   const rel = useRelTime();
   if (!card) return null;
-  const name = card.names?.[lang] ?? card.name;
+  const name = latinName(card.names?.[lang] ?? card.name, dex);
   const variants = variantsOf(card);
   const blocked = slot.locked || pageLocked;
   const row = (k: string, v: ReactNode) => (v ? <div className="flex justify-between gap-3 border-b border-line py-1.5 last:border-0"><dt className="text-muted">{k}</dt><dd className="text-right font-medium">{v}</dd></div> : null);
@@ -803,7 +871,7 @@ function CardDialog({ slot, perPage, card, price, pageLocked, isCover, onClose, 
           <dl className="text-[13.5px]">
             {row(t("bnd.f.set"), card.set_name)}
             {row(t("bnd.f.number"), `${card.number ?? "–"}${card.set_total ? ` / ${card.set_total}` : ""}`)}
-            {row(t("bnd.f.rarity"), card.rarity)}
+            {row(t("bnd.f.rarity"), rarityLabel(card.rarity))}
             {row(t("bnd.f.artist"), card.details?.illustrator)}
             {row(t("bnd.f.type"), card.details?.types?.join(", "))}
             {row(t("bnd.f.position"), t("bnd.pagePos", { page: pageOf(slot.pos, perPage) + 1, pos: (slot.pos % perPage) + 1 }))}
@@ -823,6 +891,7 @@ function CardDialog({ slot, perPage, card, price, pageLocked, isCover, onClose, 
             ) : <p className="text-muted">{t("bnd.notStocked")}</p>}
             <Link to={`/karten/karte/${card.id}`} className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-link hover:underline">{t("bnd.cardPage")} <LuExternalLink className="size-3.5" /></Link>
           </div>
+          <ManualPrice key={slot.uid} slot={slot} card={card} binderId={binderId} dex={dex} onSaved={onPrice} />
           <div className="mt-4 grid grid-cols-2 gap-2">
             <button onClick={() => onPatch({ missing: !slot.missing }, { action: slot.missing ? "card_collected" : "card_missing", detail: { card_id: card.id, name: card.name } })}
               className={cn(button({ variant: "outline", size: "sm" }), !slot.missing && "border-sale-soft text-sale hover:text-sale")}>
@@ -842,8 +911,8 @@ function CardDialog({ slot, perPage, card, price, pageLocked, isCover, onClose, 
   );
 }
 
-function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, goPage, onGrid, onOrganize, run }: {
-  d: Draft; ed: ReturnType<typeof useBinderEditor>; cap: number; collected: number; missing: number; pct: number; value: number; priced: number; goPage: (p: number) => void;
+function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, manualTotal, manualCount, onShare, goPage, onGrid, onOrganize, run }: {
+  d: Draft; ed: ReturnType<typeof useBinderEditor>; cap: number; collected: number; missing: number; pct: number; value: number; priced: number; manualTotal: number; manualCount: number; onShare: () => void; goPage: (p: number) => void;
   onGrid: (cols: number, slots: number) => void; onOrganize: (k: Organize) => void; run: (r: Ops.OpResult, ev?: { action: string; detail?: Record<string, unknown> }) => boolean;
 }) {
   const { t, lang } = useI18n();
@@ -857,7 +926,6 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, goPage,
     if (n !== d.name) ed.change({ ...d, name: n }, { action: "renamed", detail: { name: n } });
   };
   const opt = (patch: Partial<Draft["options"]>, ev?: { action: string; detail?: Record<string, unknown> }) => ed.change({ ...d, options: { ...d.options, ...patch } }, ev);
-  const usedPages = new Set(d.items.map((s) => pageOf(s.pos, d.slots)));
   const stat = (k: string, v: ReactNode, cls?: string) => <div className="rounded-[8px] bg-white/[0.05] px-2.5 py-2"><p className="text-[11px] text-white/50">{k}</p><p className={cn("text-[15px] font-bold", cls)}>{v}</p></div>;
   return (
     <div className="text-[13.5px]">
@@ -869,12 +937,14 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, goPage,
         <label className="mt-2 block text-[12px] text-white/55">{t("bnd.description")}
           <textarea value={d.description} maxLength={300} rows={2} onChange={(e) => ed.change({ ...d, description: e.target.value })} className="mt-1 w-full rounded-[7px] border border-white/15 bg-night px-2.5 py-1.5 text-[13px] text-white" />
         </label>
-        <p className="mt-1.5 text-[11.5px] text-white/40">{t("bnd.private")} · {t("bnd.updated", { when: rel(ed.binder!.updated_at).rel })}</p>
+        <p className="mt-1.5 flex items-center gap-2 text-[11.5px] text-white/40">{t("bnd.updated", { when: rel(ed.binder!.updated_at).rel })}
+          <button onClick={onShare} className="ml-auto flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 font-semibold text-glow hover:bg-white/10"><LuShare2 className="size-3.5" />{t("bnd.share")}</button></p>
       </Section>
 
       <Section title={t("bnd.overview")} icon={<LuChartPie className="size-3.5" />}>
         <div className="grid grid-cols-2 gap-2">
           {stat(t("bnd.value"), ed.priceStatus === "error" ? "—" : ed.priceStatus === "loading" || ed.priceStatus === "idle" ? <LuLoaderCircle className="size-4 animate-spin" aria-label={t("bnd.priceLoading")} /> : formatPrice(value, lang))}
+          {stat(t("bnd.myTotal"), manualCount ? formatPrice(manualTotal, lang) : "—", "text-accent")}
           {stat(t("bnd.collected"), collected, "text-ok-soft")}
           {stat(t("bnd.missingLabel"), missing, missing ? "text-sale-soft" : undefined)}
           {stat(t("bnd.empty"), cap - d.items.length)}
@@ -888,6 +958,7 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, goPage,
         ) : (
           <p className="mt-2 text-[11.5px] text-white/45">
             {d.items.length === 0 ? t("bnd.valueEmpty") : priced === 0 && ed.priceStatus === "ok" ? t("bnd.valueNone") : t("bnd.valueNote", { n: priced, m: d.items.length })}
+            {d.items.length > 0 && <> {t("bnd.myTotalNote", { n: manualCount, m: d.items.length })}</>}
           </p>
         )}
       </Section>
@@ -906,6 +977,7 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, goPage,
         <Switch dark checked={d.options.dim_missing} onChange={(v) => opt({ dim_missing: v })} label={t("bnd.dimMissing")} />
         <Switch dark checked={d.options.dim_collected} onChange={(v) => opt({ dim_collected: v })} label={t("bnd.dimCollected")} />
         <Switch dark checked={d.options.show_prices} onChange={(v) => opt({ show_prices: v }, { action: "prices_toggled", detail: { on: v } })} label={t("bnd.showPrices")} hint={t("bnd.showPricesHint")} />
+        <Switch dark checked={d.options.compact_on_remove} onChange={(v) => opt({ compact_on_remove: v })} label={t("bnd.closeGaps")} hint={t("bnd.closeGapsHint")} />
       </Section>
 
       <Section title={t("bnd.organize")} icon={<LuArrowDownUp className="size-3.5" />}>
@@ -924,23 +996,8 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, goPage,
           {stat(t("bnd.pagesCap"), `${d.pages}/${ed.limits.binder_max_pages}`)}
         </div>
         <button onClick={() => { if (run(Ops.addPage(d, ed.limits), { action: "page_created", detail: { page: d.pages + 1 } })) goPage(d.pages); }} className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-[7px] border border-white/15 text-[13px] font-semibold hover:bg-white/10"><LuPlus className="size-4" />{t("bnd.addPage")}</button>
-        <ul className="mt-2 max-h-[180px] overflow-y-auto">
-          {Array.from({ length: d.pages }, (_, p) => (
-            <li key={p}><button onClick={() => goPage(p)} className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1 text-left text-[12.5px] hover:bg-white/10">
-              <span className="w-14 shrink-0 text-white/50">{t("bnd.pageN", { n: p + 1 })}</span>
-              <span className="min-w-0 flex-1 truncate">{d.page_meta.find((m) => m.page === p)?.label}</span>
-              {Ops.pageLocked(d, p) && <LuLock className="size-3 text-low" />}
-              <span className={cn("size-1.5 rounded-full", usedPages.has(p) ? "bg-ok-soft" : "bg-white/20")} />
-            </button></li>
-          ))}
-        </ul>
       </Section>
 
-      <Section title={t("bnd.thumbnail")} icon={<LuImage className="size-3.5" />} defaultOpen={false}>
-        <p className="text-[12.5px] text-white/70">{d.options.cover_pos != null ? t("bnd.thumbChosen", { page: pageOf(d.options.cover_pos, d.slots) + 1 }) : t("bnd.thumbPreview")}</p>
-        {d.options.cover_pos != null && <button onClick={() => opt({ cover_pos: null })} className="mt-1.5 text-[12.5px] font-semibold text-glow hover:underline">{t("bnd.thumbUsePreview")}</button>}
-        <p className="mt-1 text-[11.5px] text-white/45">{t("bnd.thumbHint")}</p>
-      </Section>
 
       <Section title={t("bnd.history")} icon={<LuHistory className="size-3.5" />} defaultOpen={false}>
         {ed.history.length ? (
@@ -960,3 +1017,138 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, goPage,
   );
 }
 
+
+/**
+ * Personal price for this copy (e.g. checked on Cardmarket before a convention). Stored for this card copy only –
+ * never as our selling price, never in the cart or checkout, and not visible to others unless the owner shares it.
+ */
+function ManualPrice({ slot, card, binderId, dex, onSaved }: { slot: Slot; card: CardInfo; binderId: string; dex: DexEntry[] | null; onSaved: (patch: Partial<Slot>, persisted: boolean) => void }) {
+  const { t, lang } = useI18n();
+  const toInput = (c: number | null | undefined) => (c == null ? "" : (c / 100).toFixed(2).replace(".", lang === "en" ? "." : ","));
+  const [val, setVal] = useState(toInput(slot.manual_price_cents));
+  const [note, setNote] = useState(slot.manual_note ?? "");
+  const [link, setLink] = useState(slot.cm_url ?? "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const cm = cardmarketLink(card, slot.cm_url, dex);
+  const parse = (v: string): number | null | "bad" => {
+    const x = v.trim().replace(/\s|€/g, "").replace(",", ".");
+    if (!x) return null;
+    if (!/^\d{1,7}(\.\d{1,2})?$/.test(x)) return "bad";
+    return Math.round(Number(x) * 100);
+  };
+  const store = async (cents: number | null, n: string, l: string) => {
+    if (!supabase || busy) return;
+    if (l && !isCardmarketUrl(l)) return setMsg({ kind: "error", text: t("bnd.cmLinkBad") });
+    setBusy(true);
+    setMsg(null);
+    try {
+      const persisted = await saveSlotPrice(supabase, binderId, slot.uid, cents, n, l);
+      const patch: Partial<Slot> = { manual_price_cents: cents, manual_at: cents == null ? null : new Date().toISOString(), manual_note: n.trim() || null, cm_url: l || null };
+      onSaved(patch, persisted);
+      setMsg({ kind: "ok", text: persisted ? (cents == null ? t("bnd.myPriceRemoved") : t("bnd.myPriceSaved")) : t("bnd.myPriceWithSave") });
+    } catch (e) {
+      setMsg({ kind: "error", text: /bad price/.test(String((e as Error).message)) ? t("bnd.myPriceBad") : /function|schema cache/.test(String((e as Error).message)) ? t("bnd.needsUpdate") : t("bnd.myPriceError") });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = () => {
+    const c = parse(val);
+    if (c === "bad") return setMsg({ kind: "error", text: t("bnd.myPriceBad") });
+    void store(c, note, link.trim());
+  };
+  return (
+    <div className="mt-3 rounded-[10px] border border-line p-3 text-[13.5px]">
+      <p className="flex items-center gap-1.5 font-semibold"><LuTag className="size-4 text-accent" />{t("bnd.myPrice")}</p>
+      <p className="mt-0.5 text-[12px] text-muted">{t("bnd.myPriceHint")}</p>
+      <div className="mt-2 flex gap-2">
+        <label className="relative flex-1">
+          <span className="sr-only">{t("bnd.myPrice")}</span>
+          <input inputMode="decimal" value={val} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} placeholder="0,00" aria-invalid={parse(val) === "bad"}
+            className="h-10 w-full rounded-[8px] border border-line bg-surface pl-3 pr-9 text-[15px] font-semibold tabular-nums" />
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted">€</span>
+        </label>
+        <button onClick={save} disabled={busy} className={button({ size: "sm" })}>{busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuSave className="size-4" />}{t("bnd.save")}</button>
+      </div>
+      {slot.manual_at && <p className="mt-1 text-[12px] text-muted">{t("bnd.myPriceRecorded", { date: new Date(slot.manual_at).toLocaleDateString(lang === "en" ? "en-GB" : lang) })}</p>}
+      <details className="mt-2">
+        <summary className="cursor-pointer text-[12.5px] font-semibold text-muted">{t("bnd.myPriceMore")}</summary>
+        <label className="mt-2 block text-[12px] text-muted">{t("bnd.myNote")}
+          <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} className="mt-1 h-9 w-full rounded-[8px] border border-line bg-surface px-2.5 text-[13.5px] text-ink" />
+        </label>
+        <label className="mt-2 block text-[12px] text-muted">{t("bnd.cmLink")}
+          <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.cardmarket.com/…" className="mt-1 h-9 w-full rounded-[8px] border border-line bg-surface px-2.5 text-[13px] text-ink" />
+        </label>
+      </details>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <a href={cm.url} target="_blank" rel="noopener noreferrer" className={button({ variant: "outline", size: "sm" })}>
+          <LuExternalLink className="size-4" />{cm.exact ? t("bnd.cmView") : t("bnd.cmSearch")}
+        </a>
+        {slot.manual_price_cents != null && <button onClick={() => { setVal(""); void store(null, note, link.trim()); }} disabled={busy} className="text-[12.5px] font-semibold text-sale hover:underline">{t("bnd.myPriceRemove")}</button>}
+      </div>
+      {!cm.exact && <p className="mt-1 text-[11.5px] text-muted">{t("bnd.cmSearchNote")}</p>}
+      {msg && <p role="status" className={cn("mt-2 text-[12.5px]", msg.kind === "ok" ? "text-ok" : "text-sale")}>{msg.text}</p>}
+    </div>
+  );
+}
+
+function CompactChoice({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  const { t } = useI18n();
+  return (
+    <label className="mt-3 flex items-start gap-2 text-[13.5px]">
+      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-brand)]" />
+      <span><b>{t("bnd.closeGaps")}</b><span className="block text-[12px] text-muted">{t("bnd.closeGapsHint")}</span></span>
+    </label>
+  );
+}
+
+/** Move the selected cards: choose page and position (works the same with mouse, touch and keyboard). */
+function MoveDialog({ d, sel, limits, curPage, preset, label, onClose, onApply }: {
+  d: Draft; sel: string[]; limits: { binder_max: number; binder_max_cards: number; binder_max_pages: number }; curPage: number; preset: number | null; label: (p: number) => string;
+  onClose: () => void; onApply: (plan: Extract<Ops.GroupPlan, { ok: true }>) => void;
+}) {
+  const { t } = useI18n();
+  const [page, setPage] = useState(preset != null ? pageOf(preset, d.slots) : curPage);
+  const [slot, setSlot] = useState(preset != null ? preset % d.slots : 0);
+  const [mode, setMode] = useState<Ops.GroupMode>("insert");
+  const target = page * d.slots + slot;
+  const plan = useMemo(() => Ops.moveGroup(d, sel, target, mode, limits), [d, sel, target, mode, limits]);
+  const occupied = Ops.slotAt(d, target);
+  return (
+    <Dialog title={t("bnd.moveTitle", { n: sel.length })} onClose={onClose} footer={<>
+      <button onClick={onClose} className={button({ variant: "ghost", size: "sm" })}>{t("bnd.cancel")}</button>
+      <button disabled={!plan.ok} onClick={() => plan.ok && onApply(plan)} className={button({ size: "sm" })}><LuMove className="size-4" />{t("bnd.moveYes")}</button>
+    </>}>
+      <div className="grid gap-3 text-[13.5px] sm:grid-cols-2">
+        <label className="block">{t("bnd.movePage")}
+          <select value={page} onChange={(e) => setPage(Number(e.target.value))} className="mt-1 h-10 w-full rounded-[8px] border border-line bg-surface px-2">
+            {Array.from({ length: d.pages + 1 }, (_, p) => <option key={p} value={p} disabled={Ops.pageLocked(d, p)}>{p < d.pages ? `${t("bnd.pageN", { n: p + 1 })}${label(p) ? ` · ${label(p)}` : ""}` : t("bnd.moveNewPage", { n: p + 1 })}</option>)}
+          </select>
+        </label>
+        <label className="block">{t("bnd.movePos")}
+          <select value={slot} onChange={(e) => setSlot(Number(e.target.value))} className="mt-1 h-10 w-full rounded-[8px] border border-line bg-surface px-2">
+            {Array.from({ length: d.slots }, (_, i) => <option key={i} value={i}>{t("bnd.slotN", { n: i + 1, row: Math.floor(i / d.cols) + 1, col: (i % d.cols) + 1 })}</option>)}
+          </select>
+        </label>
+      </div>
+      {/* Small map of the destination page */}
+      <div className="mx-auto mt-3 grid max-w-[220px] gap-1" style={{ gridTemplateColumns: `repeat(${d.cols}, minmax(0, 1fr))` }} aria-hidden="true">
+        {Array.from({ length: d.slots }, (_, i) => {
+          const p = page * d.slots + i;
+          const x = Ops.slotAt(d, p);
+          return <button key={i} tabIndex={-1} onClick={() => setSlot(i)} className={cn("aspect-[63/88] rounded-[3px] border", i === slot ? "border-2 border-brand bg-brand/30" : x ? (sel.includes(x.uid) ? "border-glow bg-glow/30" : "border-line bg-sunken") : "border-dashed border-line")} />;
+        })}
+      </div>
+      <fieldset className="mt-3 grid gap-1.5 text-[13.5px]">
+        <label className="flex items-start gap-2"><input type="radio" checked={mode === "insert"} onChange={() => setMode("insert")} className="mt-0.5 size-4 accent-[var(--color-brand)]" /><span><b>{t("bnd.modeInsert")}</b><span className="block text-[12px] text-muted">{t("bnd.modeInsertHint")}</span></span></label>
+        <label className="flex items-start gap-2"><input type="radio" checked={mode === "fill"} onChange={() => setMode("fill")} className="mt-0.5 size-4 accent-[var(--color-brand)]" /><span><b>{t("bnd.modeFill")}</b><span className="block text-[12px] text-muted">{t("bnd.modeFillHint")}</span></span></label>
+      </fieldset>
+      <p role="status" className={cn("mt-3 rounded-[8px] px-3 py-2 text-[13px]", plan.ok ? "bg-sunken" : "bg-sale/10 text-sale")}>
+        {plan.ok
+          ? <>{t("bnd.movePreview", { n: plan.count, shifted: plan.shifted, page: page + 1, pos: slot + 1 })}{plan.pagesAdded ? ` ${t("bnd.movePagesAdded", { n: plan.pagesAdded })}` : ""}{occupied && mode === "insert" && !plan.shifted ? "" : ""}</>
+          : t(`bnd.op.${plan.error}`, { cards: limits.binder_max_cards, pages: limits.binder_max_pages })}
+      </p>
+    </Dialog>
+  );
+}

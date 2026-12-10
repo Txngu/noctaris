@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { LuCheck, LuCircleAlert, LuImage, LuLoaderCircle, LuLock, LuRefreshCw, LuShieldCheck, LuShieldOff } from "react-icons/lu";
+import { LuCheck, LuCircleAlert, LuImage, LuLoaderCircle, LuLock, LuLockOpen, LuRefreshCw, LuShieldCheck, LuShieldOff, LuUpload } from "react-icons/lu";
+import { Link } from "../../../lib/router";
+import { latinName, usePokedex } from "../../../data/pokedex";
 import { supabase } from "../../../lib/supabase";
 import { button } from "../../../components/ui/Button";
 import { CardImage } from "../../../components/ui/CardImage";
@@ -17,9 +19,10 @@ type Provider = {
 };
 type Counts = { provider: string; matched: number; manual: number; ambiguous: number; not_found: number; errors: number; localized: number; set_logos: number; sets_ambiguous: number; storage_mb: number };
 type Cand = { id: string; name: string; number?: string; code?: string | null; date?: string | null };
-type CardRow = { id: number; card_id: number; provider: string; image_lang: string; match_status: string; candidates: Cand[] | null; low_url: string | null; locked: boolean; checked_at: string; card?: { name: string; number: string | null; image_small: string | null; image_note: string | null; set?: { name: string; name_noctaris: string | null; region: string | null } } };
+type CardRow = { id: number; card_id: number; provider: string; image_lang: string; match_status: string; candidates: Cand[] | null; low_url: string | null; high_url?: string | null; locked: boolean; checked_at: string; updated_at?: string | null; card?: { name: string; number: string | null; image_small: string | null; image_note: string | null; set?: { name: string; name_noctaris: string | null; region: string | null } } };
 type SetRow = { id: number; set_id: number; provider: string; match_status: string; candidates: Cand[] | null; set?: { name: string; name_noctaris: string | null; code: string | null; region: string | null; release_date: string | null } };
 
+type Stats = Record<string, number> & { last_runs?: { source: string; started_at: string; finished_at: string | null; ok: boolean | null; message: string | null }[] };
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "never");
 const OLD = "2000-01-01T00:00:00Z"; // makes the next run look at it again
 
@@ -27,6 +30,8 @@ export function ImageProviders() {
   const [providers, setProviders] = useState<Provider[] | null>(null);
   const [counts, setCounts] = useState<Counts[]>([]);
   const [cards, setCards] = useState<CardRow[]>([]);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const dex = usePokedex();
   const [sets, setSets] = useState<SetRow[]>([]);
   const [recent, setRecent] = useState<CardRow[]>([]);
   const [err, setErr] = useState("");
@@ -40,8 +45,9 @@ export function ImageProviders() {
       supabase.rpc("image_review_counts"),
       supabase.from("card_image_map").select("id,card_id,provider,image_lang,match_status,candidates,low_url,locked,checked_at,card:tcg_cards(name,number,image_small,image_note,set:tcg_sets(name,name_noctaris,region))").eq("match_status", "ambiguous").eq("locked", false).order("checked_at", { ascending: false }).limit(60),
       supabase.from("set_image_map").select("id,set_id,provider,match_status,candidates,set:tcg_sets(name,name_noctaris,code,region,release_date)").eq("match_status", "ambiguous").eq("locked", false).limit(60),
-      supabase.from("card_image_map").select("id,card_id,provider,image_lang,match_status,candidates,low_url,locked,checked_at,card:tcg_cards(name,number,image_small,image_note,set:tcg_sets(name,name_noctaris,region))").not("low_url", "is", null).order("checked_at", { ascending: false }).limit(24),
+      supabase.from("card_image_map").select("id,card_id,provider,image_lang,match_status,candidates,low_url,high_url,locked,checked_at,card:tcg_cards(name,number,image_small,image_note,set:tcg_sets(name,name_noctaris,region))").not("low_url", "is", null).order("checked_at", { ascending: false }).limit(24),
     ]);
+    supabase.rpc("image_stats").then(({ data }) => setStats((data as Stats) ?? null));
     if (p.error) return setErr(/image_providers/.test(p.error.message) ? "Run supabase/shop13.sql in Supabase first." : p.error.message);
     setProviders(p.data as Provider[]);
     setCounts((c.data as Counts[]) ?? []);
@@ -66,14 +72,12 @@ export function ImageProviders() {
   // Picking a candidate: the next run downloads exactly that picture; the choice is locked against automatic changes.
   const pickCard = (r: CardRow, c: Cand | null) => run(`c-${r.id}`, async () => supabase!.from("card_image_map").update(c ? { external_id: c.id, match_status: "manual", locked: true, checked_at: OLD, error: null } : { match_status: "not_found", locked: true }).eq("id", r.id), c ? "Saved – the picture comes with the next run" : "Marked: no matching picture");
   const pickSet = (r: SetRow, c: Cand | null) => run(`s-${r.id}`, async () => supabase!.from("set_image_map").update(c ? { external_set_id: c.id, match_status: "manual", locked: true, checked_at: OLD, error: null } : { match_status: "not_found", locked: true }).eq("id", r.id), c ? "Saved – the logo comes with the next run" : "Marked: no matching set");
-  // Wrong picture: removed from the card (only if it still is the provider's picture) and never fetched again for it.
-  const wrong = (r: CardRow) => run(`w-${r.id}`, async () => {
-    if (r.image_lang === "") {
-      const a = await supabase!.from("tcg_cards").update({ image_small: null, image_large: null, image_note: null }).eq("id", r.card_id).eq("image_note", r.provider);
-      if (a.error) return a;
-    }
-    return supabase!.from("card_image_map").update({ match_status: "not_found", locked: true }).eq("id", r.id);
-  }, "Picture removed and blocked for this card");
+  // Report incorrect picture: the provider's link is removed from this card (only if it is still the provider's picture –
+  // an uploaded picture stays), that provider picture id is remembered as wrong and never assigned to this card again,
+  // and the next run may look for another match. Storage files are kept (they could be used elsewhere).
+  const wrong = (r: CardRow) => run(`w-${r.id}`, async () => supabase!.rpc("image_reject", { p_map: r.id }), "Removed from this card – this picture will not be assigned again");
+  // Lock = checked by you: automatic runs never change this picture. Unlock lets them update it again.
+  const lock = (r: CardRow, v: boolean) => run(`l-${r.id}`, async () => supabase!.rpc("image_lock", { p_map: r.id, p_locked: v }), v ? "Locked as checked" : "Unlocked");
 
   if (err) return <p className="rounded-[8px] bg-sale/10 px-3 py-2 text-[14px] text-sale">{err}</p>;
   if (!providers) return <div className="h-40 animate-pulse rounded-tile bg-sunken" />;
@@ -89,6 +93,42 @@ export function ImageProviders() {
         </p>
         {msg && <p role="status" className="mt-2 font-semibold text-ok">{msg}</p>}
       </div>
+
+      {stats && (
+        <section className="rounded-tile border border-line bg-surface p-4">
+          <h2 className="mb-2 text-[16px] font-bold">Picture coverage (Pokémon card database)</h2>
+          <dl className="grid grid-cols-2 gap-2 text-[13px] sm:grid-cols-4">
+            {([
+              ["Cards", stats.cards],
+              ["With a picture", stats.with_picture],
+              ["Without a picture", stats.without_picture],
+              ["…of these Japanese", stats.without_picture_ja],
+              ["Large (high-res) picture", stats.high_res],
+              ["Borrowed from another language", stats.borrowed],
+              ["Uploaded by you", stats.uploaded],
+              ["German/French/… pictures", stats.localized],
+              ["In stock but no picture", stats.stocked_without_picture],
+              ["In stock, not linked to a card", stats.stocked_unlinked],
+              ["Marked incorrect", stats.rejected],
+              ["Locked as checked", stats.locked],
+              ["Sets", stats.sets],
+              ["Sets without logo", stats.sets_without_logo],
+              ["…of these Japanese", stats.sets_without_logo_ja],
+              ["Sets matched to PokéWallet", stats.sets_matched],
+            ] as [string, number][]).map(([k, v]) => (
+              <div key={k} className="rounded-[8px] bg-sunken px-2.5 py-2"><dt className="text-muted">{k}</dt><dd className="text-[16px] font-bold tabular-nums">{(v ?? 0).toLocaleString()}</dd></div>
+            ))}
+          </dl>
+          {!!stats.last_runs?.length && (
+            <details className="mt-3 text-[13px]">
+              <summary className="cursor-pointer font-semibold">Last picture runs</summary>
+              <ul className="mt-1 space-y-0.5 text-muted">
+                {stats.last_runs.map((r) => <li key={r.started_at}>{when(r.started_at)} · {r.source} · {r.ok === false ? <span className="text-sale">failed</span> : r.finished_at ? "ok" : "running"}{r.message ? ` · ${r.message}` : ""}</li>)}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
 
       <section>
         <h2 className="mb-2 text-[16px] font-bold">Providers</h2>
@@ -176,7 +216,7 @@ export function ImageProviders() {
             <li key={r.id} className="grid grid-cols-[56px_1fr] gap-3 rounded-tile border border-line bg-surface p-3 text-[13.5px]">
               <CardImage src={r.card?.image_small} alt="" className="aspect-[63/88] w-14 rounded-[4px]" label={r.card?.name} />
               <div className="min-w-0">
-                <p className="font-semibold">{r.card?.name} <span className="font-normal text-muted">#{r.card?.number ?? "–"} · {r.card?.set?.name_noctaris || r.card?.set?.name}{r.image_lang ? ` · picture ${r.image_lang.toUpperCase()}` : ""}</span></p>
+                <p className="font-semibold">{latinName(r.card?.name, dex)} <span className="font-normal text-muted">#{r.card?.number ?? "–"} · {r.card?.set?.name_noctaris || r.card?.set?.name}{r.image_lang ? ` · picture ${r.image_lang.toUpperCase()}` : ""}</span></p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {(Array.isArray(r.candidates) ? r.candidates : []).map((c) => (
                     <button key={c.id} onClick={() => pickCard(r, c)} disabled={busy === `c-${r.id}`} className="rounded-[8px] border border-line px-2.5 py-1.5 text-left hover:border-brand/50 hover:bg-brand/5">
@@ -192,20 +232,32 @@ export function ImageProviders() {
       </section>
 
       <section>
-        <h2 className="mb-1 text-[16px] font-bold">Latest pictures</h2>
-        <p className="mb-2 text-[13px] text-muted">If a picture is wrong, “Wrong picture” removes it from the card and blocks it. You can then upload your own in Missing images.</p>
+        <h2 className="mb-1 text-[16px] font-bold">Recently downloaded pictures</h2>
+        <p className="mb-2 text-[13px] text-muted">
+          The last pictures the automatic run downloaded from a provider, stored in our storage and assigned to a card.
+          <b> Report incorrect</b> takes it off that card and makes sure this picture is never assigned to it again (another match can still be found).
+          <b> Lock as checked</b> means automatic runs will never change it. No picture from any provider?
+          Upload your own in <Link to="/admin?tab=images" className="font-semibold text-link hover:underline"><LuUpload className="inline size-3.5" /> Missing images</Link> – uploaded pictures are never replaced.
+        </p>
         {!recent.length && <p className="rounded-tile border border-line bg-surface p-4 text-[14px] text-muted">No pictures yet – they appear after the first run with a key.</p>}
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
           {recent.map((r) => (
-            <li key={r.id} className="rounded-tile border border-line bg-surface p-2 text-[12px]">
-              <CardImage src={r.low_url} alt={r.card?.name ?? ""} className="aspect-[63/88] w-full rounded-[4px]" />
-              <p className="mt-1.5 truncate font-semibold">{r.card?.name}</p>
-              <p className="truncate text-muted">#{r.card?.number ?? "–"}{r.image_lang ? ` · ${r.image_lang.toUpperCase()}` : ""}{r.locked ? " · locked" : ""}</p>
-              {!r.locked ? (
-                <button onClick={() => wrong(r)} disabled={busy === `w-${r.id}`} className="mt-1 inline-flex items-center gap-1 font-semibold text-sale hover:underline"><LuCircleAlert className="size-3.5" />Wrong picture</button>
-              ) : (
-                <span className="mt-1 inline-flex items-center gap-1 text-muted"><LuLock className="size-3.5" />Checked by you</span>
-              )}
+            <li key={r.id} className="flex flex-col rounded-tile border border-line bg-surface p-2 text-[12px]">
+              <a href={r.high_url ?? r.low_url ?? undefined} target="_blank" rel="noopener noreferrer" title="Open the large picture">
+                <CardImage src={r.low_url} alt={r.card?.name ?? ""} className="aspect-[63/88] w-full rounded-[4px]" />
+              </a>
+              <p className="mt-1.5 truncate font-semibold" title={r.card?.name}>{latinName(r.card?.name, dex)}</p>
+              <p className="truncate text-muted">#{r.card?.number ?? "–"} · {r.card?.set?.name_noctaris || r.card?.set?.name}</p>
+              <p className="text-muted">{r.image_lang ? `${r.image_lang.toUpperCase()} picture` : "Main picture"} · {r.high_url ? "small + large" : "small only"}</p>
+              <p className="text-muted">{r.provider} · {new Date(r.checked_at).toLocaleDateString()}</p>
+              <div className="mt-auto flex flex-col items-start gap-0.5 pt-1">
+                {r.locked ? (
+                  <button onClick={() => lock(r, false)} disabled={busy === `l-${r.id}`} title="Automatic runs may change this picture again" className="inline-flex items-center gap-1 text-muted hover:underline"><LuLockOpen className="size-3.5" />Locked · unlock</button>
+                ) : (
+                  <button onClick={() => lock(r, true)} disabled={busy === `l-${r.id}`} title="This picture is correct – never change it automatically" className="inline-flex items-center gap-1 font-semibold text-ok hover:underline"><LuLock className="size-3.5" />Lock as checked</button>
+                )}
+                <button onClick={() => wrong(r)} disabled={busy === `w-${r.id}`} title="Wrong card: remove it from this card and never assign it again" className="inline-flex items-center gap-1 font-semibold text-sale hover:underline"><LuCircleAlert className="size-3.5" />Report incorrect</button>
+              </div>
             </li>
           ))}
         </ul>

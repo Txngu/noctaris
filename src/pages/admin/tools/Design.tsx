@@ -6,7 +6,6 @@ import { usePalette } from "../../../theme/PaletteProvider";
 import { contrast, fetchPaletteFile, mixPalettes, previewPaletteHere, validatePalette, type Palette } from "../../../theme/palette";
 import { LuDownload, LuShuffle } from "react-icons/lu";
 import { button } from "../../../components/ui/Button";
-import { cn } from "../../../lib/cn";
 
 type Row = { id: string; name: string; file: string; result: { ok: true; palette: Palette } | { ok: false; errors: string[] } | null };
 const SWATCH = ["primary", "primary-light", "primary-dark", "accent", "background", "surface", "text-primary", "special-rarity", "night"] as const;
@@ -145,7 +144,7 @@ function Mixer({ palettes }: { palettes: Palette[] }) {
     a.href = URL.createObjectURL(blob);
     a.download = "active-theme.json";
     a.click();
-    URL.revokeObjectURL(a.href);
+    { const u = a.href; window.setTimeout(() => URL.revokeObjectURL(u), 1500); } // revoking at once can cancel the download in some browsers
   };
   const sel = (label: string, value: string, onChange: (v: string) => void) => (
     <label className="text-[12px] font-semibold text-muted">{label}

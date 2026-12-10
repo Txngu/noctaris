@@ -89,7 +89,7 @@ function CollectionBox({ cardId, langs }: { cardId: number; langs: string[] }) {
       {mine.length > 0 && (
         <ul className="mt-4 divide-y divide-line rounded-[8px] border border-line">
           {mine.map((i) => (
-            <li key={`${i.condition}-${i.foil}-${i.lang}`} className="flex items-center justify-between gap-3 px-3 py-2">
+            <li key={`${i.condition}-${i.foil}-${i.lang}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2">
               <span className="flex items-center gap-2 text-[13.5px] font-semibold">
                 {i.lang ? <LangFlag code={i.lang} /> : (
                   <select
@@ -111,7 +111,7 @@ function CollectionBox({ cardId, langs }: { cardId: number; langs: string[] }) {
                 {i.condition}
                 {i.foil && <span className="ml-1.5 rounded bg-tint px-1.5 py-0.5 text-[11px] text-tint-ink">{t("db.foil")}</span>}
               </span>
-              <span className="flex items-center gap-1">
+              <span className="ml-auto flex shrink-0 items-center gap-1">
                 <button onClick={() => my.save({ ...i, quantity: i.quantity - 1 })} aria-label="−1" className="grid size-8 place-items-center rounded-[7px] border border-line hover:bg-sunken">
                   <LuMinus className="size-4" />
                 </button>
@@ -212,7 +212,7 @@ export function CardPage({ id }: { id: number }) {
       </DbHeader>
 
       <div className="container-x grid gap-8 py-8 md:grid-cols-[340px_1fr] lg:grid-cols-[400px_1fr] lg:gap-10">
-        <div>
+        <div className="mx-auto w-full min-w-0 max-w-[360px] md:max-w-none">
           <div className="relative overflow-hidden rounded-[4.5%/3.2%] shadow-[0_30px_60px_-20px_rgb(30_20_80/0.45)]">
             <CardImage src={card.image_large ?? card.image_small} alt={name} label={`${name} · #${card.number ?? "—"}`} eager fit="cover" className="aspect-[63/88]" />
             {printingsOf(card.details).length === 1 && <FinishSheen finish={printingsOf(card.details)[0]} />}
@@ -226,7 +226,7 @@ export function CardPage({ id }: { id: number }) {
             <p className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px] text-muted">{t("finish.exists")}: {printingsOf(card.details).map((f) => <FinishBadge key={f} finish={f} />)}</p>
           )}
         </div>
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {/* Only our own prices are ever shown – no market prices, not even for admins. */}
           <OurPricePanel cardId={card.id} />
           <CardOffers cardId={card.id} region={set?.region ?? null} game={card.game} />

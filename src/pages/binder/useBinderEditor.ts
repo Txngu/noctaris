@@ -188,8 +188,9 @@ export function useBinderEditor(id: string) {
 
   /** Binder colour: applied at once and saved right away (independent of other unsaved changes). */
   const [colorBusy, setColorBusy] = useState(false);
-  const setColor = useCallback(async (c: Draft["color"]) => {
-    if (!supabase || !draft || !saved || c === draft.color || colorBusy) return;
+  const setColor = useCallback(async (c: Draft["color"]): Promise<boolean> => {
+    if (!supabase || !draft || !saved || colorBusy) return false;
+    if (c === draft.color) return true;
     const prev = saved.color;
     setDraftState((d) => (d ? { ...d, color: c } : d));
     setSaved((sv) => (sv ? { ...sv, color: c } : sv));
@@ -199,13 +200,23 @@ export function useBinderEditor(id: string) {
     if (error) {
       setDraftState((d) => (d ? { ...d, color: prev } : d));
       setSaved((sv) => (sv ? { ...sv, color: prev } : sv));
-      setSaveMsg({ kind: "error", key: "bnd.colorError" });
-      return;
+      setSaveMsg({ kind: "error", key: /check constraint/.test(error.message) ? "bnd.colorNeedsUpdate" : "bnd.colorError" });
+      return false;
     }
     setBinder((b) => (b ? { ...b, color: c } : b));
     setSaveMsg({ kind: "ok", key: "bnd.colorSaved" });
+    return true;
   }, [colorBusy, draft, id, saved]);
+  /**
+   * Personal price etc. of one copy after it was stored in the database: changed in the draft and in the saved copy,
+   * so it does not count as an unsaved change. `persisted=false` (copy not saved yet) → only the draft changes.
+   */
+  const patchSlot = useCallback((uid: string, patch: Partial<Slot>, persisted = true) => {
+    const apply = (d: Draft | null) => (d ? { ...d, items: d.items.map((s) => (s.uid === uid ? { ...s, ...patch } : s)) } : d);
+    setDraftState(apply);
+    if (persisted) setSaved(apply);
+  }, []);
   const priceOf = useCallback((s: Pick<Slot, "card_id" | "lang" | "variant">) => prices.get(priceKey(s.card_id, s.lang, s.variant)) ?? null, [prices]);
 
-  return { binder, saved, draft, version, cards, limits, history, status, saving, saveMsg, restore, dirty, change, commit, learn, save, revert, applyRestore, dropRestore, priceOf, priceStatus, reloadPrices: loadPrices, setColor, colorBusy, reload: load };
+  return { binder, saved, draft, version, cards, limits, history, status, saving, saveMsg, restore, dirty, change, commit, learn, save, revert, applyRestore, dropRestore, priceOf, priceStatus, reloadPrices: loadPrices, setColor, colorBusy, patchSlot, reload: load };
 }

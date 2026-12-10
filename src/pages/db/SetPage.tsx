@@ -17,6 +17,7 @@ import { button } from "../../components/ui/Button";
 import { Placeholder } from "../Placeholder";
 import { useShopStock } from "../../components/db/useShopStock";
 import { term } from "../../data/terms";
+import { makeMatcher, usePokedex } from "../../data/pokedex";
 
 const PAGE = 60;
 type Sort = "number" | "name" | "priceDesc" | "priceAsc";
@@ -45,12 +46,14 @@ export function SetPage({ id }: { id: number }) {
   const rarities = useMemo(() => [...new Set(cards.map((c) => c.rarity).filter(Boolean) as string[])], [cards]);
   const types = useMemo(() => [...new Set(cards.map((c) => c.category).filter(Boolean) as string[])].sort(), [cards]);
 
+  const dex = usePokedex();
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
+    const match = makeMatcher(search, lang, dex);
     let list = cards.filter((c) => {
       if (rarity && c.rarity !== rarity) return false;
       if (type && c.category !== type) return false;
-      if (needle && ![c.name, localName(c, lang), c.number ?? ""].some((v) => v.toLowerCase().includes(needle))) return false;
+      if (needle && !match(c.name, localName(c, lang), ...Object.values(c.names ?? {}), c.number)) return false;
       if (show === "owned" && !my.ownedQty(c.id)) return false;
       if (show === "missing" && my.ownedQty(c.id)) return false;
       if (show === "wanted" && !my.wants.has(c.id)) return false;
@@ -72,7 +75,7 @@ export function SetPage({ id }: { id: number }) {
     }
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cards, search, rarity, type, sort, show, my, lang, stockF, shop.stock]);
+  }, [cards, search, rarity, type, sort, show, my, lang, stockF, shop.stock, dex]);
 
   if (setQ.status === "ok" && !setQ.data) return <Placeholder notFound />;
   const set = setQ.status === "ok" ? setQ.data : null;

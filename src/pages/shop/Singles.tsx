@@ -8,7 +8,7 @@ import { makeMatcher, usePokedex } from "../../data/pokedex";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuLayoutGrid, LuList, LuShoppingCart, LuHeart, LuCheck, LuTrendingUp, LuArrowRight, LuSearch, LuDatabase } from "react-icons/lu";
 import { useI18n, pick } from "../../lib/i18n";
-import { Link, navigate, useLocation } from "../../lib/router";
+import { Link, useLocation } from "../../lib/router";
 import { useStore } from "../../lib/store";
 import { formatPrice } from "../../lib/format";
 import { useQuery } from "../../data/useQuery";
@@ -223,7 +223,7 @@ export function Singles() {
   const dex = usePokedex();
   const nameMatch = useMemo(() => makeMatcher(name, lang, dex), [name, lang, dex]);
   const pass = (p: Product, skip?: string) =>
-    (!name.trim() || nameMatch(pick(p, "name", lang), p.name_en, p.name_de, p.card_number)) &&
+    (!name.trim() || nameMatch(pick(p, "name", lang), p.name_en, p.name_de, p.name_fr, p.set_name, p.card_number)) &&
     (skip === "set" || !setFilter || p.set_name === setFilter) &&
     (skip === "lang" || !langs.length || langs.includes(p.card_language ?? "")) &&
     (skip === "cond" || !conds.length || conds.includes(p.condition ?? "")) &&

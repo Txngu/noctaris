@@ -49,6 +49,8 @@ import { ConditionGuide } from "./pages/ConditionGuide";
 import { Unsubscribe } from "./pages/Unsubscribe";
 import { BinderView } from "./pages/binder/BinderView";
 import { BinderPrint } from "./pages/binder/BinderPrint";
+import { SharedBinder } from "./pages/binder/SharedBinder";
+import { usePokedex } from "./data/pokedex";
 
 function Page() {
   const { path, query } = useLocation();
@@ -77,6 +79,8 @@ function Page() {
   if (m) return <SetBrowser key={m.game} game={m.game} />;
   m = matchPath("/produkt/:slug", path);
   if (m) return <ProductPage key={m.slug} slug={m.slug} />;
+  m = matchPath("/binder/shared/:token", path);
+  if (m) return /^[0-9a-f]{64}$/.test(m.token) ? <SharedBinder key={m.token} token={m.token} /> : <Placeholder notFound />;
   m = matchPath("/binder/:id", path);
   if (m && /^[0-9a-f-]{36}$/i.test(m.id)) return <BinderView key={m.id} id={m.id} />;
   m = matchPath("/events/:slug", path);
@@ -90,6 +94,7 @@ function Page() {
 
 export function App() {
   const { path } = useLocation();
+  usePokedex(); // loads the multilingual Pokémon names once (search + Latin names of Japanese cards)
   // Binder print / PDF view: only the binder pages, no shop header or footer.
   const print = /^\/binder\/([0-9a-f-]{36})\/print$/i.exec(path);
   if (print) return <BinderPrint id={print[1]} />;
