@@ -17,7 +17,7 @@ npm run dev   # uses the Supabase project in .env.development
 Without Supabase keys the site still runs and shows "shop not connected" instead of products.
 
 ## Set up Supabase (free)
-1. SQL Editor → run these files in this order (each once): `schema.sql`, `catalog.sql`, `grants.sql`, `shop2.sql`, `shop3.sql`, `shop4.sql`, `shop5.sql`, `shop6.sql`, `shop7.sql`, `shop8.sql`, `shop9.sql`, `shop10.sql`, `shop11.sql`, `shop12.sql`, `shop13.sql` (and once `remove-pocket.sql`).
+1. SQL Editor → run these files in this order (each once): `schema.sql`, `catalog.sql`, `grants.sql`, `shop2.sql`, `shop3.sql`, `shop4.sql`, `shop5.sql`, `shop6.sql`, `shop7.sql`, `shop8.sql`, `shop9.sql`, `shop10.sql`, `shop11.sql`, `shop12.sql`, `shop13.sql`, `shop14.sql` (and once `remove-pocket.sql`).
 2. URL + publishable key are already in `.env.production` / `.env.development`.
 3. Make yourself admin: create an account on the site, then Table Editor → `profiles` → set `is_admin = true` for it. Then open `/#/admin`.
 
@@ -154,3 +154,15 @@ secret `POKEWALLET_API_KEY`. The workflow **Card pictures** (`.github/workflows/
 Supabase Free has 1 GB storage in total). Pictures are stored once in the `card-images` bucket under `pokewallet/`.
 Unsure matches (several printings with the same number, sets sharing a code) are never used automatically –
 they wait in Admin → Card pictures until you pick the right one.
+
+## Binder sharing, personal prices, custom colours (shop14.sql)
+
+- **Sharing:** a binder is private until its owner switches on “Anyone with the link”. The link holds a random
+  64-character token; the database only compares its SHA-256 hash. “New link” stops the old one at once, “Stop sharing”
+  stops all. Visitors can only read (function `binder_shared`) – never change anything. Prices are hidden unless the owner switches them on.
+- **Card copies:** every card in a binder has its own id (`binder_slots.uid`), so sorting, moving and removing can never mix up two copies.
+- **Personal prices** (“My price”) belong to one copy in one binder. They never touch shop prices, cart or checkout.
+  “View on Cardmarket” opens the user’s saved product link, or a clearly labelled Cardmarket search (no prices are fetched).
+- **Colours:** presets or any `#RRGGBB`.
+- After running shop14.sql, run **Actions → Card database sync → Run workflow** with `pokedex` once
+  (adds Italian, Spanish, Korean, Chinese and romanised Japanese Pokémon names to the search).

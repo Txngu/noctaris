@@ -128,27 +128,6 @@ export async function sync(log) {
     const extSetOf = new Map((maps2 ?? []).filter((m) => ["matched", "manual"].includes(m.match_status) && m.external_set_id).map((m) => [m.set_id, m]));
     log(`sets: ${extSetOf.size} matched (${counts.setsMatched} new), ${(maps2 ?? []).filter((m) => m.match_status === "ambiguous").length} need a check`);
 
-    // ── 2. set logos still missing ───────────────────────────────────────
-    for (const s of ours) {
-      if (pw.http.state.stop || pw.http.state.used >= BUDGET || !room()) break;
-      if (s.logo_url || s.logo_admin) continue;
-      const m = extSetOf.get(s.id);
-      if (!m || m.logo_url || (m.error && !old(m.checked_at))) continue;
-      try {
-        const img = await pw.setImage(m.external_set_id);
-        const url = await store(`pokewallet/sets/${s.id}.${extOf(img.type)}`, img.buf, img.type);
-        await db.from("set_image_map").update({ logo_url: url, bytes: img.buf.length, error: null, checked_at: new Date().toISOString() }).eq("id", m.id);
-        await db.from("tcg_sets").update({ logo_url: url, logo_note: "pokewallet" }).eq("id", s.id).is("logo_url", null).eq("logo_admin", false);
-        mb += img.buf.length / 1048576;
-        counts.logos++;
-      } catch (e) {
-        if (e instanceof ProviderError && e.status === 429) break;
-        await db.from("set_image_map").update({ error: String(e.message).slice(0, 200), checked_at: new Date().toISOString() }).eq("id", m.id);
-        if (!(e instanceof ProviderError && e.status === 404)) { counts.errors++; lastError = e.message; }
-      }
-    }
-    log(`set logos filled: ${counts.logos}`);
-
     // ── 3–5. cards ───────────────────────────────────────────────────────
     // Work list: stocked single cards first (with their product language), then cards without any picture.
     const stocked = [];
@@ -171,7 +150,8 @@ export async function sync(log) {
     }
     // then cards without any picture (only in sets we matched – no point asking otherwise)
     if (extSetOf.size) {
-      const setIds = [...extSetOf.keys()];
+      const released = new Map(ours.map((x) => [x.id, x.release_date ?? ""]));
+      const setIds = [...extSetOf.keys()].sort((x, y) => String(released.get(y)).localeCompare(String(released.get(x)))); // newest sets first
       for (let i = 0; i < setIds.length && cards.length < 4000; i += 200) {
         const { data } = await db.from("tcg_cards").select("id,set_id,number,name,image_small,image_large,image_note,image_admin,game")
           .in("set_id", setIds.slice(i, i + 200)).is("image_small", null).is("image_large", null).eq("image_admin", false).limit(1000);
@@ -195,10 +175,11 @@ export async function sync(log) {
       return data;
     };
 
+    const pass = async (phase) => {
     for (const c of cards) {
       if (pw.http.state.stop || pw.http.state.used >= BUDGET || !room()) break;
-      const needOwn = !c.image_admin && ((!c.image_small && !c.image_large) || String(c.image_note ?? "").startsWith("lang:"));
-      const langs = [...(wantLang.get(c.id) ?? [])];
+      const needOwn = phase === "own" && !c.image_admin && ((!c.image_small && !c.image_large) || String(c.image_note ?? "").startsWith("lang:"));
+      const langs = phase === "local" ? [...(wantLang.get(c.id) ?? [])] : [];
       const base = cmap.get(`${c.id}|`);
       const pendingLangs = langs.filter((l) => { const m = cmap.get(`${c.id}|${l}`); return !m || (["no_localized", "error"].includes(m.match_status) && old(m.checked_at)); });
       if (!needOwn && !pendingLangs.length) continue;
@@ -207,12 +188,14 @@ export async function sync(log) {
       // a) external id
       let ext = base && ["matched", "manual"].includes(base.match_status) && base.external_id ? { extId: base.external_id, imageLangs: base.candidates?.langs ?? null } : null;
       if (!ext) {
-        if (base && ["ambiguous", "not_found"].includes(base.match_status) && !old(base.checked_at)) continue;
+        if (base && ["ambiguous", "not_found", "rejected"].includes(base.match_status) && !old(base.checked_at)) continue;
         if (base?.locked) continue;
         const sm = extSetOf.get(c.set_id);
         if (!sm) continue;
         try {
-          const list = await extCardsOf(sm.external_set_id);
+          // Pictures an admin marked as wrong for this card are never assigned to it again.
+          const rejected = new Set(base?.rejected_ids ?? []);
+          const list = (await extCardsOf(sm.external_set_id)).filter((x) => !rejected.has(x.extId));
           const r = matchCard(c, list, regionOf.get(c.set_id));
           if (r.status !== "matched") {
             await upsertMap({ card_id: c.id, image_lang: "", match_status: r.status, external_set_id: sm.external_set_id, candidates: r.candidates ?? null, external_id: null });
@@ -286,6 +269,36 @@ export async function sync(log) {
         }
       }
     }
+    };
+    const logoPass = async () => {
+    // set logos still missing ───────────────────────────────────────
+    for (const s of ours) {
+      if (pw.http.state.stop || pw.http.state.used >= BUDGET || !room()) break;
+      if (s.logo_url || s.logo_admin) continue;
+      const m = extSetOf.get(s.id);
+      if (!m || m.logo_url || (m.error && !old(m.checked_at))) continue;
+      try {
+        const img = await pw.setImage(m.external_set_id);
+        const url = await store(`pokewallet/sets/${s.id}.${extOf(img.type)}`, img.buf, img.type);
+        await db.from("set_image_map").update({ logo_url: url, bytes: img.buf.length, error: null, checked_at: new Date().toISOString() }).eq("id", m.id);
+        await db.from("tcg_sets").update({ logo_url: url, logo_note: "pokewallet" }).eq("id", s.id).is("logo_url", null).eq("logo_admin", false);
+        mb += img.buf.length / 1048576;
+        counts.logos++;
+      } catch (e) {
+        if (e instanceof ProviderError && e.status === 429) break;
+        await db.from("set_image_map").update({ error: String(e.message).slice(0, 200), checked_at: new Date().toISOString() }).eq("id", m.id);
+        if (!(e instanceof ProviderError && e.status === 404)) { counts.errors++; lastError = e.message; }
+      }
+    }
+    log(`set logos filled: ${counts.logos}`);
+
+    };
+    // Order (most useful first, all within the request budget):
+    //   1. missing pictures of cards we have in stock, 2. missing pictures of other catalogue cards (newest sets first),
+    //   3. missing set logos, 4. German/French/… pictures of cards we sell.
+    await pass("own");
+    await logoPass();
+    await pass("local");
   } catch (e) {
     lastError = e.message;
     if (!(e instanceof ProviderError && e.status === 429)) {

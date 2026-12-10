@@ -5,7 +5,8 @@ import { db } from "../lib.mjs";
 
 const CSV = "https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species_names.csv";
 // PokéAPI language ids → our columns (11 = ja with kanji/kana, 1 = ja-Hrkt kana only as fallback).
-const LANG = { 9: "en", 6: "de", 5: "fr", 11: "ja", 1: "ja_kana" };
+// 9 en, 6 de, 5 fr, 8 it, 7 es, 11 ja (kanji/kana), 1 ja-Hrkt (kana), 2 ja-roma (romaji), 3 ko, 12 zh-hans, 4 zh-hant
+const LANG = { 9: "en", 6: "de", 5: "fr", 8: "it", 7: "es", 11: "ja", 1: "ja_kana", 2: "ja_roma", 3: "ko", 12: "zh_hans", 4: "zh_hant" };
 
 /** Small CSV reader (handles quoted fields with commas). */
 function parse(text) {
@@ -45,13 +46,17 @@ export async function sync(log) {
   }
   const list = [...byDex.values()]
     .filter((r) => r.en)
-    .map((r) => ({ dex: r.dex, en: r.en, de: r.de ?? null, fr: r.fr ?? null, ja: r.ja ?? r.ja_kana ?? null, updated_at: new Date().toISOString() }));
+    .map((r) => ({
+      dex: r.dex, en: r.en, de: r.de ?? null, fr: r.fr ?? null, it: r.it ?? null, es: r.es ?? null,
+      ja: r.ja ?? r.ja_kana ?? null, ja_roma: r.ja_roma ?? null, ko: r.ko ?? null, zh_hans: r.zh_hans ?? null, zh_hant: r.zh_hant ?? null,
+      updated_at: new Date().toISOString(),
+    }));
   // Safety: a broken download must not wipe good data.
   if (list.length < 900) throw new Error(`only ${list.length} Pokémon in the download – nothing changed`);
   for (let i = 0; i < list.length; i += 500) {
     const { error } = await db.from("pokemon_names").upsert(list.slice(i, i + 500), { onConflict: "dex" });
     if (error) throw new Error(error.message);
   }
-  log(`${list.length} Pokémon names (EN/DE/FR/JA) stored`);
+  log(`${list.length} Pokémon names (EN/DE/FR/IT/ES/JA/KO/ZH + romaji) stored`);
   return { sets: 0, cards: list.length, prices: 0 };
 }
