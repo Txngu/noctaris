@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { LuCheck, LuCircleAlert, LuImage, LuLoaderCircle, LuLock, LuLockOpen, LuRefreshCw, LuShieldCheck, LuShieldOff, LuUpload } from "react-icons/lu";
 import { Link } from "../../../lib/router";
-import { latinName, usePokedex } from "../../../data/pokedex";
+import { usePokedex } from "../../../data/pokedex";
 import { supabase } from "../../../lib/supabase";
 import { button } from "../../../components/ui/Button";
 import { CardImage } from "../../../components/ui/CardImage";
 import { cn } from "../../../lib/cn";
+import { displaySetName, displayCardName } from "../../../lib/displayName";
 
 /**
  * Admin → Card pictures. Picture providers (pictures and set logos only – never prices):
@@ -193,7 +194,7 @@ export function ImageProviders() {
         <ul className="space-y-2">
           {sets.map((r) => (
             <li key={r.id} className="rounded-tile border border-line bg-surface p-3 text-[13.5px]">
-              <p className="font-semibold">{r.set?.name_noctaris || r.set?.name} <span className="font-normal text-muted">· {r.set?.code ?? "–"} · {r.set?.region === "as" ? "JP" : "EU"} · {r.set?.release_date ?? "?"}</span></p>
+              <p className="font-semibold">{displaySetName(r.set)} <span className="font-normal text-muted">· {r.set?.code ?? "–"} · {r.set?.region === "as" ? "JP" : "EU"} · {r.set?.release_date ?? "?"}</span></p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {(r.candidates ?? []).map((c) => (
                   <button key={c.id} onClick={() => pickSet(r, c)} disabled={busy === `s-${r.id}`} className="rounded-[8px] border border-line px-2.5 py-1.5 text-left hover:border-brand/50 hover:bg-brand/5">
@@ -216,7 +217,7 @@ export function ImageProviders() {
             <li key={r.id} className="grid grid-cols-[56px_1fr] gap-3 rounded-tile border border-line bg-surface p-3 text-[13.5px]">
               <CardImage src={r.card?.image_small} alt="" className="aspect-[63/88] w-14 rounded-[4px]" label={r.card?.name} />
               <div className="min-w-0">
-                <p className="font-semibold">{latinName(r.card?.name, dex)} <span className="font-normal text-muted">#{r.card?.number ?? "–"} · {r.card?.set?.name_noctaris || r.card?.set?.name}{r.image_lang ? ` · picture ${r.image_lang.toUpperCase()}` : ""}</span></p>
+                <p className="font-semibold">{displayCardName(r.card?.name, dex)} <span className="font-normal text-muted">#{r.card?.number ?? "–"} · {displaySetName(r.card?.set)}{r.image_lang ? ` · picture ${r.image_lang.toUpperCase()}` : ""}</span></p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {(Array.isArray(r.candidates) ? r.candidates : []).map((c) => (
                     <button key={c.id} onClick={() => pickCard(r, c)} disabled={busy === `c-${r.id}`} className="rounded-[8px] border border-line px-2.5 py-1.5 text-left hover:border-brand/50 hover:bg-brand/5">
@@ -246,8 +247,8 @@ export function ImageProviders() {
               <a href={r.high_url ?? r.low_url ?? undefined} target="_blank" rel="noopener noreferrer" title="Open the large picture">
                 <CardImage src={r.low_url} alt={r.card?.name ?? ""} className="aspect-[63/88] w-full rounded-[4px]" />
               </a>
-              <p className="mt-1.5 truncate font-semibold" title={r.card?.name}>{latinName(r.card?.name, dex)}</p>
-              <p className="truncate text-muted">#{r.card?.number ?? "–"} · {r.card?.set?.name_noctaris || r.card?.set?.name}</p>
+              <p className="mt-1.5 truncate font-semibold" title={r.card?.name}>{displayCardName(r.card?.name, dex)}</p>
+              <p className="truncate text-muted">#{r.card?.number ?? "–"} · {displaySetName(r.card?.set)}</p>
               <p className="text-muted">{r.image_lang ? `${r.image_lang.toUpperCase()} picture` : "Main picture"} · {r.high_url ? "small + large" : "small only"}</p>
               <p className="text-muted">{r.provider} · {new Date(r.checked_at).toLocaleDateString()}</p>
               <div className="mt-auto flex flex-col items-start gap-0.5 pt-1">

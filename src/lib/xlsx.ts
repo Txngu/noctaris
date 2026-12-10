@@ -5,7 +5,12 @@
  */
 
 export type Cell = string | number | boolean | null;
-export type Sheet = { name: string; rows: Cell[][] };
+/** links: hyperlinks by "row,col" (0-based), read from the file – never opened. */
+export type Sheet = { name: string; rows: Cell[][]; links?: Map<string, string> };
+
+/** Limits against "zip bombs": a small file that unpacks to gigabytes. */
+const MAX_UNPACKED_ENTRY = 60 * 1024 * 1024;
+const MAX_ENTRIES = 5000;
 
 // ─── ZIP ───────────────────────────────────────────────────────
 type Entry = { name: string; method: number; size: number; offset: number };
@@ -18,6 +23,7 @@ function zipEntries(buf: ArrayBuffer): Entry[] {
   }
   if (eocd < 0) throw new Error("not_xlsx");
   const count = v.getUint16(eocd + 10, true);
+  if (count > MAX_ENTRIES) throw new Error("bad_zip");
   let p = v.getUint32(eocd + 16, true);
   const dec = new TextDecoder();
   const out: Entry[] = [];
@@ -40,11 +46,24 @@ function zipEntries(buf: ArrayBuffer): Entry[] {
 }
 
 async function inflate(data: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_UNPACKED_ENTRY) { await reader.cancel(); throw new Error("too_big"); } // stop unpacking at once
+    parts.push(value);
+  }
+  const out = new Uint8Array(total);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
 }
 
 async function readEntry(buf: ArrayBuffer, e: Entry): Promise<string> {
+  if (e.offset + e.size > buf.byteLength) throw new Error("bad_zip");
   const raw = new Uint8Array(buf, e.offset, e.size);
   const bytes = e.method === 0 ? raw : e.method === 8 ? await inflate(raw) : null;
   if (!bytes) throw new Error("unsupported_zip");
@@ -112,7 +131,22 @@ export async function readXlsx(file: ArrayBuffer, only?: (name: string) => boole
       }
       rows[r] = Array.from(cells, (x) => (x === undefined ? null : x));
     }
-    sheets.push({ name, rows: Array.from(rows, (x) => x ?? []) });
+    // Hyperlinks (e.g. Cardmarket links): <hyperlink ref="H2" r:id="rId3"/> → target in the sheet's .rels file.
+    const links = new Map<string, string>();
+    const hl = kids(xml(text), "hyperlink");
+    if (hl.length) {
+      const relPath = path.replace(/([^/]+)$/, "_rels/$1.rels");
+      const srels = xml((await get(relPath)) ?? "<Relationships/>");
+      const to = new Map(kids(srels, "Relationship").filter((x) => x.getAttribute("TargetMode") === "External").map((x) => [x.getAttribute("Id"), x.getAttribute("Target") ?? ""]));
+      for (const h of hl) {
+        const ref = h.getAttribute("ref") ?? "";
+        const id = h.getAttribute("r:id") ?? h.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+        const url = id ? to.get(id) : null;
+        const m = /^([A-Z]+)(\d+)/.exec(ref);
+        if (url && m) links.set(`${Number(m[2]) - 1},${colIndex(m[1])}`, url);
+      }
+    }
+    sheets.push({ name, rows: Array.from(rows, (x) => x ?? []), links });
   }
   return sheets;
 }
@@ -127,7 +161,7 @@ export async function xlsxSheetNames(file: ArrayBuffer): Promise<string[]> {
 
 // ─── CSV ───────────────────────────────────────────────────────
 /** CSV/TSV with quotes; separator detected from the first line (; , or tab). */
-export function readCsv(text: string, name = "CSV"): Sheet {
+export function readCsv(text: string, name = "CSV", opts: { keepText?: boolean } = {}): Sheet {
   const clean = text.replace(/^﻿/, "");
   const first = clean.split(/\r?\n/, 1)[0] ?? "";
   const sep = [";", "\t", ","].map((s) => [s, first.split(s).length] as const).sort((a, b) => b[1] - a[1])[0][0];
@@ -137,7 +171,8 @@ export function readCsv(text: string, name = "CSV"): Sheet {
   let q = false;
   const push = () => {
     const v = cur.trim();
-    const num = /^-?\d+([.,]\d+)?$/.test(v) ? Number(v.replace(",", ".")) : null;
+    // keepText: values stay exactly as written ("001", "12,50") – needed for collector numbers.
+    const num = !opts.keepText && /^-?\d+([.,]\d+)?$/.test(v) ? Number(v.replace(",", ".")) : null;
     row.push(v === "" ? null : num ?? v);
     cur = "";
   };

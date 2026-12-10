@@ -4,6 +4,7 @@ import { LuImage, LuUpload, LuCheck, LuLoaderCircle } from "react-icons/lu";
 import { supabase } from "../../../lib/supabase";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
+import { displaySetName } from "../../../lib/displayName";
 
 type Row = { id: number; game: string; region: string; lang: string; external_id: string; code: string | null; name: string; name_noctaris: string | null; release_date: string | null; logo_url: string | null; symbol_url: string | null; logo_admin: boolean; logo_note: string | null };
 
@@ -107,7 +108,7 @@ export function SetImages() {
           {rows.map((s) => (
             <li key={s.id} className="flex flex-wrap items-start gap-4 px-4 py-4">
               <div className="w-[220px]">
-                <p className="font-bold" title={s.name}>{s.name_noctaris ?? (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(s.name) ? `${s.external_id} (no English name yet)` : s.name)}</p>
+                <p className="font-bold" title={s.name}>{displaySetName(s)}</p>
                 <p className="text-[12px] text-muted">{[s.code ?? s.external_id, s.release_date].filter(Boolean).join(" · ")}</p>
                 {s.logo_note && <p className="mt-1 text-[11.5px] font-semibold text-faint">source: {s.logo_note}</p>}
               </div>

@@ -4,6 +4,7 @@ import { LuCheck, LuLoaderCircle, LuPackage, LuTriangleAlert } from "react-icons
 import { supabase } from "../../../lib/supabase";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
+import { displaySetName } from "../../../lib/displayName";
 
 /**
  * Sealed products → their expansion (set).
@@ -20,7 +21,7 @@ const SEALED_EXCLUDE = ["single", "graded"];
 const words = (s: unknown) => ` ${String(s ?? "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim()} `;
 
 /** The set's name as customers know it (Japanese sets: our English name). */
-export const setLabel = (s: SetRow) => (s.region === "as" ? `${s.name_noctaris || s.name} (${langCode(s.lang)})` : s.name);
+export const setLabel = (s: SetRow) => (s.region === "as" ? `${displaySetName(s)} (${langCode(s.lang)})` : displaySetName(s));
 
 /** All sets of the given games (Pokémon: European + Japanese lists). */
 export async function loadSets(games: string[]): Promise<SetRow[]> {

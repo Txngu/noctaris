@@ -189,7 +189,7 @@ export function Singles() {
     const qs = q.toString();
     const hash = `#/einzelkarten${qs ? `?${qs}` : ""}`;
     if (window.location.hash !== hash) window.history.replaceState(window.history.state, "", hash);
-    try { sessionStorage.setItem(SINGLES_RETURN_KEY, hash.slice(1)); } catch { /* ignore */ }
+    try { sessionStorage.setItem(SINGLES_RETURN_KEY, hash.slice(1)); sessionStorage.setItem("noc-return", JSON.stringify({ to: hash.slice(1) })); } catch { /* ignore */ }
   }, [game, name, setFilter, langs, conds, rars, priceSel, sort, view, page, showCheap]);
 
   // Remember the scroll position for this exact result list; restore it when coming back.

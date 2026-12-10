@@ -4,29 +4,33 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   LuPlus, LuLayers, LuInbox, LuSearch, LuArrowLeftRight, LuPalette, LuPrinter, LuTrash2, LuChevronLeft, LuChevronRight, LuChevronsLeft, LuChevronsRight,
   LuListX, LuLock, LuLockOpen, LuEllipsisVertical, LuPencil, LuSave, LuUndo2, LuLoaderCircle, LuSettings2, LuX, LuRotateCw, LuEyeOff, LuEye, LuMove,
-  LuExternalLink, LuCheck, LuImage, LuHistory, LuChartPie, LuLayoutGrid, LuSparkles, LuArrowDownUp, LuFiles, LuCircleAlert, LuShare2, LuTag,
+  LuExternalLink, LuCheck, LuImage, LuHistory, LuChartPie, LuLayoutGrid, LuSparkles, LuArrowDownUp, LuFiles, LuCircleAlert, LuShare2, LuTag, LuFileUp,
 } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
 import { Link } from "../../lib/router";
-import { formatPrice } from "../../lib/format";
+import { formatMoney, formatPrice } from "../../lib/format";
 import { cn } from "../../lib/cn";
 import { CardImage } from "../../components/ui/CardImage";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink, button } from "../../components/ui/Button";
 import { useDismiss } from "../../components/ui/useDismiss";
-import { GRIDS3, ORGANIZE, colorCss, isHex, pageOf, saveSlotPrice, variantsOf, type CardInfo, type Draft, type Organize, type PresetColor, type Slot, type Variant } from "../../data/binder3";
+import { CURRENCIES, GRIDS3, ORGANIZE, colorCss, fetchMarketLink, maxCapacity, isHex, pageOf, saveMarketLink, saveSlotDetails, variantsOf, type CardInfo, type Currency, type SlotDetails, type Draft, type Organize, type PresetColor, type Slot, type Variant } from "../../data/binder3";
 import * as Ops from "../../data/binderOps";
 import { useBinderEditor } from "./useBinderEditor";
 import { supabase } from "../../lib/supabase";
-import { dexIdsFor, makeMatcher, latinName, restWordsOf, usePokedex, type DexEntry } from "../../data/pokedex";
+import { dexIdsFor, makeMatcher, restWordsOf, usePokedex, type DexEntry } from "../../data/pokedex";
 import { ShareDialog } from "./ShareDialog";
+import { ImportDialog } from "./ImportDialog";
+import { useIsAdmin } from "../../lib/useIsAdmin";
+import { parseAmount } from "./importList";
 import { rarityLabel } from "../../data/jpEras";
 import { ColorPicker } from "./ColorPicker";
 import { cardmarketLink, isCardmarketUrl } from "./cardmarket";
 import { useTray } from "./useTray";
 import { Confirm, Dialog, Section, Switch, useRelTime } from "./ui";
 import { AddCards3, type AddTab, type PlaceResult } from "./AddCards3";
+import { displayCardName } from "../../lib/displayName";
 
 const TURN_MS = 1500; // hold a dragged card over the arrow this long to turn the page
 
@@ -84,6 +88,7 @@ function Editor({ id }: { id: string }) {
   const [moveTarget, setMoveTarget] = useState<number | null>(null); // reorder mode: empty slot tapped as destination
   const shiftKey = useRef(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [ask, setAsk] = useState<null | { kind: "removeSel" } | { kind: "removeOne"; uid: string } | { kind: "clear" } | { kind: "revert" } | { kind: "grid"; cols: number; slots: number } | { kind: "organize"; key: Organize } | { kind: "pageFull"; run: (mode: "next" | "newPage") => void } | { kind: "groupDrop"; plan: Extract<Ops.GroupPlan, { ok: true }> }>(null);
   const [compactChoice, setCompactChoice] = useState(true);
   const [sortScope, setSortScope] = useState<Ops.SortScope>("binder");
@@ -107,7 +112,7 @@ function Editor({ id }: { id: string }) {
   useEffect(() => { setView(viewOfPage(curPage)); }, [perView]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const say = (kind: "error" | "ok", text: string) => { setNote({ kind, text }); window.setTimeout(() => setNote((n) => (n?.text === text ? null : n)), 4000); };
-  const opErr = (e: Ops.OpError) => say("error", t(`bnd.op.${e}`, { cards: ed.limits.binder_max_cards, pages: ed.limits.binder_max_pages }));
+  const opErr = (e: Ops.OpError) => say("error", t(`bnd.op.${e}`, { cards: maxCapacity(ed.limits, draftRef.current?.slots ?? 9), pages: ed.limits.binder_max_pages }));
   const run = (r: Ops.OpResult, ev?: Parameters<typeof ed.change>[1]) => { if (!r.ok) { opErr(r.error); return false; } ed.change(r.draft, ev); return true; };
   const applyGroup = (plan: Extract<Ops.GroupPlan, { ok: true }>) => {
     ed.change(plan.draft, { action: "cards_moved", detail: { n: plan.moved, to: plan.target, shifted: plan.shifted } });
@@ -244,7 +249,8 @@ function Editor({ id }: { id: string }) {
   // Two separate totals – never mixed: our selling prices, and the prices the user typed in themselves.
   const value = d.items.reduce((sum, s) => sum + (!s.missing ? ed.priceOf(s)?.price_cents ?? 0 : 0), 0);
   const priced = d.items.filter((s) => ed.priceOf(s)).length;
-  const manualTotal = d.items.reduce((sum, s) => sum + (s.manual_price_cents ?? 0), 0);
+  // Only euro amounts are added up (other currencies are never converted).
+  const manualTotal = d.items.reduce((sum, s) => sum + ((s.manual_currency ?? "EUR") === "EUR" ? s.manual_price_cents ?? 0 : 0), 0);
   const manualCount = d.items.filter((s) => s.manual_price_cents != null).length;
   const label = (p: number) => d.page_meta.find((m) => m.page === p)?.label ?? "";
 
@@ -417,6 +423,7 @@ function Editor({ id }: { id: string }) {
               onPick={async (c) => { const ok = await ed.setColor(c); setColorPreview(null); return ok; }} />
           )}
           <Tool icon={<LuShare2 />} label={t("bnd.share")} onClick={() => setShareOpen(true)} />
+          <Tool icon={<LuFileUp />} label={t("imp.button")} onClick={() => { exitRemove(); exitReorder(); setImportOpen(true); }} />
           <Tool icon={<LuPrinter />} label={t("bnd.exportPdf")} onClick={() => (ed.dirty ? say("error", t("bnd.saveBeforePrint")) : window.open(`#/binder/${id}/print`, "_blank"))} />
           <Tool icon={<LuTrash2 />} label={t("bnd.clear")} onClick={() => setAsk({ kind: "clear" })} danger />
         </nav>
@@ -582,6 +589,7 @@ function Editor({ id }: { id: string }) {
         <MoveDialog d={d} sel={sel} limits={ed.limits} curPage={curPage} preset={moveTarget} label={label} onClose={() => setMoveOpen(false)}
           onApply={(plan) => { applyGroup(plan); setMoveOpen(false); }} />
       )}
+      {importOpen && <ImportDialog d={d} limits={ed.limits} curPage={curPage} onClose={() => setImportOpen(false)} onCommit={(next, evs) => ed.commit(next, evs)} />}
       {shareOpen && <ShareDialog binderId={id} name={d.name} color={color} preview={d.items.slice(0, 9).map((x) => ed.cards.get(x.card_id)?.image_small ?? null)} dirty={ed.dirty} onClose={() => setShareOpen(false)} />}
       {ask?.kind === "pageFull" && (
         <Dialog title={t("bnd.pageFullTitle", { page: curPage + 1 })} onClose={() => setAsk(null)} footer={<>
@@ -744,12 +752,12 @@ function PageSide(p: {
           }
           const c = p.cards.get(s.card_id);
           // The user's own price comes first in their binder (marked "My"); otherwise our selling price.
-          const manual = d.options.show_prices ? s.manual_price_cents ?? null : null;
+          const manual = d.options.show_prices ? (d.options.price_label === "max" ? s.max_price_cents ?? null : s.manual_price_cents ?? null) : null;
           const price = d.options.show_prices && manual == null ? p.priceOf(s)?.price_cents ?? null : null;
           const selIdx = p.selected ? p.selected.indexOf(s.uid) : -1;
           const removeOn = !!p.removing?.has(s.uid);
           const dim = (s.missing && d.options.dim_missing) || (!s.missing && d.options.dim_collected);
-          const name = c ? latinName(c.names?.[lang] ?? c.name, p.dex) : "";
+          const name = c ? displayCardName(c.names?.[lang] ?? c.name, p.dex) : "";
           return (
             <button key={pos} data-pos={pos} onClick={(e) => p.onSlot(pos, e)} onPointerDown={(e) => p.onDragStart(e, s)} onDragStart={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}
               aria-label={`${name} #${c?.number ?? ""}${s.missing ? ` – ${t("bnd.missing")}` : ""}`}
@@ -776,8 +784,8 @@ function PageSide(p: {
               )}
               {selIdx >= 0 && <span aria-hidden="true" className="absolute inset-0 bg-brand/25" />}
               {manual != null && (
-                <span title={t("bnd.myPrice")} className="absolute bottom-[3%] left-[4%] flex items-center gap-0.5 rounded-[4px] bg-night/90 px-1 py-px text-[10px] font-bold leading-tight text-accent">
-                  <LuTag className="size-2.5" aria-label={t("bnd.myPrice")} />{formatPrice(manual, lang)}
+                <span title={d.options.price_label === "max" ? t("bnd.maxPrice") : t("bnd.myPrice")} className="absolute bottom-[3%] left-[4%] flex items-center gap-0.5 rounded-[4px] bg-night/90 px-1 py-px text-[10px] font-bold leading-tight text-accent">
+                  <LuTag className="size-2.5" aria-label={d.options.price_label === "max" ? t("bnd.maxPrice") : t("bnd.myPrice")} />{d.options.price_label === "max" ? "≤ " : ""}{formatMoney(manual, s.manual_currency, lang)}
                 </span>
               )}
               {price != null && <span className="absolute bottom-[3%] left-[4%] rounded-[4px] bg-night/85 px-1 py-px text-[10px] font-bold leading-tight text-ok-soft">{formatPrice(price, lang)}</span>}
@@ -837,7 +845,7 @@ function BinderSearch({ d, cards, dex, onPick, onClose }: { d: Draft; cards: Map
           {hits.map((x) => { const c = cards.get(x.card_id)!; return (
             <li key={x.pos}><button onClick={() => onPick(x.pos)} className="flex w-full items-center gap-3 rounded-[7px] px-2 py-1.5 text-left text-[13px] hover:bg-white/10">
               <CardImage src={c.image_small} alt="" fit="cover" className="h-10 w-7 shrink-0 rounded-[3px]" />
-              <span className="min-w-0 flex-1"><b className="block truncate">{latinName(c.names?.[lang] ?? c.name, dex)}</b><span className="text-white/50">{c.set_name} · #{c.number}</span></span>
+              <span className="min-w-0 flex-1"><b className="block truncate">{displayCardName(c.names?.[lang] ?? c.name, dex)}</b><span className="text-white/50">{c.set_name} · #{c.number}</span></span>
               <span className="shrink-0 text-[12px] text-white/60">{t("bnd.pagePos", { page: pageOf(x.pos, d.slots) + 1, pos: (x.pos % d.slots) + 1 })}</span>
             </button></li>
           ); })}
@@ -856,7 +864,7 @@ function CardDialog({ slot, perPage, card, price, pageLocked, isCover, onClose, 
   const { t, lang } = useI18n();
   const rel = useRelTime();
   if (!card) return null;
-  const name = latinName(card.names?.[lang] ?? card.name, dex);
+  const name = displayCardName(card.names?.[lang] ?? card.name, dex);
   const variants = variantsOf(card);
   const blocked = slot.locked || pageLocked;
   const row = (k: string, v: ReactNode) => (v ? <div className="flex justify-between gap-3 border-b border-line py-1.5 last:border-0"><dt className="text-muted">{k}</dt><dd className="text-right font-medium">{v}</dd></div> : null);
@@ -978,6 +986,7 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, manualT
         <Switch dark checked={d.options.dim_collected} onChange={(v) => opt({ dim_collected: v })} label={t("bnd.dimCollected")} />
         <Switch dark checked={d.options.show_prices} onChange={(v) => opt({ show_prices: v }, { action: "prices_toggled", detail: { on: v } })} label={t("bnd.showPrices")} hint={t("bnd.showPricesHint")} />
         <Switch dark checked={d.options.compact_on_remove} onChange={(v) => opt({ compact_on_remove: v })} label={t("bnd.closeGaps")} hint={t("bnd.closeGapsHint")} />
+        <Switch dark checked={d.options.price_label === "max"} onChange={(v) => opt({ price_label: v ? "max" : "mine" })} label={t("bnd.labelMax")} hint={t("bnd.labelMaxHint")} />
       </Section>
 
       <Section title={t("bnd.organize")} icon={<LuArrowDownUp className="size-3.5" />}>
@@ -992,9 +1001,12 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, manualT
 
       <Section title={t("bnd.pages")} icon={<LuFiles className="size-3.5" />}>
         <div className="grid grid-cols-2 gap-2">
-          {stat(t("bnd.cardsCap"), `${d.items.length}/${ed.limits.binder_max_cards}`)}
-          {stat(t("bnd.pagesCap"), `${d.pages}/${ed.limits.binder_max_pages}`)}
+          {stat(t("bnd.cardsCap"), `${d.items.length} / ${cap}`)}
+          {stat(t("bnd.pagesCap"), `${d.pages} / ${ed.limits.binder_max_pages}`)}
+          {stat(t("bnd.freeSlots"), String(cap - d.items.length))}
+          {stat(t("bnd.maxCap"), maxCapacity(ed.limits, d.slots).toLocaleString())}
         </div>
+        <p className="mt-1.5 text-[11.5px] text-white/45">{t("bnd.capHint", { per: d.slots, pages: ed.limits.binder_max_pages, max: maxCapacity(ed.limits, d.slots).toLocaleString() })}</p>
         <button onClick={() => { if (run(Ops.addPage(d, ed.limits), { action: "page_created", detail: { page: d.pages + 1 } })) goPage(d.pages); }} className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-[7px] border border-white/15 text-[13px] font-semibold hover:bg-white/10"><LuPlus className="size-4" />{t("bnd.addPage")}</button>
       </Section>
 
@@ -1019,78 +1031,113 @@ function SidePanel({ d, ed, cap, collected, missing, pct, value, priced, manualT
 
 
 /**
- * Personal price for this copy (e.g. checked on Cardmarket before a convention). Stored for this card copy only –
- * never as our selling price, never in the cart or checkout, and not visible to others unless the owner shares it.
+ * Personal values for this copy (e.g. checked on Cardmarket before a convention): My price, maximum purchase price
+ * (Max EK), wanted quantity, percentage, note, Cardmarket link. Stored for this card copy only – never as our selling
+ * price, never in cart or checkout, and not visible to others unless the owner shares "My own prices".
  */
 function ManualPrice({ slot, card, binderId, dex, onSaved }: { slot: Slot; card: CardInfo; binderId: string; dex: DexEntry[] | null; onSaved: (patch: Partial<Slot>, persisted: boolean) => void }) {
   const { t, lang } = useI18n();
+  const admin = useIsAdmin();
   const toInput = (c: number | null | undefined) => (c == null ? "" : (c / 100).toFixed(2).replace(".", lang === "en" ? "." : ","));
   const [val, setVal] = useState(toInput(slot.manual_price_cents));
+  const [max, setMax] = useState(toInput(slot.max_price_cents));
+  const [qty, setQty] = useState(slot.want_qty ? String(slot.want_qty) : "");
+  const [pct, setPct] = useState(slot.percent != null ? String(slot.percent).replace(".", lang === "en" ? "." : ",") : "");
+  const [cur, setCur] = useState<Currency>(slot.manual_currency ?? "EUR");
   const [note, setNote] = useState(slot.manual_note ?? "");
   const [link, setLink] = useState(slot.cm_url ?? "");
+  const [shared, setShared] = useState<string | null>(null); // admin-verified link for this printing
+  const [forAll, setForAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const cm = cardmarketLink(card, slot.cm_url, dex);
-  const parse = (v: string): number | null | "bad" => {
-    const x = v.trim().replace(/\s|€/g, "").replace(",", ".");
-    if (!x) return null;
-    if (!/^\d{1,7}(\.\d{1,2})?$/.test(x)) return "bad";
-    return Math.round(Number(x) * 100);
-  };
-  const store = async (cents: number | null, n: string, l: string) => {
+  useEffect(() => { if (supabase) fetchMarketLink(supabase, card.id, slot.variant).then(setShared); }, [card.id, slot.variant]);
+  const cm = cardmarketLink(card, slot.cm_url || shared, dex);
+  const more = !!(slot.max_price_cents != null || slot.want_qty || slot.percent != null || slot.manual_note || slot.cm_url);
+  const store = async () => {
     if (!supabase || busy) return;
+    const price = parseMoney(val), maxP = parseMoney(max);
+    if (price === "bad" || maxP === "bad") return setMsg({ kind: "error", text: t("bnd.myPriceBad") });
+    const q = qty.trim() ? Number(qty) : null;
+    if (q != null && (!Number.isInteger(q) || q < 1 || q > 999)) return setMsg({ kind: "error", text: t("bnd.qtyBad") });
+    const pc = pct.trim() ? Number(pct.trim().replace("%", "").replace(",", ".")) : null;
+    if (pc != null && (!Number.isFinite(pc) || Math.abs(pc) > 1000)) return setMsg({ kind: "error", text: t("bnd.percentBad") });
+    const l = link.trim();
     if (l && !isCardmarketUrl(l)) return setMsg({ kind: "error", text: t("bnd.cmLinkBad") });
     setBusy(true);
     setMsg(null);
     try {
-      const persisted = await saveSlotPrice(supabase, binderId, slot.uid, cents, n, l);
-      const patch: Partial<Slot> = { manual_price_cents: cents, manual_at: cents == null ? null : new Date().toISOString(), manual_note: n.trim() || null, cm_url: l || null };
-      onSaved(patch, persisted);
-      setMsg({ kind: "ok", text: persisted ? (cents == null ? t("bnd.myPriceRemoved") : t("bnd.myPriceSaved")) : t("bnd.myPriceWithSave") });
+      const v: SlotDetails = { manual_price_cents: price, max_price_cents: maxP, want_qty: q, percent: pc == null ? null : Math.round(pc * 100) / 100, manual_currency: cur, manual_note: note.trim() || null, cm_url: l || null };
+      const persisted = await saveSlotDetails(supabase, binderId, slot.uid, v);
+      if (admin && forAll && l) await saveMarketLink(supabase, card.id, slot.variant, l).then(() => setShared(l));
+      onSaved({ ...v, manual_at: price == null && maxP == null ? null : new Date().toISOString() }, persisted);
+      setMsg({ kind: "ok", text: persisted ? (price == null && maxP == null ? t("bnd.myPriceRemoved") : t("bnd.myPriceSaved")) : t("bnd.myPriceWithSave") });
     } catch (e) {
-      setMsg({ kind: "error", text: /bad price/.test(String((e as Error).message)) ? t("bnd.myPriceBad") : /function|schema cache/.test(String((e as Error).message)) ? t("bnd.needsUpdate") : t("bnd.myPriceError") });
+      const m = String((e as Error).message);
+      setMsg({ kind: "error", text: /bad price/.test(m) ? t("bnd.myPriceBad") : /needs update|function|schema cache/.test(m) ? t("bnd.needsUpdate") : t("bnd.myPriceError") });
     } finally {
       setBusy(false);
     }
   };
-  const save = () => {
-    const c = parse(val);
-    if (c === "bad") return setMsg({ kind: "error", text: t("bnd.myPriceBad") });
-    void store(c, note, link.trim());
-  };
+  const clear = () => { setVal(""); setMax(""); };
+  const money = (label: string, value: string, set: (v: string) => void) => (
+    <label className="relative block text-[12px] text-muted">{label}
+      <input inputMode="decimal" value={value} onChange={(e) => set(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void store()} placeholder="0,00" aria-invalid={parseMoney(value) === "bad"}
+        className="mt-1 h-10 w-full rounded-[8px] border border-line bg-surface pl-3 pr-12 text-[15px] font-semibold tabular-nums text-ink aria-[invalid=true]:border-sale" />
+      <span className="pointer-events-none absolute bottom-2.5 right-3 text-[12px] text-muted">{cur}</span>
+    </label>
+  );
   return (
     <div className="mt-3 rounded-[10px] border border-line p-3 text-[13.5px]">
       <p className="flex items-center gap-1.5 font-semibold"><LuTag className="size-4 text-accent" />{t("bnd.myPrice")}</p>
       <p className="mt-0.5 text-[12px] text-muted">{t("bnd.myPriceHint")}</p>
-      <div className="mt-2 flex gap-2">
-        <label className="relative flex-1">
-          <span className="sr-only">{t("bnd.myPrice")}</span>
-          <input inputMode="decimal" value={val} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} placeholder="0,00" aria-invalid={parse(val) === "bad"}
-            className="h-10 w-full rounded-[8px] border border-line bg-surface pl-3 pr-9 text-[15px] font-semibold tabular-nums" />
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted">€</span>
-        </label>
-        <button onClick={save} disabled={busy} className={button({ size: "sm" })}>{busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuSave className="size-4" />}{t("bnd.save")}</button>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        {money(t("bnd.myPrice"), val, setVal)}
+        {money(t("bnd.maxPrice"), max, setMax)}
       </div>
       {slot.manual_at && <p className="mt-1 text-[12px] text-muted">{t("bnd.myPriceRecorded", { date: new Date(slot.manual_at).toLocaleDateString(lang === "en" ? "en-GB" : lang) })}</p>}
-      <details className="mt-2">
+      <details className="mt-2" open={more}>
         <summary className="cursor-pointer text-[12.5px] font-semibold text-muted">{t("bnd.myPriceMore")}</summary>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          <label className="block text-[12px] text-muted">{t("bnd.wantQty")}
+            <input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/[^\d]/g, ""))} className="mt-1 h-9 w-full rounded-[8px] border border-line bg-surface px-2.5 text-[13.5px] text-ink" />
+          </label>
+          <label className="block text-[12px] text-muted">{t("bnd.percent")}
+            <input inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} placeholder="%" className="mt-1 h-9 w-full rounded-[8px] border border-line bg-surface px-2.5 text-[13.5px] text-ink" />
+          </label>
+          <label className="block text-[12px] text-muted">{t("bnd.currency")}
+            <select value={cur} onChange={(e) => setCur(e.target.value as Currency)} className="mt-1 h-9 w-full rounded-[8px] border border-line bg-surface px-1.5 text-[13.5px] text-ink">
+              {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </label>
+        </div>
+        <p className="mt-1 text-[11.5px] text-muted">{t("bnd.percentHint")}</p>
         <label className="mt-2 block text-[12px] text-muted">{t("bnd.myNote")}
           <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} className="mt-1 h-9 w-full rounded-[8px] border border-line bg-surface px-2.5 text-[13.5px] text-ink" />
         </label>
         <label className="mt-2 block text-[12px] text-muted">{t("bnd.cmLink")}
           <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.cardmarket.com/…" className="mt-1 h-9 w-full rounded-[8px] border border-line bg-surface px-2.5 text-[13px] text-ink" />
         </label>
+        {admin && link.trim() && (
+          <label className="mt-1.5 flex items-center gap-2 text-[12px]"><input type="checkbox" checked={forAll} onChange={(e) => setForAll(e.target.checked)} className="size-4 accent-[var(--color-brand)]" />{t("bnd.cmForAll")}</label>
+        )}
       </details>
       <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button onClick={() => void store()} disabled={busy} className={button({ size: "sm" })}>{busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuSave className="size-4" />}{t("bnd.save")}</button>
         <a href={cm.url} target="_blank" rel="noopener noreferrer" className={button({ variant: "outline", size: "sm" })}>
           <LuExternalLink className="size-4" />{cm.exact ? t("bnd.cmView") : t("bnd.cmSearch")}
         </a>
-        {slot.manual_price_cents != null && <button onClick={() => { setVal(""); void store(null, note, link.trim()); }} disabled={busy} className="text-[12.5px] font-semibold text-sale hover:underline">{t("bnd.myPriceRemove")}</button>}
+        {(slot.manual_price_cents != null || slot.max_price_cents != null) && <button onClick={clear} disabled={busy} className="text-[12.5px] font-semibold text-sale hover:underline">{t("bnd.myPriceRemove")}</button>}
       </div>
-      {!cm.exact && <p className="mt-1 text-[11.5px] text-muted">{t("bnd.cmSearchNote")}</p>}
+      {!cm.exact && <p className="mt-1 text-[11.5px] text-muted">{t("bnd.cmSearchNote2", { set: card.set_name, num: `${card.number ?? "?"}${card.set_total ? `/${card.set_total}` : ""}` })}</p>}
       {msg && <p role="status" className={cn("mt-2 text-[12.5px]", msg.kind === "ok" ? "text-ok" : "text-sale")}>{msg.text}</p>}
     </div>
   );
+}
+
+/** "35", "35,50", "€12.50", "1.250,00 €", "1,250.00" → cents; "" → null; anything else → "bad". */
+function parseMoney(v: string): number | null | "bad" {
+  const n = parseAmount(v);
+  return n === undefined ? "bad" : n;
 }
 
 function CompactChoice({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
@@ -1147,7 +1194,7 @@ function MoveDialog({ d, sel, limits, curPage, preset, label, onClose, onApply }
       <p role="status" className={cn("mt-3 rounded-[8px] px-3 py-2 text-[13px]", plan.ok ? "bg-sunken" : "bg-sale/10 text-sale")}>
         {plan.ok
           ? <>{t("bnd.movePreview", { n: plan.count, shifted: plan.shifted, page: page + 1, pos: slot + 1 })}{plan.pagesAdded ? ` ${t("bnd.movePagesAdded", { n: plan.pagesAdded })}` : ""}{occupied && mode === "insert" && !plan.shifted ? "" : ""}</>
-          : t(`bnd.op.${plan.error}`, { cards: limits.binder_max_cards, pages: limits.binder_max_pages })}
+          : t(`bnd.op.${plan.error}`, { cards: maxCapacity(limits, d.slots), pages: limits.binder_max_pages })}
       </p>
     </Dialog>
   );

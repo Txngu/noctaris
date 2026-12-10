@@ -1,96 +1,196 @@
-import { useEffect, useState } from "react";
-import { LuTriangleAlert, LuCheck, LuLoaderCircle } from "react-icons/lu";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { LuTriangleAlert, LuCheck, LuLoaderCircle, LuRefreshCw, LuExternalLink, LuUpload } from "react-icons/lu";
 import { supabase } from "../../../lib/supabase";
 import { navigate } from "../../../lib/router";
-import { CONDITIONS } from "../../../data/types";
+import { CONDITIONS, GAMES } from "../../../data/types";
 import { CardImage } from "../../../components/ui/CardImage";
 import { button } from "../../../components/ui/Button";
-import { formatPrice } from "../../../lib/format";
+import { cn } from "../../../lib/cn";
+import { useI18n } from "../../../lib/i18n";
+import { displayCardName } from "../../../lib/displayName";
+import { loadSets, setLabel, suggestSet, type SetRow } from "./SealedSets";
 
 /** Old condition codes from before the MT · NM · EX · GD · LP · PL · PO scale. */
 export const LEGACY_CONDITIONS = ["MP", "HP", "DMG"];
 
-type Row = { id: string; name_de: string; sku: string | null; condition: string; set_name: string | null; card_number: string | null; images: string[] | null; stock: number; price_cents: number; status: string };
+/**
+ * Needs attention: every actionable data problem in one list (database function admin_issues, admins only).
+ * Issues are calculated from the data each time, so one disappears only when the problem itself is fixed –
+ * nothing can be "marked done" without fixing it.
+ */
+type Issue = { issue: string; game: string | null; category: string; item_id: string; name: string; set_name: string | null; detail: string | null; provider: string | null; detected_at: string; image: string | null };
 
-/** Number of products that need an admin decision (shown as a badge in the admin menu). */
+const ISSUES: Record<string, string> = {
+  legacy_condition: "Old condition code",
+  missing_product_image: "Missing product image",
+  unlinked_card: "Card not linked to the card database",
+  missing_set: "Sealed product without set",
+  missing_info: "Missing product information",
+  missing_set_logo: "Missing set logo",
+  unresolved_mapping: "Unresolved picture match",
+  incorrect_image: "Picture marked incorrect",
+  failed_sync: "Failed synchronisation",
+};
+const CATEGORIES: Record<string, string> = { single: "Single cards", sealed: "Sealed products", graded: "Graded cards", set: "Sets", accessory: "Accessories" };
+
+async function fetchIssues(): Promise<Issue[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc("admin_issues");
+  if (error) {
+    // Before shop15.sql: only the old-condition check exists.
+    if (/admin_issues|schema cache/.test(error.message)) {
+      const r = await supabase.from("products").select("id,game,kind,name_de,set_name,condition,images,updated_at").in("condition", LEGACY_CONDITIONS).limit(2000);
+      return ((r.data ?? []) as { id: string; game: string; kind: string; name_de: string; set_name: string | null; condition: string; images: string[] | null; updated_at: string }[])
+        .map((p) => ({ issue: "legacy_condition", game: p.game, category: p.kind === "single" ? "single" : p.kind === "graded" ? "graded" : "sealed", item_id: p.id, name: p.name_de, set_name: p.set_name, detail: `Condition ${p.condition}`, provider: null, detected_at: p.updated_at, image: p.images?.[0] ?? null }));
+    }
+    throw new Error(error.message);
+  }
+  return (data ?? []) as Issue[];
+}
+
+/** Number of open issues (badge in the admin menu). */
 export function useAttentionCount() {
   const [n, setN] = useState(0);
-  useEffect(() => {
-    supabase?.from("products").select("id", { count: "exact", head: true }).in("condition", LEGACY_CONDITIONS).then(({ count }) => setN(count ?? 0));
-  }, []);
+  useEffect(() => { fetchIssues().then((x) => setN(x.length)).catch(() => setN(0)); }, []);
   return n;
 }
 
-/** Banner shown on the admin start page while something needs attention. */
+/** Banner on the admin start page while something needs attention. */
 export function AttentionBanner() {
   const n = useAttentionCount();
   if (!n) return null;
   return (
     <button onClick={() => navigate("/admin?tab=attention")} className="flex w-full items-center gap-3 rounded-tile border border-sale/30 bg-sale/8 px-4 py-3 text-left text-[14px] font-semibold text-sale hover:bg-sale/12">
       <LuTriangleAlert className="size-5 shrink-0" />
-      <span>Admin attention needed: {n} product{n === 1 ? "" : "s"} still use an old condition (MP / HP / DMG). Click to fix.</span>
+      <span>{n} thing{n === 1 ? "" : "s"} need{n === 1 ? "s" : ""} attention (pictures, sets, product data …). Click to review.</span>
     </button>
   );
 }
 
-/** Products with an old condition code – pick the new condition and save, one by one. */
 export function Attention() {
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const { t } = useI18n();
+  const [rows, setRows] = useState<Issue[] | null>(null);
   const [err, setErr] = useState("");
-  const [pick, setPick] = useState<Record<string, string>>({});
+  const [game, setGame] = useState("");
+  const [cat, setCat] = useState("");
+  const [type, setType] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [done, setDone] = useState<Record<string, string>>({});
+  const [pick, setPick] = useState<Record<string, string>>({});
+  const [sets, setSets] = useState<SetRow[]>([]);
+  const [products, setProducts] = useState<Record<string, { name_en: string | null; name_de: string; game: string; set_code: string | null }>>({});
 
-  useEffect(() => {
-    supabase?.from("products").select("id,name_de,sku,condition,set_name,card_number,images,stock,price_cents,status").in("condition", LEGACY_CONDITIONS).order("name_de").limit(2000)
-      .then(({ data, error }) => (error ? setErr(error.message) : setRows(data as Row[])));
+  const load = useCallback(() => {
+    setErr("");
+    fetchIssues().then(setRows).catch((e: Error) => setErr(e.message));
   }, []);
+  useEffect(() => { load(); }, [load]);
 
-  const save = async (r: Row) => {
-    const c = pick[r.id];
-    if (!supabase || !c) return;
-    setBusy(r.id);
-    const { error } = await supabase.from("products").update({ condition: c, updated_at: new Date().toISOString() }).eq("id", r.id);
+  // Set suggestions for sealed products without set (loaded once, only when such issues exist).
+  const sealedIds = useMemo(() => (rows ?? []).filter((r) => r.issue === "missing_set").map((r) => r.item_id), [rows]);
+  useEffect(() => {
+    if (!supabase || !sealedIds.length) return;
+    supabase.from("products").select("id,name_en,name_de,game,set_code").in("id", sealedIds.slice(0, 500)).then(({ data }) =>
+      setProducts(Object.fromEntries(((data ?? []) as { id: string; name_en: string | null; name_de: string; game: string; set_code: string | null }[]).map((p) => [p.id, p]))));
+    loadSets([...new Set((rows ?? []).filter((r) => r.issue === "missing_set").map((r) => r.game ?? ""))].filter(Boolean)).then(setSets).catch(() => undefined);
+  }, [sealedIds, rows]);
+
+  const shown = useMemo(() => (rows ?? []).filter((r) => (!game || r.game === game) && (!cat || r.category === cat) && (!type || r.issue === type)), [rows, game, cat, type]);
+  const countBy = (k: keyof Issue, v: string) => (rows ?? []).filter((r) => r[k] === v && (k === "game" || !game || r.game === game) && (k === "category" || !cat || r.category === cat) && (k === "issue" || !type || r.issue === type)).length;
+
+  const act = async (key: string, fn: () => PromiseLike<{ error: { message: string } | null }>) => {
+    setBusy(key);
+    const { error } = await fn();
     setBusy(null);
     if (error) return setErr(error.message);
-    setDone((d) => ({ ...d, [r.id]: c }));
+    load(); // the issue disappears only if the data is now right
+  };
+  const openProduct = (id: string) => navigate(`/admin?tab=products&open=${encodeURIComponent(id)}&back=${encodeURIComponent("/admin?tab=attention")}`);
+
+  const actions = (r: Issue) => {
+    const k = `${r.issue}-${r.item_id}`;
+    switch (r.issue) {
+      case "legacy_condition":
+        return (<>
+          <select value={pick[k] ?? ""} onChange={(e) => setPick((p) => ({ ...p, [k]: e.target.value }))} aria-label={`New condition for ${r.name}`} className="h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px]">
+            <option value="">New condition …</option>{CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <button disabled={!pick[k] || busy === k} onClick={() => act(k, () => supabase!.from("products").update({ condition: pick[k], updated_at: new Date().toISOString() }).eq("id", r.item_id))} className={button({ size: "sm" })}>
+            {busy === k ? <LuLoaderCircle className="size-4 animate-spin" /> : "Save"}</button>
+        </>);
+      case "missing_set": {
+        const p = products[r.item_id];
+        const sug = p ? suggestSet(p, sets) : null;
+        const own = sets.filter((s) => s.game === r.game);
+        return (<>
+          <select value={pick[k] ?? sug?.name ?? ""} onChange={(e) => setPick((x) => ({ ...x, [k]: e.target.value }))} aria-label={`Set for ${r.name}`} className="h-9 max-w-[260px] rounded-[8px] border border-line bg-surface px-2 text-[13px]">
+            <option value="">Choose set …</option>{own.map((s) => <option key={s.id} value={s.region === "as" ? s.name_noctaris || s.name : s.name}>{setLabel(s)}</option>)}
+          </select>
+          {sug && !pick[k] && <span className={cn("text-[12px]", sug.sure ? "text-ok" : "text-low")}>Suggested: {sug.why}</span>}
+          <button disabled={!(pick[k] ?? sug?.name) || busy === k} onClick={() => act(k, () => supabase!.from("products").update({ set_name: pick[k] ?? sug!.name, updated_at: new Date().toISOString() }).eq("id", r.item_id))} className={button({ size: "sm" })}>
+            {busy === k ? <LuLoaderCircle className="size-4 animate-spin" /> : "Save"}</button>
+        </>);
+      }
+      case "missing_product_image": case "unlinked_card": case "missing_info":
+        return (<>
+          <button onClick={() => openProduct(r.item_id)} className={button({ variant: "outline", size: "sm" })}><LuExternalLink className="size-4" />Open product</button>
+          {r.issue === "missing_product_image" && <button onClick={() => navigate("/admin?tab=images")} className={button({ variant: "ghost", size: "sm" })}><LuUpload className="size-4" />Upload picture</button>}
+        </>);
+      case "missing_set_logo":
+        return <button onClick={() => navigate("/admin?tab=setimages")} className={button({ variant: "outline", size: "sm" })}><LuUpload className="size-4" />Upload logo</button>;
+      case "unresolved_mapping": case "incorrect_image":
+        return (<>
+          <button onClick={() => navigate("/admin?tab=pictures")} className={button({ variant: "outline", size: "sm" })}><LuExternalLink className="size-4" />Review</button>
+          <button disabled={busy === k} onClick={() => act(k, () => supabase!.rpc("image_retry", { p_map: Number(r.item_id) }))} className={button({ variant: "ghost", size: "sm" })}>
+            {busy === k ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuRefreshCw className="size-4" />}Retry next run</button>
+          <button onClick={() => navigate("/admin?tab=images")} className={button({ variant: "ghost", size: "sm" })}><LuUpload className="size-4" />Upload</button>
+        </>);
+      case "failed_sync":
+        return <a href="https://github.com/txngu/noctaris/actions" target="_blank" rel="noopener noreferrer" className={button({ variant: "outline", size: "sm" })}><LuExternalLink className="size-4" />Open GitHub Actions</a>;
+      default:
+        return null;
+    }
   };
 
-  const open = (rows ?? []).filter((r) => !done[r.id]);
+  const sel = (label: string, value: string, set: (v: string) => void, opts: [string, string][], key: keyof Issue) => (
+    <label className="block text-[12.5px] font-semibold text-muted">{label}
+      <select value={value} onChange={(e) => set(e.target.value)} className="mt-1 block h-10 w-full rounded-[8px] border border-line bg-surface px-2 text-[13.5px] font-normal text-ink">
+        <option value="">All ({(rows ?? []).filter((r) => (key === "game" || !game || r.game === game) && (key === "category" || !cat || r.category === cat) && (key === "issue" || !type || r.issue === type)).length})</option>
+        {opts.map(([v, l]) => <option key={v} value={v}>{l} ({countBy(key, v)})</option>)}
+      </select>
+    </label>
+  );
 
   return (
     <div className="space-y-5">
       <header>
         <h1 className="flex items-center gap-2 text-[24px] font-extrabold tracking-tight"><LuTriangleAlert className="size-6 text-sale" /> Needs attention</h1>
-        <p className="mt-1 text-[14px] text-muted">
-          These products still use an old condition (MP, HP or DMG) that is not on the new scale MT · NM · EX · GD · LP · PL · PO. Look at the card and pick the right new condition. Nothing is changed automatically.
-        </p>
+        <p className="mt-1 text-[14px] text-muted">Everything that needs an admin decision: pictures, sets, product data and failed runs. Combine the filters (e.g. Pokémon → Sealed products → Missing product image). An issue disappears only once it is really fixed.</p>
       </header>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {sel("Game", game, setGame, GAMES.map((g) => [g, t(`games.${g}`)]), "game")}
+        {sel("Category", cat, setCat, Object.entries(CATEGORIES), "category")}
+        {sel("Issue", type, setType, Object.entries(ISSUES), "issue")}
+      </div>
       {err && <p className="rounded-[8px] bg-sale/10 px-3 py-2 text-[13.5px] text-sale">{err}</p>}
-      {!rows ? <div className="h-40 animate-pulse rounded-tile bg-sunken" /> : !open.length ? (
-        <p className="flex items-center gap-2 rounded-tile border border-line bg-surface p-5 text-[15px] font-semibold text-ok shadow-tile"><LuCheck className="size-5" /> Nothing to do – all products use the new conditions.</p>
+      {!rows ? <div className="h-40 animate-pulse rounded-tile bg-sunken" /> : !shown.length ? (
+        <p className="flex items-center gap-2 rounded-tile border border-line bg-surface p-5 text-[15px] font-semibold text-ok shadow-tile"><LuCheck className="size-5" /> Nothing to do{game || cat || type ? " for these filters" : ""}.</p>
       ) : (
         <ul className="divide-y divide-line rounded-tile border border-line bg-surface shadow-tile">
-          {open.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13.5px]">
-              <CardImage src={r.images?.[0]} alt="" fit="cover" className="h-14 w-10 shrink-0 rounded" />
-              <span className="min-w-[180px] flex-1">
-                <span className="block font-bold">{r.name_de}</span>
-                <span className="block text-[12px] text-muted">{[r.set_name, r.card_number && `#${r.card_number}`, r.sku, `stock ${r.stock}`, formatPrice(r.price_cents, "de"), r.status].filter(Boolean).join(" · ")}</span>
+          {shown.slice(0, 500).map((r) => (
+            <li key={`${r.issue}-${r.item_id}`} className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13.5px]">
+              <CardImage src={r.image} alt="" fit="cover" className="h-14 w-10 shrink-0 rounded" />
+              <span className="min-w-[200px] flex-1">
+                <span className="block font-bold">{displayCardName(r.name)}</span>
+                <span className="block text-[12px] text-muted">
+                  {[ISSUES[r.issue] ?? r.issue, r.game ? t(`games.${r.game}`) : null, CATEGORIES[r.category], r.set_name, r.detail, r.provider, new Date(r.detected_at).toLocaleDateString()].filter(Boolean).join(" · ")}
+                </span>
               </span>
-              <span className="rounded-[6px] bg-sale/12 px-2 py-0.5 font-bold text-sale">{r.condition}</span>
-              <select value={pick[r.id] ?? ""} onChange={(e) => setPick((p) => ({ ...p, [r.id]: e.target.value }))} aria-label={`New condition for ${r.name_de}`} className="h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px]">
-                <option value="">New condition …</option>
-                {CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <button disabled={!pick[r.id] || busy === r.id} onClick={() => save(r)} className={button({ size: "sm" })}>
-                {busy === r.id ? <LuLoaderCircle className="size-4 animate-spin" /> : "Save"}
-              </button>
+              <span className="flex flex-wrap items-center gap-2">{actions(r)}</span>
             </li>
           ))}
+          {shown.length > 500 && <li className="px-4 py-3 text-[13px] text-muted">… {shown.length - 500} more – narrow the filters.</li>}
         </ul>
       )}
-      {Object.keys(done).length > 0 && <p className="text-[13px] font-semibold text-ok">{Object.keys(done).length} fixed.</p>}
     </div>
   );
 }

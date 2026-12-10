@@ -15,18 +15,15 @@ import { SetImages } from "./tools/SetImages";
 import { Featured } from "./tools/Featured";
 import { RestockMails } from "./tools/RestockMails";
 import { Attention, AttentionBanner, LEGACY_CONDITIONS, useAttentionCount } from "./tools/Attention";
-import { LuTriangleAlert, LuImage, LuImages, LuSparkle, LuLibrary, LuPalette } from "react-icons/lu";
-import { Design } from "./tools/Design";
+import { LuTriangleAlert, LuImage, LuImages, LuSparkle, LuLibrary } from "react-icons/lu";
 import { SetInventory } from "./tools/SetInventory";
-import { SealedSets, SetHint } from "./tools/SealedSets";
+import { SetHint } from "./tools/SealedSets";
 import { ImageProviders } from "./tools/ImageProviders";
 
 /** Admin pages that are not simple tables. */
 const PAGES = {
   inventory: { icon: LuBoxes, title: "Inventory", el: () => <div className="space-y-4"><AttentionBanner /><InventoryDashboard /></div> },
-  design: { icon: LuPalette, title: "Design", el: () => <Design /> },
   setstock: { icon: LuLibrary, title: "Inventory by set", el: () => <SetInventory /> },
-  sealedsets: { icon: LuPackage, title: "Sealed sets", el: () => <SealedSets /> },
   pictures: { icon: LuImages, title: "Card pictures", el: () => <ImageProviders /> },
   attention: { icon: LuTriangleAlert, title: "Needs attention", el: () => <Attention /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
@@ -432,7 +429,6 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "return_days", label: "Return period (days)", type: "number", required: true },
         { key: "singles_min_cents", label: "Single Cards list: minimum price", type: "money", required: true, help: "Cheaper single cards (bulk) are not shown in the normal Single Cards list. They stay in stock, can be found on the card pages and with the switch \"Show cheaper cards\"." },
         { key: "binder_max", label: "Binders per account", type: "number", required: true, help: "Free accounts. Existing binders are never deleted when you lower this." },
-        { key: "binder_max_cards", label: "Cards per binder", type: "number", required: true },
         { key: "binder_max_pages", label: "Pages per binder", type: "number", required: true },
       ],
     },

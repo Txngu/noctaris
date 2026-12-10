@@ -9,7 +9,7 @@ import { Link, navigate } from "../../lib/router";
 import { cn } from "../../lib/cn";
 import { findPokemon } from "../../data/binders";
 import {
-  colorCss, newUid, DEFAULT_OPTS, VARIANTS, createBinder3, deleteBinder3, fetchLimits, fetchMyBinders3, fetchPokemonCards3, fetchSetCards3, fetchSets3, saveBinder, saveErrorKey, variantsOf,
+  colorCss, maxCapacity, newUid, DEFAULT_OPTS, VARIANTS, createBinder3, deleteBinder3, fetchLimits, fetchMyBinders3, fetchPokemonCards3, fetchSetCards3, fetchSets3, saveBinder, saveErrorKey, variantsOf,
   type BinderSummary, type CardInfo, type Draft, type Limits, type SetRow3, type Variant,
 } from "../../data/binder3";
 import * as Ops from "../../data/binderOps";
@@ -18,6 +18,7 @@ import { PageHero } from "../../components/layout/PageHero";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink, button } from "../../components/ui/Button";
 import { Confirm, Dialog, useRelTime } from "./ui";
+import { displaySetName } from "../../lib/displayName";
 
 const field = "h-10 w-full rounded-[8px] border border-line bg-surface px-3 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10";
 
@@ -55,7 +56,7 @@ export function Binders() {
       <PageHero crumbs={crumbs} titleA={t("bnd.titleA")} titleB={t("bnd.titleB")} text={t("bnd.listIntro")} />
       <div className="container-x py-8">
         <div className="mb-5 flex flex-wrap items-center gap-3">
-          {list && limits && <p className="text-[14px] text-muted"><b className="text-ink">{list.length}</b> / {limits.binder_max} {t("bnd.bindersWord")} · {t("bnd.limitNote", { cards: limits.binder_max_cards, pages: limits.binder_max_pages })}</p>}
+          {list && limits && <p className="text-[14px] text-muted"><b className="text-ink">{list.length}</b> / {limits.binder_max} {t("bnd.bindersWord")} · {t("bnd.limitNote", { cards: maxCapacity(limits, 36).toLocaleString(), pages: limits.binder_max_pages })}</p>}
           <button disabled={!list || atLimit} onClick={() => setCreating(true)} className={cn(button(), "ml-auto")}><LuPlus className="size-4" />{t("bnd.create")}</button>
         </div>
         {atLimit && <p className="mb-4 rounded-[10px] bg-sunken px-4 py-3 text-[13.5px] text-muted">{t("bnd.atLimit", { n: limits!.binder_max })}</p>}
@@ -208,8 +209,11 @@ function CreateBinder({ limits, onClose, onDone }: { limits: Limits; onClose: ()
   const setList = useMemo(() => (sets ?? []).filter((s) => !sq.trim() || [s.name, s.name_noctaris ?? "", s.code ?? ""].some((v) => v.toLowerCase().includes(sq.trim().toLowerCase()))).slice(0, 60), [sets, sq]);
   const plan = useMemo(() => Ops.planSet(cards ?? [], variants), [cards, variants]);
   const counts = useMemo(() => Object.fromEntries(VARIANTS.map((v) => [v, (cards ?? []).filter((c) => variantsOf(c).includes(v)).length])) as Record<Variant, number>, [cards]);
-  const pages = Math.max(1, Math.ceil(plan.copies.length / 9));
-  const tooBig = plan.copies.length > limits.binder_max_cards || pages > limits.binder_max_pages;
+  // 3×3 pages by default; a set too big for 100 such pages gets the smallest larger layout that fits (6×6 holds 3,600).
+  const grid = ([[3, 9], [4, 12], [4, 16], [5, 20], [5, 25], [6, 36]] as const).find(([, per]) => Math.ceil(plan.copies.length / per) <= limits.binder_max_pages) ?? [6, 36];
+  const [gridCols, gridSlots] = grid;
+  const pages = Math.max(1, Math.ceil(plan.copies.length / gridSlots));
+  const tooBig = plan.copies.length > maxCapacity(limits, gridSlots) || pages > limits.binder_max_pages;
 
   const create = async () => {
     if (!supabase || busy) return;
@@ -219,7 +223,7 @@ function CreateBinder({ limits, onClose, onDone }: { limits: Limits; onClose: ()
       const b = await createBinder3(supabase, { name: name.trim(), description: desc.trim(), kind });
       if (kind !== "custom") {
         const draft: Draft = {
-          name: name.trim(), description: desc.trim(), color: "theme", cols: 3, slots: 9, pages, options: DEFAULT_OPTS, page_meta: [],
+          name: name.trim(), description: desc.trim(), color: "theme", cols: gridCols, slots: gridSlots, pages, options: DEFAULT_OPTS, page_meta: [],
           items: plan.copies.map((c, i) => ({ pos: i, uid: newUid(), card_id: c.card.id, variant: c.variant, lang: lng, missing: false, flipped: false, locked: false })),
         };
         try {
@@ -292,7 +296,7 @@ function CreateBinder({ limits, onClose, onDone }: { limits: Limits; onClose: ()
                 {setList.map((s) => (
                   <li key={s.id}><button onClick={() => setSet(s)} aria-pressed={set?.id === s.id} className={cn("flex w-full items-center gap-3 px-3 py-2 text-left text-[13.5px] hover:bg-sunken", set?.id === s.id && "bg-tint/50")}>
                     <span className="grid h-7 w-12 shrink-0 place-items-center">{s.logo_url && <img src={s.logo_url} alt="" className="max-h-7 max-w-12 object-contain" />}</span>
-                    <span className="min-w-0 flex-1 truncate font-semibold">{s.name_noctaris ?? s.name}</span>
+                    <span className="min-w-0 flex-1 truncate font-semibold">{displaySetName(s)}</span>
                     <span className="shrink-0 text-[12px] text-muted">{s.series} · {s.release_date?.slice(0, 4)}</span>
                   </button></li>
                 ))}
@@ -331,17 +335,17 @@ function CreateBinder({ limits, onClose, onDone }: { limits: Limits; onClose: ()
       )}
       {step === "review" && (
         <div className="space-y-3">
-          <p className="text-[14px]"><b>{name}</b> – {kind === "set" ? set?.name_noctaris ?? set?.name : dex?.name} ({t(`bnd.lang.${lng}`)})</p>
+          <p className="text-[14px]"><b>{name}</b> – {kind === "set" ? displaySetName(set) : dex?.name} ({t(`bnd.lang.${lng}`)})</p>
           <dl className="grid grid-cols-3 gap-2 text-center text-[12.5px]">
             <div className="rounded-[8px] bg-sunken py-2"><dt className="text-muted">{t("bnd.cardsSelected")}</dt><dd className="text-[18px] font-bold">{plan.copies.length}</dd></div>
-            <div className="rounded-[8px] bg-sunken py-2"><dt className="text-muted">{t("bnd.pagesWordCap")}</dt><dd className="text-[18px] font-bold">{pages}</dd></div>
+            <div className="rounded-[8px] bg-sunken py-2"><dt className="text-muted">{t("bnd.pagesWordCap")}</dt><dd className="text-[18px] font-bold">{pages} <span className="text-[12px] font-semibold text-muted">({gridCols}×{gridSlots / gridCols})</span></dd></div>
             <div className="rounded-[8px] bg-sunken py-2"><dt className="text-muted">{t("bnd.variants")}</dt><dd className="text-[13px] font-bold">{variants.map((v) => t(`bnd.var.${v}`)).join(", ")}</dd></div>
           </dl>
           <ul className="grid max-h-[220px] grid-cols-6 gap-1.5 overflow-y-auto sm:grid-cols-9">
             {plan.copies.slice(0, 90).map((c, i) => <li key={i}><CardImage src={c.card.image_small} alt={c.card.name} fit="cover" className="aspect-[63/88] w-full rounded-[3px]" /></li>)}
           </ul>
           {plan.copies.length > 90 && <p className="text-[12px] text-muted">{t("bnd.andMore", { n: plan.copies.length - 90 })}</p>}
-          {tooBig && <p className="rounded-[9px] bg-sale/10 p-3 text-[13px] text-sale">{t("bnd.overLimit", { cards: limits.binder_max_cards, pages: limits.binder_max_pages })}</p>}
+          {tooBig && <p className="rounded-[9px] bg-sale/10 p-3 text-[13px] text-sale">{t("bnd.overLimit", { cards: maxCapacity(limits, 36).toLocaleString(), pages: limits.binder_max_pages })}</p>}
           <p className="text-[12.5px] text-muted">{t("bnd.createReviewHint")}</p>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LuArrowRight, LuSlidersHorizontal, LuX, LuFilter, LuSearch } from "react-icons/lu";
 import { useI18n, pick } from "../../lib/i18n";
 import { useQuery } from "../../data/useQuery";
@@ -54,31 +54,60 @@ function availKey(p: Product): Avail | null {
   return a === "in_stock" || a === "low" ? "in_stock" : a === "preorder" ? "preorder" : a === "coming_soon" ? "coming_soon" : null;
 }
 
+/** Where "back to results" on a product page leads (last product list or search the visitor used). */
+export const RETURN_KEY = "noc-return";
+
 export function Listing({ config }: { config: ListingConfig }) {
   const { t, lang } = useI18n();
   const q = useQuery(`scope-${scopeKey(config.scope)}`, (db) => fetchScope(db, config.scope));
   const all = q.status === "ok" ? q.data : [];
 
   const maxPrice = useMemo(() => Math.max(10, Math.ceil(Math.max(0, ...all.map((p) => p.price_cents)) / 100)), [all]);
-  const [price, setPrice] = useState<[number, number]>([0, 0]);
-  const [sets, setSets] = useState<string[]>([]);
-  const [kinds, setKinds] = useState<string[]>(config.initialKinds ?? []);
-  const [langs, setLangs] = useState<string[]>([]);
-  const [brands, setBrands] = useState<string[]>([]);
-  const [search, setSearch] = useState("");
-  const [games, setGames] = useState<string[]>([]);
-  const [avail, setAvail] = useState<Avail[]>([]);
-  const [graders, setGraders] = useState<string[]>([]);
-  const [grades, setGrades] = useState<string[]>([]);
-  const [sort, setSort] = useState<Sort>("best");
-  const [page, setPage] = useState(1);
+  // Filters, sorting, page and scroll position are remembered per list (this browser tab only), so "back" from a
+  // product returns to exactly the same results.
+  const listKey = `noc-list:${window.location.hash.slice(1)}`;
+  const saved = useMemo(() => { try { return JSON.parse(sessionStorage.getItem(listKey) ?? "null") as Record<string, unknown> | null; } catch { return null; } }, [listKey]);
+  const init = <T,>(k: string, d: T): T => (saved && k in saved ? (saved[k] as T) : d);
+  const [price, setPrice] = useState<[number, number]>(init("price", [0, 0]));
+  const [sets, setSets] = useState<string[]>(init("sets", []));
+  const [kinds, setKinds] = useState<string[]>(init("kinds", config.initialKinds ?? []));
+  const [langs, setLangs] = useState<string[]>(init("langs", []));
+  const [brands, setBrands] = useState<string[]>(init("brands", []));
+  const [search, setSearch] = useState(init("search", ""));
+  const [games, setGames] = useState<string[]>(init("games", []));
+  const [avail, setAvail] = useState<Avail[]>(init("avail", []));
+  const [graders, setGraders] = useState<string[]>(init("graders", []));
+  const [grades, setGrades] = useState<string[]>(init("grades", []));
+  const [sort, setSort] = useState<Sort>(init("sort", "best"));
+  const [page, setPage] = useState(init("page", 1));
+  useEffect(() => {
+    if (q.status !== "ok") return; // remember only real choices, not the state while loading
+    try {
+      sessionStorage.setItem(listKey, JSON.stringify({ price, priceOn: price[1] > 0 && (price[0] > 0 || price[1] < maxPrice), sets, kinds, langs, brands, search, games, avail, graders, grades, sort, page }));
+      sessionStorage.setItem(RETURN_KEY, JSON.stringify({ to: window.location.hash.slice(1), title: document.title }));
+    } catch { /* storage full / private mode */ }
+  }, [q.status, maxPrice, listKey, price, sets, kinds, langs, brands, search, games, avail, graders, grades, sort, page]);
+  useEffect(() => {
+    const sk = `noc-scroll:${window.location.hash}`;
+    const y = Number(sessionStorage.getItem(sk) ?? 0);
+    if (y > 0 && q.status === "ok") window.setTimeout(() => window.scrollTo(0, y), 60);
+    let tm = 0;
+    const save = () => { window.clearTimeout(tm); tm = window.setTimeout(() => { try { sessionStorage.setItem(sk, String(window.scrollY)); } catch { /* ignore */ } }, 150); };
+    window.addEventListener("scroll", save, { passive: true });
+    return () => { window.clearTimeout(tm); window.removeEventListener("scroll", save); };
+  }, [q.status]);
   const [drawer, setDrawer] = useState(false);
 
-  useEffect(() => setPrice([0, maxPrice]), [maxPrice]);
-  useEffect(() => setPage(1), [price, sets, kinds, games, avail, sort, langs, brands, search, graders, grades]);
+  // A remembered price range is kept; otherwise the slider spans all prices once they are known.
+  const keepPrice = useRef(Array.isArray(saved?.price) && (saved!.price as number[])[1] > 0 && saved?.priceOn === true);
+  useEffect(() => { setPrice((cur) => (keepPrice.current && cur[1] <= maxPrice ? cur : [0, maxPrice])); keepPrice.current = false; }, [maxPrice]);
+  const priceActive = price[1] > 0 && (price[0] > 0 || price[1] < maxPrice);
+  // Back to page 1 only when a filter really changes (not when the remembered list is restored).
+  const filterSig = JSON.stringify([priceActive ? price : null, sets, kinds, games, avail, sort, langs, brands, search, graders, grades]);
+  const lastSig = useRef(filterSig);
+  useEffect(() => { if (lastSig.current !== filterSig) { lastSig.current = filterSig; setPage(1); } }, [filterSig]);
 
   const toggle = <T,>(list: T[], set: (v: T[]) => void) => (v: T) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const priceActive = price[1] > 0 && (price[0] > 0 || price[1] < maxPrice);
   const reset = () => {
     setPrice([0, maxPrice]);
     setSets([]);

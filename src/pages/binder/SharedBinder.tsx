@@ -11,9 +11,10 @@ import { CardImage } from "../../components/ui/CardImage";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink } from "../../components/ui/Button";
 import { colorCss, fetchShared, pageOf, priceKey, type CardInfo, type SharedBinder as Shared } from "../../data/binder3";
-import { dexIdsFor, latinName, makeMatcher, usePokedex } from "../../data/pokedex";
+import { dexIdsFor, makeMatcher, usePokedex } from "../../data/pokedex";
 import { Dialog } from "./ui";
 import { rarityLabel } from "../../data/jpEras";
+import { displayCardName } from "../../lib/displayName";
 
 function useWide() {
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
@@ -70,7 +71,7 @@ export function SharedBinder({ token }: { token: string }) {
   const hits = match ? b.items.filter((x) => { const c = cards.get(x.card_id); return !!c && (match(c.name, ...Object.values(c.names ?? {}), c.set_name, c.set_code, c.number) || (c.details?.dex_id ?? []).some((n) => ids.has(n))); }).slice(0, 60) : [];
   const openSlot = open != null ? b.items.find((x) => x.pos === open) : null;
   const openCard = openSlot ? cards.get(openSlot.card_id) : null;
-  const nameOf = (c: CardInfo) => latinName(c.names?.[lang] ?? c.name, dex);
+  const nameOf = (c: CardInfo) => displayCardName(c.names?.[lang] ?? c.name, dex);
 
   return (
     <div className="min-h-[70vh] bg-night pb-10 text-white">

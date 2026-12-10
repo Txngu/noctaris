@@ -382,7 +382,14 @@ export function ProductPage({ slug }: { slug: string }) {
   ];
 
   // Came from Single cards → offer the exact same result list again (filters, page, scroll position).
-  const singlesBack = p.kind === "single" ? (() => { try { return sessionStorage.getItem(SINGLES_RETURN_KEY); } catch { return null; } })() : null;
+  // Any product list (single cards, sealed, graded, a game page, search) → back to exactly that list.
+  const singlesBack = (() => {
+    try {
+      const r = JSON.parse(sessionStorage.getItem("noc-return") ?? "null") as { to?: string } | null;
+      const to = r?.to ?? (p.kind === "single" ? sessionStorage.getItem(SINGLES_RETURN_KEY) : null);
+      return to && to.startsWith("/") && !to.startsWith("/produkt/") ? to : null;
+    } catch { return null; }
+  })();
 
   return (
     <>

@@ -17,7 +17,7 @@ export function useBinderEditor(id: string) {
   const [draft, setDraftState] = useState<Draft | null>(null);
   const [version, setVersion] = useState(0);
   const [cards, setCards] = useState<Map<number, CardInfo>>(new Map());
-  const [limits, setLimits] = useState<Limits>({ binder_max: 3, binder_max_cards: 500, binder_max_pages: 100 });
+  const [limits, setLimits] = useState<Limits>({ binder_max: 3, binder_max_cards: 3600, binder_max_pages: 100 });
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [status, setStatus] = useState<"loading" | "ok" | "missing" | "error">("loading");
   const [saving, setSaving] = useState(false);

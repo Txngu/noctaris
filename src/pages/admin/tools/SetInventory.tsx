@@ -11,6 +11,7 @@ import { LangFlag, cardLanguages } from "../../../components/ui/LangFlag";
 import { CardImage } from "../../../components/ui/CardImage";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
+import { displaySetName } from "../../../lib/displayName";
 
 const GAMES = ["pokemon", "onepiece", "magic", "yugioh", "lorcana", "digimon", "riftbound"] as const;
 const GAME_LABEL: Record<string, string> = { pokemon: "Pokémon", onepiece: "One Piece", magic: "Magic", yugioh: "Yu-Gi-Oh!", lorcana: "Lorcana", digimon: "Digimon", riftbound: "Riftbound" };
@@ -98,7 +99,7 @@ export function SetInventory() {
                 {isOpen ? <LuChevronDown className="size-4 shrink-0" /> : <LuChevronRight className="size-4 shrink-0 text-faint" />}
                 <span className="grid h-8 w-16 shrink-0 place-items-center">{s.logo_url ? <img src={s.logo_url} alt="" loading="lazy" className="max-h-8 max-w-16 object-contain" /> : null}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-bold">{s.name_noctaris ?? s.name}</span>
+                  <span className="block truncate text-[14px] font-bold">{displaySetName(s)}</span>
                   <span className="flex items-center gap-2 text-[12px] text-muted">
                     {s.code && <span className="font-mono">{s.code}</span>}
                     <LangFlag code={s.lang} className="rounded bg-sunken px-1 text-[10.5px]" />

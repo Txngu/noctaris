@@ -9,15 +9,16 @@ import { cn } from "../../lib/cn";
 import { CardImage } from "../../components/ui/CardImage";
 import { button } from "../../components/ui/Button";
 import {
-  SUBTYPES, VARIANTS, fetchPrices, fetchSetCards3, fetchSets3, priceKey, searchCards3, suggestCards, variantsOf,
+  SUBTYPES, VARIANTS, fetchPrices, maxCapacity, fetchSetCards3, fetchSets3, priceKey, searchCards3, suggestCards, variantsOf,
   type CardInfo, type Draft, type Limits, type PriceRow, type SearchParams, type SetRow3, type Variant,
 } from "../../data/binder3";
 import * as Ops from "../../data/binderOps";
 import type { Tray } from "./useTray";
 import { Switch } from "./ui";
 import { eraLabel, eraShort, rarityLabel } from "../../data/jpEras";
-import { latinName, usePokedex } from "../../data/pokedex";
+import { usePokedex } from "../../data/pokedex";
 import { langCode } from "../../components/db/games";
+import { displaySetName, displayCardName } from "../../lib/displayName";
 
 export type AddTab = "single" | "sets" | "tray";
 /** What happened after "Add": saved in the database, failed (nothing changed, selection kept) or a question dialog took over. */
@@ -74,7 +75,7 @@ export function AddCards3(p: {
           </div>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {p.tab === "single" && <SingleCards {...p} lng={lng} />}
-            {p.tab === "sets" && <SetsTab {...p} lng={lng} />}
+            {p.tab === "sets" && <SetsTab {...p} lng={lng} setLng={setLng} />}
             {p.tab === "tray" && <TrayTab {...p} />}
           </div>
         </div>
@@ -206,7 +207,7 @@ function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
                 const s = sel.get(k);
                 const price = prices.get(priceKey(c.id, lng, v));
                 const vs = variantsOf(c);
-                const name = latinName(c.names?.[lang] ?? c.name, dex);
+                const name = displayCardName(c.names?.[lang] ?? c.name, dex);
                 return (
                   <li key={c.id} className={cn("flex flex-col rounded-[12px] border bg-surface p-2 transition", s ? "border-accent ring-2 ring-accent/35" : "border-line")}>
                     <button onClick={() => toggle(c)} aria-pressed={!!s} aria-label={t(s ? "bnd.unselect" : "bnd.select", { name })} className="relative">
@@ -261,9 +262,12 @@ function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
   );
 }
 
-function SetsTab(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
+function SetsTab(p: Parameters<typeof AddCards3>[0] & { lng: Lang; setLng: (l: Lang) => void }) {
   const { t } = useI18n();
   const [sets, setSets] = useState<SetRow3[] | null>(null);
+  // The other catalogue (English ↔ Japanese) – so a search can say "found in the English sets" instead of "no sets".
+  const [other, setOther] = useState<SetRow3[] | null>(null);
+  useEffect(() => { setOther(null); if (supabase) fetchSets3(supabase, p.lng === "ja" ? "en" : "ja").then(setOther).catch(() => setOther([])); }, [p.lng]);
   const [q, setQ] = useState("");
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [chosen, setChosen] = useState<SetRow3 | null>(null);
@@ -291,7 +295,20 @@ function SetsTab(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
         {!sets && <div className="h-40 animate-pulse rounded-[12px] bg-sunken" />}
-        {sets && !groups.length && <p className="py-10 text-center text-muted">{t("bnd.noSets")}</p>}
+        {sets && !groups.length && (() => {
+          const s = q.trim().toLowerCase();
+          const elsewhere = s ? (other ?? []).filter((x) => [x.name, x.name_noctaris ?? "", x.code ?? ""].some((v) => v.toLowerCase().includes(s))).length : 0;
+          return (
+            <div className="py-10 text-center text-muted">
+              <p>{t("bnd.noSets")}</p>
+              {elsewhere > 0 && (
+                <button onClick={() => p.setLng(p.lng === "ja" ? "en" : "ja")} className={cn(button({ variant: "outline", size: "sm" }), "mt-3")}>
+                  {t("bnd.foundInOther", { n: elsewhere, lang: t(`bnd.lang.${p.lng === "ja" ? "en" : "ja"}`) })}
+                </button>
+              )}
+            </div>
+          );
+        })()}
         {groups.map(([series, list]) => {
           const isClosed = closed.has(series);
           return (
@@ -307,7 +324,7 @@ function SetsTab(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
                       <button onClick={() => setChosen(s)} className="flex w-full items-center gap-3 rounded-[10px] border border-line bg-surface p-2.5 text-left hover:border-brand">
                         <span className="grid h-10 w-16 shrink-0 place-items-center">{s.logo_url || s.symbol_url ? <img src={(s.logo_url ?? s.symbol_url)!} alt="" loading="lazy" className="max-h-10 max-w-16 object-contain" /> : <span className="text-[11px] font-bold text-faint">{s.code}</span>}</span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13.5px] font-bold">{s.name_noctaris ?? s.name}</span>
+                          <span className="block truncate text-[13.5px] font-bold">{displaySetName(s)}</span>
                           <span className="block truncate text-[12px] text-muted">{t("bnd.nCards", { n: s.card_count_official ?? s.card_count_total ?? s.cards_available })} · {s.release_date?.slice(0, 4) ?? "–"} · {eraShort(s.series)}</span>
                         </span>
                       </button>
@@ -336,8 +353,8 @@ function SetConfig(p: Parameters<typeof AddCards3>[0] & { lng: Lang; set: SetRow
   const counts = useMemo(() => Object.fromEntries(VARIANTS.map((v) => [v, (cards ?? []).filter((c) => variantsOf(c).includes(v)).length])) as Record<Variant, number>, [cards]);
   const plan = useMemo(() => Ops.planSet(cards ?? [], variants), [cards, variants]);
   const imp = Ops.setImpact(p.draft, plan.copies.length, placement, placement === "replace" ? 0 : buffer);
-  const over = (placement === "replace" ? 0 : p.draft.items.length) + plan.copies.length > p.limits.binder_max_cards || imp.pagesAfter > p.limits.binder_max_pages;
-  const name = p.set.name_noctaris ?? p.set.name;
+  const over = (placement === "replace" ? 0 : p.draft.items.length) + plan.copies.length > maxCapacity(p.limits, p.draft.slots) || imp.pagesAfter > p.limits.binder_max_pages;
+  const name = displaySetName(p.set);
   const [busy, setBusy] = useState(false);
   const apply = async () => {
     if (busy) return;
@@ -401,7 +418,7 @@ function SetConfig(p: Parameters<typeof AddCards3>[0] & { lng: Lang; set: SetRow
             {line(t("bnd.addPositions"), imp.addPositions)}
             {line(t("bnd.pagesNeeded"), `+${imp.pagesAdded}`)}
             {line(t("bnd.capAfter"), `${imp.capacityAfter} (${t("bnd.pagesN", { n: imp.pagesAfter })})`, true)}
-            {over && <p className="mt-3 rounded-[9px] bg-sale/10 p-3 text-[13px] text-sale">{t("bnd.overLimit", { cards: p.limits.binder_max_cards, pages: p.limits.binder_max_pages })}</p>}
+            {over && <p className="mt-3 rounded-[9px] bg-sale/10 p-3 text-[13px] text-sale">{t("bnd.overLimit", { cards: maxCapacity(p.limits, p.draft.slots), pages: p.limits.binder_max_pages })}</p>}
             {placement === "replace" && p.draft.items.length > 0 && (
               <label className="mt-3 flex items-start gap-2 rounded-[9px] border border-sale-soft bg-sale/10 p-3 text-[13px] text-sale dark:bg-sale/20 dark:text-sale-soft">
                 <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} className="mt-0.5 size-4" />{t("bnd.replaceWarn", { n: p.draft.items.length })}
@@ -445,7 +462,7 @@ function TrayTab(p: Parameters<typeof AddCards3>[0]) {
             <li key={`${x.card.id}|${x.variant}|${x.lang}`} className="flex items-center gap-3 rounded-[10px] border border-line p-2">
               <button onClick={() => setPreview(x.card)} aria-label={t("bnd.preview")}><CardImage src={x.card.image_small} alt="" fit="cover" className="h-[70px] w-[50px] rounded-[4px]" /></button>
               <span className="min-w-0 flex-1 text-[13px]">
-                <b className="block truncate text-[14px]">{latinName(x.card.names?.[lang] ?? x.card.name, dex)}</b>
+                <b className="block truncate text-[14px]">{displayCardName(x.card.names?.[lang] ?? x.card.name, dex)}</b>
                 <span className="block truncate text-muted">{x.card.set_name} · #{x.card.number}{x.card.set_total ? `/${x.card.set_total}` : ""}</span>
                 <span className="block truncate text-muted">{x.card.rarity}{x.variant !== "normal" ? ` · ${t(`bnd.var.${x.variant}`)}` : ""} · {langCode(x.lang)}</span>
               </span>
