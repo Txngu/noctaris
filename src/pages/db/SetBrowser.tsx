@@ -89,7 +89,7 @@ function SetTile({ set, owned, inStock }: { set: TcgSet; owned?: number; inStock
         {set.symbol_url && <img src={set.symbol_url} alt="" loading="lazy" className="mt-0.5 h-4 w-5 shrink-0 object-contain" onError={(e) => (e.currentTarget.style.display = "none")} />}
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-[14.5px] font-bold leading-snug group-hover:text-link">{localName(set, lang)}</span>
-          {unofficial && <span title={t("db.noctarisNameLong")} className="mt-0.5 block truncate text-[11.5px] text-faint">{set.name} · <span className="font-semibold">{t("db.noctarisName")}</span></span>}
+          {unofficial && <span title={t("db.noctarisNameLong")} className="mt-0.5 block truncate text-[11.5px] text-faint"><span className="font-semibold">{t("db.noctarisName")}</span></span>}
           {untranslated && <AsSetNameNote set={set} lang={lang} className="mt-1" />}
         </span>
         {code && <span className="shrink-0 rounded-[5px] bg-sunken px-1.5 py-0.5 text-[11px] font-bold text-muted">{code}</span>}

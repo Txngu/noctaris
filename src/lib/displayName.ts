@@ -37,24 +37,64 @@ export function kanaToRomaji(text: string): string | null {
   return out.replace(/\s+/g, " ").trim().replace(/(^|\s)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase()) || null;
 }
 
+
 type SetLike = { name: string; name_noctaris?: string | null; names?: Record<string, string> | null; code?: string | null; external_id?: string | null };
 
-/** Set name to show: never Japanese/Korean/Chinese characters. */
+/** Set name to show: never Japanese/Korean/Chinese characters. Official/verified names first, else the set code. */
 export function displaySetName(s: SetLike | null | undefined, lang?: string): string {
   if (!s) return "";
   const local = lang ? s.names?.[lang] : null;
   if (local && !hasCJK(local)) return local;
   if (s.name_noctaris && !hasCJK(s.name_noctaris)) return s.name_noctaris;
+  if (s.names?.en && !hasCJK(s.names.en)) return s.names.en;
   if (!hasCJK(s.name)) return s.name;
-  const roma = kanaToRomaji(s.name);
-  if (roma) return roma;
+  // No verified English name: show the set code (a phonetic transliteration would look like a wrong name).
   const code = s.code ?? s.external_id;
-  return code ? `${code} (JP)` : s.name;
+  return code ? String(code) : "–";
 }
 
-/** Card name to show: Pokémon part in Latin letters ("リザードンex" → "Charizard ex"); kana-only names transliterated. */
-export function displayCardName(name: string | null | undefined, dex: DexEntry[] | null = pokedexNow()): string {
-  const n = latinName(name, dex);
-  if (!hasCJK(n)) return n;
-  return kanaToRomaji(n) ?? n;
+// Pieces of Japanese card names that have a fixed English form (official TCG wording).
+const OWNERS: [string, string][] = [
+  ["ロケット団の", "Team Rocket's "], ["マグマ団の", "Team Magma's "], ["アクア団の", "Team Aqua's "], ["ギンガ団の", "Team Galactic's "],
+  ["プラズマ団の", "Team Plasma's "], ["フレア団の", "Team Flare's "], ["スカル団の", "Team Skull's "], ["エール団の", "Team Yell's "],
+  ["シロナの", "Cynthia's "], ["ナンジャモの", "Iono's "], ["リーリエの", "Lillie's "], ["Nの", "N's "], ["ホップの", "Hop's "], ["マリィの", "Marnie's "],
+  ["スグリの", "Kieran's "], ["ゼイユの", "Carmine's "], ["ペパーの", "Arven's "], ["ネモの", "Nemona's "], ["ボタンの", "Penny's "], ["アオキの", "Larry's "],
+  ["ヒビキの", "Ethan's "], ["カスミの", "Misty's "], ["タケシの", "Brock's "], ["エリカの", "Erika's "], ["ナツメの", "Sabrina's "], ["サカキの", "Giovanni's "],
+  ["マチスの", "Lt. Surge's "], ["カツラの", "Blaine's "], ["キョウの", "Koga's "], ["アンズの", "Janine's "], ["ダイゴの", "Steven's "], ["ミクリの", "Wallace's "],
+  ["アカギの", "Cyrus's "], ["グズマの", "Guzma's "], ["ライムの", "Ryme's "], ["タロの", "Tulip's "], ["ハプウの", "Hapu's "], ["グリーンの", "Blue's "],
+  ["ブルーの", "Blue's "], ["レッドの", "Red's "], ["ジムリーダーの", "Gym Leader's "],
+  ["メガ", "Mega "], ["アローラ", "Alolan "], ["ガラル", "Galarian "], ["ヒスイ", "Hisuian "], ["パルデア", "Paldean "],
+  ["ひかる", "Shining "], ["かがやく", "Radiant "], ["わるい", "Dark "], ["やさしい", "Light "], ["ダーク", "Dark "],
+];
+const BASIC_ENERGY: Record<string, string> = {
+  草: "Grass", 炎: "Fire", 水: "Water", 雷: "Lightning", 超: "Psychic", 闘: "Fighting", 悪: "Darkness", 鋼: "Metal", フェアリー: "Fairy",
+};
+
+/**
+ * Card name to show – never Asian characters:
+ *  1. the official English name of this printing (names.en, from the data sync),
+ *  2. Pokémon part translated with the Pokédex + fixed pieces ("シロナのミカルゲ" → "Cynthia's Spiritomb", "メガリザードンXex" → "Mega Charizard X ex"),
+ *  3. kana written in Latin letters (last resort, only when nothing else is known).
+ */
+export function displayCardName(name: string | null | undefined, dex: DexEntry[] | null = pokedexNow(), names?: Record<string, string> | null): string {
+  const raw = String(name ?? "");
+  if (!hasCJK(raw)) return raw;
+  if (names?.en && !hasCJK(names.en)) return names.en;
+  const energy = /^基本(.+)エネルギー$/.exec(raw.trim());
+  if (energy && BASIC_ENERGY[energy[1]]) return `Basic ${BASIC_ENERGY[energy[1]]} Energy`;
+  // Fixed pieces first, then the Pokémon name (latinName) on what is left.
+  let s = raw.normalize("NFKC");
+  let pre = "";
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [ja, en] of OWNERS) if (s.startsWith(ja)) { pre += en; s = s.slice(ja.length); changed = true; }
+  }
+  const tag = s.split(/[&＆]/).map((part) => latinName(part.trim(), dex)).join(" & ");
+  const out = (pre + tag).replace(/([A-Za-z])(ex|EX|GX|V|VMAX|VSTAR|BREAK)$/, "$1 $2").replace(/\s+/g, " ").trim();
+  if (!hasCJK(out)) return out;
+  const roma = kanaToRomaji(out) ?? kanaToRomaji(raw);
+  if (roma) return roma;
+  // Kanji we cannot read and no English name yet: keep only the Latin part – never show Asian characters.
+  const latin = out.replace(new RegExp(CJK.source, "g"), " ").replace(/\s+/g, " ").trim();
+  return /[A-Za-z]{3}/.test(latin) ? latin : "Japanese card";
 }

@@ -5,12 +5,15 @@ import { supabase } from "../../../lib/supabase";
 import { Link } from "../../../lib/router";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
+import { displaySetName, displayCardName } from "../../../lib/displayName";
+import { usePokedex } from "../../../data/pokedex";
 
-type SetRow = { set_id: number; game: string; region: string; lang: string; external_id: string; code: string | null; name: string; missing: number; total: number };
-type Card = { id: number; number: string | null; name: string; image_small: string | null; image_large: string | null; image_admin: boolean };
+type SetRow = { set_id: number; game: string; region: string; lang: string; external_id: string; code: string | null; name: string; name_noctaris?: string | null; names?: Record<string, string> | null; missing: number; total: number };
+type Card = { id: number; number: string | null; name: string; names?: Record<string, string> | null; image_small: string | null; image_large: string | null; image_admin: boolean };
 
 /** Cards without an image: an admin assigns the right image (upload or link). The sync never overwrites it. */
 export function MissingImages() {
+  const dex = usePokedex();
   const [sets, setSets] = useState<SetRow[] | null>(null);
   const [err, setErr] = useState("");
   const [game, setGame] = useState("all");
@@ -22,14 +25,23 @@ export function MissingImages() {
 
   useEffect(() => {
     supabase?.from("tcg_missing_images").select("*").order("missing", { ascending: false }).limit(1000).then(({ data, error }) => {
-      if (error) setErr(error.message);
-      else setSets(data as SetRow[]);
+      if (error) { setErr(error.message); return; }
+      const rows = data as SetRow[];
+      setSets(rows);
+      // Latin set names (the view only has the original name)
+      const ids = rows.map((r) => r.set_id);
+      if (!ids.length || !supabase) return;
+      supabase.from("tcg_sets").select("id,name_noctaris,names").in("id", ids).then(({ data: ns }) => {
+        type N = { id: number; name_noctaris: string | null; names: Record<string, string> | null };
+        const m = new Map<number, N>(((ns ?? []) as N[]).map((x) => [x.id, x]));
+        setSets(rows.map((r) => ({ ...r, name_noctaris: m.get(r.set_id)?.name_noctaris ?? null, names: m.get(r.set_id)?.names ?? null })));
+      });
     });
   }, []);
   useEffect(() => {
     if (!open || !supabase) return;
     setCards(null);
-    supabase.from("tcg_cards").select("id,number,name,image_small,image_large,image_admin").eq("set_id", open.set_id).is("image_small", null).is("image_large", null).order("number_sort").limit(1000)
+    supabase.from("tcg_cards").select("id,number,name,names,image_small,image_large,image_admin").eq("set_id", open.set_id).is("image_small", null).is("image_large", null).order("number_sort").limit(1000)
       .then(({ data, error }) => (error ? setErr(error.message) : setCards(data as Card[])));
   }, [open]);
 
@@ -93,7 +105,7 @@ export function MissingImages() {
       {open ? (
         <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
           <button onClick={() => setOpen(null)} className="flex items-center gap-1 text-[13px] font-semibold text-link"><LuChevronLeft className="size-4" /> All sets</button>
-          <h2 className="mt-2 text-[18px] font-bold">{open.name} <span className="text-muted">({open.code ?? open.external_id} · {open.game} {open.region !== "global" ? `${open.region}/${open.lang}` : ""})</span></h2>
+          <h2 className="mt-2 text-[18px] font-bold">{displaySetName(open)} <span className="text-muted">({open.code ?? open.external_id} · {open.game} {open.region !== "global" ? `${open.region}/${open.lang}` : ""})</span></h2>
           <p className="text-[13px] text-muted"><Link to={`/karten/set/${open.set_id}`} className="text-link underline">Open the set page</Link> to compare numbers.</p>
           {cards && cards.length > 0 && (
             <div className="mt-4 rounded-[10px] border border-dashed border-line bg-sunken/50 p-4">
@@ -109,7 +121,7 @@ export function MissingImages() {
                     {batch.map((b, i) => (
                       <li key={i} className="flex justify-between gap-3 px-3 py-1.5">
                         <span className="truncate font-mono">{b.file.name}</span>
-                        {b.card ? <span className="shrink-0 font-semibold text-ok">#{b.card.number} {b.card.name}</span> : <span className="shrink-0 font-semibold text-sale">no card with this number – skipped</span>}
+                        {b.card ? <span className="shrink-0 font-semibold text-ok">#{b.card.number} {displayCardName(b.card.name, dex, b.card.names)}</span> : <span className="shrink-0 font-semibold text-sale">no card with this number – skipped</span>}
                       </li>
                     ))}
                   </ul>
@@ -128,7 +140,7 @@ export function MissingImages() {
               {cards.map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center gap-3 py-2.5 text-[13.5px]">
                   <span className="w-16 font-mono font-bold">#{c.number}</span>
-                  <span className="min-w-[160px] flex-1 font-semibold">{c.name}</span>
+                  <span className="min-w-[160px] flex-1 font-semibold">{displayCardName(c.name, dex, c.names)}</span>
                   {done.has(c.id) ? <span className="flex items-center gap-1 font-semibold text-ok"><LuCheck className="size-4" /> saved</span> : (
                     <>
                       <input value={url[c.id] ?? ""} onChange={(e) => setUrl((u) => ({ ...u, [c.id]: e.target.value }))} placeholder="https://… image link" aria-label={`Image link for #${c.number}`} className="h-9 min-w-[220px] flex-1 rounded-[8px] border border-line bg-surface px-2.5 text-[13px]" />
@@ -161,7 +173,7 @@ export function MissingImages() {
                 <tbody>
                   {list.slice(0, 300).map((s) => (
                     <tr key={s.set_id}>
-                      <td className="border-b border-line py-2 pr-3"><b>{s.name}</b> <span className="text-faint">{s.code ?? s.external_id}</span></td>
+                      <td className="border-b border-line py-2 pr-3"><b>{displaySetName(s)}</b> <span className="text-faint">{s.code ?? s.external_id}</span></td>
                       <td className="border-b border-line py-2 pr-3 text-muted">{s.game}{s.region !== "global" ? ` · ${s.region}/${s.lang}` : ""}</td>
                       <td className="border-b border-line py-2 pr-3"><b>{s.missing}</b> <span className="text-faint">of {s.total}</span></td>
                       <td className="border-b border-line py-2 text-right"><button onClick={() => setOpen(s)} className={button({ variant: "outline", size: "sm" })}>Fix</button></td>

@@ -336,7 +336,7 @@ export function ImportDialog({ d, limits, curPage, onCommit, onClose }: {
                     {(r.duplicateOf || r.inBinder) && <span className="rounded-full bg-sunken px-2 py-0.5 text-[11px] font-semibold text-muted">{r.duplicateOf ? t("imp.dupRow", { n: r.duplicateOf }) : t("imp.inBinder", { n: r.inBinder! })}</span>}
                   </div>
                   {r.pick ? (
-                    <p className="mt-0.5"><b>{displayCardName(r.pick.names?.[lang] ?? r.pick.name, dex)}</b> <span className="text-muted">· {r.pick.set_name} · #{r.pick.number}{r.pick.set_total ? `/${r.pick.set_total}` : ""} · {rarityLabel(r.pick.rarity)}{r.lang ? ` · ${r.lang.toUpperCase()}` : ""}</span></p>
+                    <p className="mt-0.5"><b>{displayCardName(r.pick.names?.[lang] ?? r.pick.name, dex, r.pick.names)}</b> <span className="text-muted">· {r.pick.set_name} · #{r.pick.number}{r.pick.set_total ? `/${r.pick.set_total}` : ""} · {rarityLabel(r.pick.rarity)}{r.lang ? ` · ${r.lang.toUpperCase()}` : ""}</span></p>
                   ) : (
                     <div className="mt-1 grid grid-cols-[1.4fr_1.2fr_0.8fr_auto] gap-1.5">
                       <input value={r.name} onChange={(e) => patch(r.row, { name: e.target.value })} placeholder={t("imp.f.name")} aria-label={t("imp.f.name")} className="h-8 min-w-0 rounded-[6px] border border-line bg-surface px-2 text-[12.5px]" />
@@ -348,7 +348,7 @@ export function ImportDialog({ d, limits, curPage, onCommit, onClose }: {
                   {r.status === "multiple" && (
                     <select value="" onChange={(e) => { const c = r.candidates.find((x) => x.id === Number(e.target.value)); if (c) patch(r.row, { pick: c, status: "exact", candidates: [c] }); }} className="mt-1 h-8 w-full rounded-[6px] border border-low bg-surface px-2 text-[12.5px]">
                       <option value="">{t("imp.choose", { n: r.candidates.length })}</option>
-                      {r.candidates.map((c) => <option key={c.id} value={c.id}>{displayCardName(c.name, dex)} · {c.set_name} · #{c.number} · {rarityLabel(c.rarity)} · {c.lang?.toUpperCase()}</option>)}
+                      {r.candidates.map((c) => <option key={c.id} value={c.id}>{displayCardName(c.name, dex, c.names)} · {c.set_name} · #{c.number} · {rarityLabel(c.rarity)} · {c.lang?.toUpperCase()}</option>)}
                     </select>
                   )}
                   {r.problems.length > 0 && <p className="mt-0.5 text-[12px] text-sale">{r.problems.map((p) => t(`imp.p.${p}`)).join(" · ")}</p>}

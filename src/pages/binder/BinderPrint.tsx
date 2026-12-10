@@ -6,6 +6,7 @@ import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 import { fetchBinder3, pageOf, type CardInfo, type Draft } from "../../data/binder3";
+import { displayCardName } from "../../lib/displayName";
 
 export function BinderPrint({ id }: { id: string }) {
   const { t, lang } = useI18n();
@@ -57,9 +58,9 @@ export function BinderPrint({ id }: { id: string }) {
                 return (
                   <div key={i} className="relative overflow-hidden rounded-[2mm] border border-[#ccc]" style={{ aspectRatio: "63 / 88", breakInside: "avoid" }}>
                     {c && (c.image_large || c.image_small) ? (
-                      <img src={(c.image_large ?? c.image_small)!} alt={c.name} onLoad={() => setLoaded((n) => n + 1)} onError={() => setLoaded((n) => n + 1)}
+                      <img src={(c.image_large ?? c.image_small)!} alt={displayCardName(c.name, undefined, c.names)} onLoad={() => setLoaded((n) => n + 1)} onError={() => setLoaded((n) => n + 1)}
                         style={{ width: "100%", height: "100%", objectFit: "cover", transform: s?.flipped ? "rotate(180deg)" : undefined, opacity: s?.missing ? 0.35 : 1, filter: s?.missing ? "grayscale(1)" : undefined }} />
-                    ) : c ? <span className="grid h-full place-items-center p-1 text-center text-[9px]">{c.name} #{c.number}</span> : null}
+                    ) : c ? <span className="grid h-full place-items-center p-1 text-center text-[9px]">{displayCardName(c.name, undefined, c.names)} #{c.number}</span> : null}
                     {s?.missing && <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 bg-sale py-[1mm] text-center text-[8pt] font-extrabold uppercase text-white">{t("bnd.missing")}</span>}
                   </div>
                 );

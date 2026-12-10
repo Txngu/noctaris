@@ -12,13 +12,15 @@ import { CardImage } from "../../../components/ui/CardImage";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
 import { displaySetName } from "../../../lib/displayName";
+import { displayCardName, hasCJK } from "../../../lib/displayName";
+import { rarityLabel } from "../../../data/jpEras";
 
 const GAMES = ["pokemon", "onepiece", "magic", "yugioh", "lorcana", "digimon", "riftbound"] as const;
 const GAME_LABEL: Record<string, string> = { pokemon: "Pokémon", onepiece: "One Piece", magic: "Magic", yugioh: "Yu-Gi-Oh!", lorcana: "Lorcana", digimon: "Digimon", riftbound: "Riftbound" };
 
 type SetRow = { set_id: number; name: string; name_noctaris: string | null; code: string | null; region: string; lang: string; release_date: string | null; logo_url: string | null; cards: number; cards_listed: number; cards_in_stock: number; units: number };
 type Prod = { id: string; sku: string | null; kind: string; language: string | null; condition: string | null; variant: string | null; grader: string | null; grade: string | null; stock: number; status: string; price_cents: number };
-type CardRow = { card_id: number; number: string | null; name: string; rarity: string | null; image_small: string | null; products: Prod[] };
+type CardRow = { card_id: number; number: string | null; name: string; names?: Record<string, string> | null; rarity: string | null; image_small: string | null; products: Prod[] };
 type Filter = "all" | "stock" | "missing";
 
 /** Keep game / set / filters in the address, so "Edit" and back returns to the same place. */
@@ -135,7 +137,14 @@ function SetCards({ setRow, onChanged }: { setRow: SetRow; onChanged: () => void
     if (!supabase) return;
     const { data, error } = await supabase.rpc("admin_inventory_cards", { p_set: setRow.set_id });
     if (error) return setErr(error.message);
-    setCards(data as CardRow[]);
+    const rows = data as CardRow[];
+    setCards(rows);
+    // English names for Japanese/Asian cards (the function returns only the original name)
+    const ids = rows.filter((r) => hasCJK(r.name)).map((r) => r.card_id);
+    if (!ids.length) return;
+    const { data: ns } = await supabase.from("tcg_cards").select("id,names").in("id", ids.slice(0, 1000));
+    const m = new Map(((ns ?? []) as { id: number; names: Record<string, string> | null }[]).map((x) => [x.id, x.names]));
+    setCards(rows.map((r) => ({ ...r, names: m.get(r.card_id) ?? null })));
   };
   useEffect(() => { load(); }, [setRow.set_id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const id = setTimeout(() => search !== q && set({ q: search || null }), 300); return () => clearTimeout(id); }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -195,8 +204,8 @@ function SetCards({ setRow, onChanged }: { setRow: SetRow; onChanged: () => void
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-baseline gap-x-2 text-[14px]">
                     <span className="font-mono text-[12px] text-muted">#{c.number ?? "–"}</span>
-                    <b className="truncate">{c.name}</b>
-                    {c.rarity && <span className="text-[12px] text-faint">{c.rarity}</span>}
+                    <b className="truncate">{displayCardName(c.name, undefined, c.names)}</b>
+                    {c.rarity && <span className="text-[12px] text-faint">{rarityLabel(c.rarity)}</span>}
                     <span className={cn("ml-auto rounded-full px-2 py-0.5 text-[11.5px] font-semibold", has ? "bg-ok/12 text-ok" : c.products.length ? "bg-low/15 text-low" : "bg-sunken text-muted")}>
                       {has ? "In stock" : c.products.length ? "Sold out" : "Not in shop"}
                     </span>

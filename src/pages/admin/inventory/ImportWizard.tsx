@@ -13,6 +13,7 @@ import {
   type Category, type DbCard, type DbSet, type Field, type Item, type SheetPlan, type ShopProduct,
 } from "./model";
 import { loadBulkRules, loadCards, loadSets, loadShopProducts, runImport, saveBulkRules, salesSinceLastImport, type ApplyRow } from "./data";
+import { displayCardName } from "../../../lib/displayName";
 
 type Mode = "add" | "update" | "stock" | "sync";
 type StockMode = "set" | "add";
@@ -576,12 +577,12 @@ export function ImportWizard() {
                             className={cn("h-8 max-w-[210px] rounded-[6px] border bg-surface px-1.5 text-[12px]", d.cardAmbiguous && !(it.key in cardChoice) ? "border-low" : "border-line")}
                           >
                             <option value="">No link</option>
-                            {d.cards.map((c) => <option key={c.id} value={c.id}>{c.name} #{c.number} ({prep.sets.find((s) => s.id === c.set_id)?.external_id})</option>)}
+                            {d.cards.map((c) => <option key={c.id} value={c.id}>{displayCardName(c.name, undefined, c.names)} #{c.number} ({prep.sets.find((s) => s.id === c.set_id)?.external_id})</option>)}
                           </select>
                         ) : (
                           <span className="flex items-center gap-2">
                             {d.card?.image_small && <img src={d.card.image_small} alt="" className="h-10 w-7 rounded-[3px] object-cover" loading="lazy" />}
-                            <span className="text-[12px]">{d.card?.name}<br /><span className="text-faint">#{d.card?.number}</span></span>
+                            <span className="text-[12px]">{displayCardName(d.card?.name, undefined, d.card?.names)}<br /><span className="text-faint">#{d.card?.number}</span></span>
                           </span>
                         )}
                       </td>

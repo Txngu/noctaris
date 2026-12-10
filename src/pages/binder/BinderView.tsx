@@ -757,7 +757,7 @@ function PageSide(p: {
           const selIdx = p.selected ? p.selected.indexOf(s.uid) : -1;
           const removeOn = !!p.removing?.has(s.uid);
           const dim = (s.missing && d.options.dim_missing) || (!s.missing && d.options.dim_collected);
-          const name = c ? displayCardName(c.names?.[lang] ?? c.name, p.dex) : "";
+          const name = c ? displayCardName(c.names?.[lang] ?? c.name, p.dex, c.names) : "";
           return (
             <button key={pos} data-pos={pos} onClick={(e) => p.onSlot(pos, e)} onPointerDown={(e) => p.onDragStart(e, s)} onDragStart={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}
               aria-label={`${name} #${c?.number ?? ""}${s.missing ? ` – ${t("bnd.missing")}` : ""}`}
@@ -845,7 +845,7 @@ function BinderSearch({ d, cards, dex, onPick, onClose }: { d: Draft; cards: Map
           {hits.map((x) => { const c = cards.get(x.card_id)!; return (
             <li key={x.pos}><button onClick={() => onPick(x.pos)} className="flex w-full items-center gap-3 rounded-[7px] px-2 py-1.5 text-left text-[13px] hover:bg-white/10">
               <CardImage src={c.image_small} alt="" fit="cover" className="h-10 w-7 shrink-0 rounded-[3px]" />
-              <span className="min-w-0 flex-1"><b className="block truncate">{displayCardName(c.names?.[lang] ?? c.name, dex)}</b><span className="text-white/50">{c.set_name} · #{c.number}</span></span>
+              <span className="min-w-0 flex-1"><b className="block truncate">{displayCardName(c.names?.[lang] ?? c.name, dex, c.names)}</b><span className="text-white/50">{c.set_name} · #{c.number}</span></span>
               <span className="shrink-0 text-[12px] text-white/60">{t("bnd.pagePos", { page: pageOf(x.pos, d.slots) + 1, pos: (x.pos % d.slots) + 1 })}</span>
             </button></li>
           ); })}
@@ -864,7 +864,7 @@ function CardDialog({ slot, perPage, card, price, pageLocked, isCover, onClose, 
   const { t, lang } = useI18n();
   const rel = useRelTime();
   if (!card) return null;
-  const name = displayCardName(card.names?.[lang] ?? card.name, dex);
+  const name = displayCardName(card.names?.[lang] ?? card.name, dex, card.names);
   const variants = variantsOf(card);
   const blocked = slot.locked || pageLocked;
   const row = (k: string, v: ReactNode) => (v ? <div className="flex justify-between gap-3 border-b border-line py-1.5 last:border-0"><dt className="text-muted">{k}</dt><dd className="text-right font-medium">{v}</dd></div> : null);

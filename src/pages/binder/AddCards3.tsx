@@ -207,7 +207,7 @@ function SingleCards(p: Parameters<typeof AddCards3>[0] & { lng: Lang }) {
                 const s = sel.get(k);
                 const price = prices.get(priceKey(c.id, lng, v));
                 const vs = variantsOf(c);
-                const name = displayCardName(c.names?.[lang] ?? c.name, dex);
+                const name = displayCardName(c.names?.[lang] ?? c.name, dex, c.names);
                 return (
                   <li key={c.id} className={cn("flex flex-col rounded-[12px] border bg-surface p-2 transition", s ? "border-accent ring-2 ring-accent/35" : "border-line")}>
                     <button onClick={() => toggle(c)} aria-pressed={!!s} aria-label={t(s ? "bnd.unselect" : "bnd.select", { name })} className="relative">
@@ -462,7 +462,7 @@ function TrayTab(p: Parameters<typeof AddCards3>[0]) {
             <li key={`${x.card.id}|${x.variant}|${x.lang}`} className="flex items-center gap-3 rounded-[10px] border border-line p-2">
               <button onClick={() => setPreview(x.card)} aria-label={t("bnd.preview")}><CardImage src={x.card.image_small} alt="" fit="cover" className="h-[70px] w-[50px] rounded-[4px]" /></button>
               <span className="min-w-0 flex-1 text-[13px]">
-                <b className="block truncate text-[14px]">{displayCardName(x.card.names?.[lang] ?? x.card.name, dex)}</b>
+                <b className="block truncate text-[14px]">{displayCardName(x.card.names?.[lang] ?? x.card.name, dex, x.card.names)}</b>
                 <span className="block truncate text-muted">{x.card.set_name} · #{x.card.number}{x.card.set_total ? `/${x.card.set_total}` : ""}</span>
                 <span className="block truncate text-muted">{x.card.rarity}{x.variant !== "normal" ? ` · ${t(`bnd.var.${x.variant}`)}` : ""} · {langCode(x.lang)}</span>
               </span>

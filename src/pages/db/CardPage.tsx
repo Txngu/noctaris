@@ -202,11 +202,7 @@ export function CardPage({ id }: { id: number }) {
         </p>
         {as && (
           <p className="mt-2 flex flex-wrap items-center gap-2 text-[13.5px] text-muted">
-            {as.translated ? (
-              <span>{t("db.originalName")}: <b className="text-ink" lang={as.origLang}>{as.original}</b></span>
-            ) : (
-              <NoTranslation />
-            )}
+            {as.translated ? null : <NoTranslation />}
           </p>
         )}
       </DbHeader>

@@ -18,6 +18,7 @@ import { Placeholder } from "../Placeholder";
 import { useShopStock } from "../../components/db/useShopStock";
 import { term } from "../../data/terms";
 import { makeMatcher, usePokedex } from "../../data/pokedex";
+import { eraLabel } from "../../data/jpEras";
 
 const PAGE = 60;
 type Sort = "number" | "name" | "priceDesc" | "priceAsc";
@@ -109,7 +110,7 @@ export function SetPage({ id }: { id: number }) {
             {(set.code || set.region === "as") && <div className="flex gap-1.5"><dt className="text-muted">{t("db.code")}</dt><dd className="font-semibold">{set.code ?? set.external_id}</dd></div>}
             {set.region === "as" && !set.names?.[lang] && <div><AsSetNameNote set={set} lang={lang} /></div>}
             <div className="flex gap-1.5"><dt className="text-muted">{t("db.released")}</dt><dd className="font-semibold">{formatDate(set.release_date, lang) ?? t("db.unknownDate")}</dd></div>
-            {set.series && <div className="flex gap-1.5"><dt className="text-muted">{t("db.series")}</dt><dd className="font-semibold">{set.series}</dd></div>}
+            {set.series && <div className="flex gap-1.5"><dt className="text-muted">{t("db.series")}</dt><dd className="font-semibold">{eraLabel(set.series)}</dd></div>}
             <div className="flex gap-1.5">
               <dt className="text-muted">{t("db.cards")}</dt>
               <dd className={completeness === "partial" ? "font-semibold text-low dark:text-low" : "font-semibold"}>

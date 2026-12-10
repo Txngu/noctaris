@@ -5,6 +5,8 @@ import { supabase } from "../../lib/supabase";
 import { CardImage } from "../../components/ui/CardImage";
 import { button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
+import { displaySetName, displayCardName } from "../../lib/displayName";
+import { rarityLabel } from "../../data/jpEras";
 
 export type Row = Record<string, unknown>;
 export type FieldType = "text" | "textarea" | "number" | "money" | "select" | "checkbox" | "date" | "datetime" | "list" | "tags" | "images" | "image" | "readonly" | "custom";
@@ -407,13 +409,13 @@ export function CardLookup({ onPick }: { onPick: (c: Row) => void }) {
     setBusy(true);
     const { data } = await supabase
       .from("tcg_card_list")
-      .select("id,game,name,number,rarity,image_large,image_small,set_id,eur_market")
+      .select("id,game,name,names,number,rarity,image_large,image_small,set_id")
       .ilike("name", `%${q.trim()}%`)
       .in("game", ["pokemon", "onepiece", "magic", "yugioh"])
       .limit(30);
     const rows = (data ?? []) as Row[];
     const setIds = [...new Set(rows.map((r) => r.set_id))];
-    const { data: sets } = setIds.length ? await supabase.from("tcg_sets").select("id,name,lang,region").in("id", setIds) : { data: [] };
+    const { data: sets } = setIds.length ? await supabase.from("tcg_sets").select("id,name,name_noctaris,names,code,external_id,lang,region").in("id", setIds) : { data: [] };
     const setMap = new Map((sets ?? []).map((s) => [s.id, s]));
     setResults(rows.map((r) => ({ ...r, set: setMap.get(r.set_id as number) })));
     setBusy(false);
@@ -428,16 +430,15 @@ export function CardLookup({ onPick }: { onPick: (c: Row) => void }) {
       {results.length > 0 && (
         <ul className="mt-2 max-h-72 space-y-1 overflow-y-auto">
           {results.map((r) => {
-            const set = r.set as { name: string; lang: string; region: string } | undefined;
+            const set = r.set as { name: string; name_noctaris: string | null; names: Record<string, string> | null; code: string | null; external_id: string; lang: string; region: string } | undefined;
             return (
               <li key={String(r.id)}>
                 <button type="button" onClick={() => { onPick(r); setResults([]); }} className="flex w-full items-center gap-3 rounded-[8px] bg-surface p-1.5 text-left hover:ring-2 hover:ring-brand/30">
                   <CardImage src={r.image_small as string} alt="" fit="cover" className="aspect-[63/88] w-10 rounded" />
                   <span className="min-w-0 text-[12.5px]">
-                    <b className="block truncate">{String(r.name)} #{String(r.number ?? "")}</b>
-                    <span className="text-muted">{set?.name} · {String(r.game)}{set?.region === "as" ? ` · ${set.lang}` : ""} · {String(r.rarity ?? "")}</span>
+                    <b className="block truncate">{displayCardName(String(r.name), undefined, r.names as Record<string, string> | null)} #{String(r.number ?? "")}</b>
+                    <span className="text-muted">{displaySetName(set)} · {String(r.game)}{set?.region === "as" ? ` · ${set.lang}` : ""} · {rarityLabel(r.rarity as string | null)}</span>
                   </span>
-                  {r.eur_market != null && <span className="ml-auto pr-1 text-[12px] text-muted">ref. {Number(r.eur_market).toFixed(2)} €</span>}
                 </button>
               </li>
             );

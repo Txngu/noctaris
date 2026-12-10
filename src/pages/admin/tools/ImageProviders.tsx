@@ -20,7 +20,7 @@ type Provider = {
 };
 type Counts = { provider: string; matched: number; manual: number; ambiguous: number; not_found: number; errors: number; localized: number; set_logos: number; sets_ambiguous: number; storage_mb: number };
 type Cand = { id: string; name: string; number?: string; code?: string | null; date?: string | null };
-type CardRow = { id: number; card_id: number; provider: string; image_lang: string; match_status: string; candidates: Cand[] | null; low_url: string | null; high_url?: string | null; locked: boolean; checked_at: string; updated_at?: string | null; card?: { name: string; number: string | null; image_small: string | null; image_note: string | null; set?: { name: string; name_noctaris: string | null; region: string | null } } };
+type CardRow = { id: number; card_id: number; provider: string; image_lang: string; match_status: string; candidates: Cand[] | null; low_url: string | null; high_url?: string | null; locked: boolean; checked_at: string; updated_at?: string | null; card?: { name: string; names?: Record<string, string> | null; number: string | null; image_small: string | null; image_note: string | null; set?: { name: string; name_noctaris: string | null; region: string | null } } };
 type SetRow = { id: number; set_id: number; provider: string; match_status: string; candidates: Cand[] | null; set?: { name: string; name_noctaris: string | null; code: string | null; region: string | null; release_date: string | null } };
 
 type Stats = Record<string, number> & { last_runs?: { source: string; started_at: string; finished_at: string | null; ok: boolean | null; message: string | null }[] };
@@ -44,9 +44,9 @@ export function ImageProviders() {
     const [p, c, a, s, r] = await Promise.all([
       supabase.from("image_providers").select("*").order("priority"),
       supabase.rpc("image_review_counts"),
-      supabase.from("card_image_map").select("id,card_id,provider,image_lang,match_status,candidates,low_url,locked,checked_at,card:tcg_cards(name,number,image_small,image_note,set:tcg_sets(name,name_noctaris,region))").eq("match_status", "ambiguous").eq("locked", false).order("checked_at", { ascending: false }).limit(60),
+      supabase.from("card_image_map").select("id,card_id,provider,image_lang,match_status,candidates,low_url,locked,checked_at,card:tcg_cards(name,names,number,image_small,image_note,set:tcg_sets(name,name_noctaris,region))").eq("match_status", "ambiguous").eq("locked", false).order("checked_at", { ascending: false }).limit(60),
       supabase.from("set_image_map").select("id,set_id,provider,match_status,candidates,set:tcg_sets(name,name_noctaris,code,region,release_date)").eq("match_status", "ambiguous").eq("locked", false).limit(60),
-      supabase.from("card_image_map").select("id,card_id,provider,image_lang,match_status,candidates,low_url,high_url,locked,checked_at,card:tcg_cards(name,number,image_small,image_note,set:tcg_sets(name,name_noctaris,region))").not("low_url", "is", null).order("checked_at", { ascending: false }).limit(24),
+      supabase.from("card_image_map").select("id,card_id,provider,image_lang,match_status,candidates,low_url,high_url,locked,checked_at,card:tcg_cards(name,names,number,image_small,image_note,set:tcg_sets(name,name_noctaris,region))").not("low_url", "is", null).order("checked_at", { ascending: false }).limit(24),
     ]);
     supabase.rpc("image_stats").then(({ data }) => setStats((data as Stats) ?? null));
     if (p.error) return setErr(/image_providers/.test(p.error.message) ? "Run supabase/shop13.sql in Supabase first." : p.error.message);
@@ -198,7 +198,7 @@ export function ImageProviders() {
               <div className="mt-2 flex flex-wrap gap-2">
                 {(r.candidates ?? []).map((c) => (
                   <button key={c.id} onClick={() => pickSet(r, c)} disabled={busy === `s-${r.id}`} className="rounded-[8px] border border-line px-2.5 py-1.5 text-left hover:border-brand/50 hover:bg-brand/5">
-                    {c.name} <span className="text-muted">· {c.code ?? "–"} · {c.date ?? "?"}</span>
+                    {displaySetName({ name: c.name, code: c.code })} <span className="text-muted">· {c.code ?? "–"} · {c.date ?? "?"}</span>
                   </button>
                 ))}
                 <button onClick={() => pickSet(r, null)} className="rounded-[8px] px-2.5 py-1.5 text-muted hover:bg-sunken">None of these</button>
@@ -217,11 +217,11 @@ export function ImageProviders() {
             <li key={r.id} className="grid grid-cols-[56px_1fr] gap-3 rounded-tile border border-line bg-surface p-3 text-[13.5px]">
               <CardImage src={r.card?.image_small} alt="" className="aspect-[63/88] w-14 rounded-[4px]" label={r.card?.name} />
               <div className="min-w-0">
-                <p className="font-semibold">{displayCardName(r.card?.name, dex)} <span className="font-normal text-muted">#{r.card?.number ?? "–"} · {displaySetName(r.card?.set)}{r.image_lang ? ` · picture ${r.image_lang.toUpperCase()}` : ""}</span></p>
+                <p className="font-semibold">{displayCardName(r.card?.name, dex, r.card?.names)} <span className="font-normal text-muted">#{r.card?.number ?? "–"} · {displaySetName(r.card?.set)}{r.image_lang ? ` · picture ${r.image_lang.toUpperCase()}` : ""}</span></p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {(Array.isArray(r.candidates) ? r.candidates : []).map((c) => (
                     <button key={c.id} onClick={() => pickCard(r, c)} disabled={busy === `c-${r.id}`} className="rounded-[8px] border border-line px-2.5 py-1.5 text-left hover:border-brand/50 hover:bg-brand/5">
-                      {c.name} <span className="text-muted">· {c.number}</span>
+                      {displayCardName(c.name, dex)} <span className="text-muted">· {c.number}</span>
                     </button>
                   ))}
                   <button onClick={() => pickCard(r, null)} className="rounded-[8px] px-2.5 py-1.5 text-muted hover:bg-sunken">None of these</button>
@@ -247,7 +247,7 @@ export function ImageProviders() {
               <a href={r.high_url ?? r.low_url ?? undefined} target="_blank" rel="noopener noreferrer" title="Open the large picture">
                 <CardImage src={r.low_url} alt={r.card?.name ?? ""} className="aspect-[63/88] w-full rounded-[4px]" />
               </a>
-              <p className="mt-1.5 truncate font-semibold" title={r.card?.name}>{displayCardName(r.card?.name, dex)}</p>
+              <p className="mt-1.5 truncate font-semibold" title={displayCardName(r.card?.name, dex, r.card?.names)}>{displayCardName(r.card?.name, dex, r.card?.names)}</p>
               <p className="truncate text-muted">#{r.card?.number ?? "–"} · {displaySetName(r.card?.set)}</p>
               <p className="text-muted">{r.image_lang ? `${r.image_lang.toUpperCase()} picture` : "Main picture"} · {r.high_url ? "small + large" : "small only"}</p>
               <p className="text-muted">{r.provider} · {new Date(r.checked_at).toLocaleDateString()}</p>

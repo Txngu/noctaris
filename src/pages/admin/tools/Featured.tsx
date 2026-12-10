@@ -5,8 +5,10 @@ import { fetchFeatured, isGold, type FeaturedCard } from "../../../data/catalog"
 import { CardImage } from "../../../components/ui/CardImage";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
+import { displaySetName, displayCardName } from "../../../lib/displayName";
+import { rarityLabel } from "../../../data/jpEras";
 
-type Hit = { id: number; name: string; number: string | null; rarity: string | null; image_small: string | null; set: { name: string; region: string; lang: string } };
+type Hit = { id: number; name: string; names?: Record<string, string> | null; number: string | null; rarity: string | null; image_small: string | null; set: { name: string; name_noctaris?: string | null; names?: Record<string, string> | null; code?: string | null; external_id?: string | null; region: string; lang: string } };
 
 /**
  * Cards in the first home banner slide. Position 1 = big card in the middle.
@@ -29,8 +31,8 @@ export function Featured() {
     setHits(null);
     const { data, error } = await supabase
       .from("tcg_cards")
-      .select("id,name,number,rarity,image_small,set:tcg_sets!inner(name,region,lang)")
-      .or(`name.ilike.%${t}%,names->>de.ilike.%${t}%,names->>fr.ilike.%${t}%`)
+      .select("id,name,names,number,rarity,image_small,set:tcg_sets!inner(name,name_noctaris,names,code,external_id,region,lang)")
+      .or(`name.ilike.%${t}%,names->>de.ilike.%${t}%,names->>fr.ilike.%${t}%,names->>en.ilike.%${t}%`)
       .not("image_small", "is", null)
       .order("id", { ascending: false })
       .limit(60);
@@ -80,8 +82,8 @@ export function Featured() {
                 <span className="w-6 text-center text-[13px] font-bold text-muted">{i + 1}</span>
                 <CardImage src={r.card.image_small} alt="" fit="cover" className="h-16 w-12 shrink-0 rounded" />
                 <span className="min-w-[160px] flex-1">
-                  <b className="block text-[14px]">{r.card.name}</b>
-                  <span className="text-[12px] text-muted">{r.card.set.name} · #{r.card.number} · {r.card.rarity ?? "—"}</span>
+                  <b className="block text-[14px]">{displayCardName(r.card.name, undefined, r.card.names)}</b>
+                  <span className="text-[12px] text-muted">{displaySetName(r.card.set)} · #{r.card.number} · {rarityLabel(r.card.rarity) || "—"}</span>
                   {isGold(r.card.rarity) && <span className="mt-0.5 block text-[12px] font-semibold text-sale">Gold card – not shown in the banner</span>}
                   {shown.includes(r.id) && <span className="mt-0.5 block text-[12px] font-semibold text-ok">{shown[0] === r.id ? "In the banner – middle" : "In the banner"}</span>}
                 </span>
@@ -111,9 +113,9 @@ export function Featured() {
             {hits.map((h) => (
               <li key={h.id} className="rounded-[10px] border border-line p-2">
                 <CardImage src={h.image_small} alt="" fit="cover" className="aspect-[63/88] rounded-[5px]" />
-                <p className="mt-1.5 truncate text-[12.5px] font-bold">{h.name}</p>
-                <p className="truncate text-[11px] text-muted">{h.set.name} · #{h.number}</p>
-                <p className={cn("truncate text-[11px]", isGold(h.rarity) ? "font-semibold text-sale" : "text-muted")}>{h.rarity ?? "—"}{isGold(h.rarity) ? " (gold)" : ""}</p>
+                <p className="mt-1.5 truncate text-[12.5px] font-bold">{displayCardName(h.name, undefined, h.names)}</p>
+                <p className="truncate text-[11px] text-muted">{displaySetName(h.set)} · #{h.number}</p>
+                <p className={cn("truncate text-[11px]", isGold(h.rarity) ? "font-semibold text-sale" : "text-muted")}>{rarityLabel(h.rarity) || "—"}{isGold(h.rarity) ? " (gold)" : ""}</p>
                 <button disabled={busy || chosen.has(h.id)} onClick={() => add(h.id)} className={cn(button({ size: "sm" }), "mt-1.5 w-full")}>
                   {busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuPlus className="size-4" />} {chosen.has(h.id) ? "Added" : "Add"}
                 </button>
