@@ -1,3 +1,4 @@
+import { latinName, pokedexNow } from "./pokedex";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Lang } from "../lib/i18n";
 
@@ -86,7 +87,8 @@ export type PriceRow = {
  * Pokémon AS species names from PokéAPI), otherwise the source name.
  */
 export function localName(row: { name: string; names?: Record<string, string>; name_noctaris?: string | null }, lang: Lang) {
-  return row.names?.[lang] || row.name_noctaris || row.name;
+  // Japanese/Korean/Chinese names without a translation: the Pokémon part in Latin letters ("リザードンex" → "Charizard ex").
+  return latinName(row.names?.[lang] || row.name_noctaris || row.name, pokedexNow());
 }
 
 /** Pokémon AS card: original language, and whether a reliable translated name exists. */

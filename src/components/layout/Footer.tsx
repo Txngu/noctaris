@@ -193,7 +193,7 @@ function ImageCredits() {
   return (
     <>
       {list.map((c) => (
-        <span key={c.id} className="whitespace-nowrap">
+        <span key={c.id} className="inline-block">
           {" · "}
           {PROVIDER_LINKS[c.id] ? (
             <a href={PROVIDER_LINKS[c.id]} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-ink hover:underline">{c.attribution}</a>

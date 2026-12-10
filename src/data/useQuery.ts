@@ -10,6 +10,17 @@ export type QueryState<T> =
 
 const cache = new Map<string, { at: number; data: unknown }>();
 const TTL = 60_000;
+const MAX = 150;
+/** Keeps the cache small: expired entries go, and at most MAX entries are kept (oldest first out). */
+function remember(key: string, data: unknown) {
+  const now = Date.now();
+  cache.delete(key);
+  cache.set(key, { at: now, data });
+  for (const [k, v] of cache) {
+    if (cache.size <= MAX && now - v.at < TTL) break;
+    if (now - v.at >= TTL || cache.size > MAX) cache.delete(k);
+  }
+}
 
 /**
  * Minimal data hook with a 60 s in-memory cache.
@@ -34,7 +45,7 @@ export function useQuery<T>(key: string, fn: (db: SupabaseClient) => Promise<T>,
     fnRef
       .current(supabase)
       .then((data) => {
-        if (useCache) cache.set(key, { at: Date.now(), data });
+        if (useCache) remember(key, data);
         if (alive) setState({ status: "ok", data });
       })
       .catch((e: unknown) => {

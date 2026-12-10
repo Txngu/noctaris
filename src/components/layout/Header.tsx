@@ -60,7 +60,7 @@ export function Header() {
 
   return (
     <header className="bg-surface">
-      <div className="container-x flex h-[64px] items-center gap-3 md:h-[76px] md:gap-8">
+      <div className="container-x flex h-[64px] items-center gap-3 md:h-[76px] md:gap-4 lg:gap-8">
         <button
           className="-ml-1 grid size-10 place-items-center rounded-lg text-ink hover:bg-sunken lg:hidden"
           onClick={() => setMenu(true)}
@@ -74,9 +74,9 @@ export function Header() {
           <span className="hidden md:inline"><Logo /></span>
         </Link>
 
-        <SearchBox className="hidden flex-1 md:block md:max-w-[560px] lg:ml-6" />
+        <SearchBox className="hidden min-w-0 flex-1 md:block md:max-w-[560px] lg:ml-6" />
 
-        <div className="ml-auto flex items-center gap-0.5 md:gap-3 xl:gap-5">
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 md:gap-1 lg:gap-3 xl:gap-5">
           <button
             className="grid size-10 place-items-center rounded-lg text-ink hover:bg-sunken md:hidden"
             onClick={() => setMobileSearch((s) => !s)}

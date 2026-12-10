@@ -1,6 +1,7 @@
 // Digital binder 3.0: positions (one card copy each) with variant, missing, flip and lock; pages with labels/locks;
 // explicit Save/Revert. The database is the source of truth – every save goes through binder_save (one transaction).
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { dexIdsFor, loadPokedex, restWordsOf } from "./pokedex";
 
 export const VARIANTS = ["normal", "reverse", "holo", "firstEdition", "wPromo"] as const;
 export type Variant = (typeof VARIANTS)[number];
@@ -9,14 +10,23 @@ export const COLORS = {
   navy: "#1e2a44", slate: "#334155", charcoal: "#2a2a2f", forest: "#1f3a2e",
   plum: "#3b2a4a", burgundy: "#4a1f2a", brown: "#3d2c20", grey: "#4b5058",
 } as const;
-export type BinderColor = keyof typeof COLORS;
+export type PresetColor = keyof typeof COLORS;
+/** A preset name or any colour as #RRGGBB. */
+export type BinderColor = PresetColor | `#${string}`;
+export const isHex = (c: string): c is `#${string}` => /^#[0-9a-f]{6}$/i.test(c);
+/** CSS colour of a binder (presets or custom). Unknown values fall back to the theme colour. */
+export const colorCss = (c: string | null | undefined) => (c && isHex(c) ? c : COLORS[(c ?? "theme") as PresetColor] ?? COLORS.theme);
 /** Grid sizes (columns × rows) and the matching number of cards per page. */
 export const GRIDS3 = [[2, 2], [3, 3], [4, 3], [4, 4], [4, 5], [5, 4], [5, 5], [6, 6]] as const;
-export const ORGANIZE = ["custom", "set", "rarity", "number", "dex", "type", "subtype", "name", "artist", "price", "rarity_type", "type_rarity"] as const;
+export const ORGANIZE = ["custom", "name", "name_desc", "number", "set", "release", "rarity", "lang", "dex", "type", "subtype", "artist", "price", "price_manual", "rarity_type", "type_rarity"] as const;
 export type Organize = (typeof ORGANIZE)[number];
 
-export type BOpts = { dim_missing: boolean; dim_collected: boolean; show_prices: boolean; add_current_page: boolean; cover_pos: number | null; organize: Organize };
-export const DEFAULT_OPTS: BOpts = { dim_missing: true, dim_collected: false, show_prices: true, add_current_page: false, cover_pos: null, organize: "custom" };
+export type BOpts = {
+  dim_missing: boolean; dim_collected: boolean; show_prices: boolean; add_current_page: boolean; cover_pos: number | null; organize: Organize;
+  /** Close the gaps after removing cards (default on). */
+  compact_on_remove: boolean;
+};
+export const DEFAULT_OPTS: BOpts = { dim_missing: true, dim_collected: false, show_prices: true, add_current_page: false, cover_pos: null, organize: "custom", compact_on_remove: true };
 
 export type CardInfo = {
   id: number; name: string; names?: Record<string, string> | null; number: string | null; rarity: string | null; category?: string | null;
@@ -27,7 +37,15 @@ export type CardInfo = {
   in_stock?: boolean;
 };
 
-export type Slot = { pos: number; card_id: number; variant: Variant; lang: string; missing: boolean; flipped: boolean; locked: boolean };
+/**
+ * One card copy in the binder. `uid` identifies the copy for its whole life (moving and sorting never change it);
+ * two copies of the same card have different uids. The personal price belongs to that copy only.
+ */
+export type Slot = {
+  pos: number; uid: string; card_id: number; variant: Variant; lang: string; missing: boolean; flipped: boolean; locked: boolean;
+  manual_price_cents?: number | null; manual_at?: string | null; manual_note?: string | null; cm_url?: string | null;
+};
+export const newUid = () => crypto.randomUUID();
 export type PageMeta = { page: number; label: string; locked: boolean };
 export type Draft = {
   name: string; description: string; color: BinderColor; cols: number; slots: number; pages: number;
@@ -118,18 +136,25 @@ export async function fetchBinder3(db: SupabaseClient, id: string) {
   if (error) throw error;
   if (!data) return null;
   const binder = data as BinderRow;
-  const [slots, pages] = await Promise.all([
-    db.from("binder_slots").select(`position,variant,lang,missing,flipped,locked,card:tcg_cards(${CARD_SELECT})`).eq("binder_id", id).order("position").limit(20000),
+  const slotQuery = (extra: string) => db.from("binder_slots").select(`position,variant,lang,missing,flipped,locked${extra},card:tcg_cards(${CARD_SELECT})`).eq("binder_id", id).order("position").limit(20000);
+  let [slots, pages] = await Promise.all([
+    slotQuery(",uid,manual_price_cents,manual_at,manual_note,cm_url"),
     db.from("binder_pages").select("page,label,locked").eq("binder_id", id),
   ]);
+  // Before shop14.sql there are no copy ids / personal prices yet.
+  if (slots.error && /column/.test(slots.error.message)) slots = await slotQuery("");
   if (slots.error) throw slots.error;
   if (pages.error) throw pages.error;
   const cards = new Map<number, CardInfo>();
   const items: Slot[] = [];
-  for (const s of (slots.data ?? []) as unknown as { position: number; variant: Variant; lang: string; missing: boolean; flipped: boolean; locked: boolean; card: RawCard | null }[]) {
+  type Raw = { position: number; uid?: string; variant: Variant; lang: string; missing: boolean; flipped: boolean; locked: boolean; manual_price_cents?: number | null; manual_at?: string | null; manual_note?: string | null; cm_url?: string | null; card: RawCard | null };
+  for (const s of (slots.data ?? []) as unknown as Raw[]) {
     if (!s.card) continue;
     cards.set(s.card.id, toInfo(s.card));
-    items.push({ pos: s.position, card_id: s.card.id, variant: s.variant, lang: s.lang, missing: s.missing, flipped: s.flipped, locked: s.locked });
+    items.push({
+      pos: s.position, uid: s.uid ?? newUid(), card_id: s.card.id, variant: s.variant, lang: s.lang, missing: s.missing, flipped: s.flipped, locked: s.locked,
+      manual_price_cents: s.manual_price_cents ?? null, manual_at: s.manual_at ?? null, manual_note: s.manual_note ?? null, cm_url: s.cm_url ?? null,
+    });
   }
   const draft: Draft = {
     name: binder.name, description: binder.description ?? "", color: binder.color, cols: binder.cols, slots: binder.slots, pages: binder.pages,
@@ -150,7 +175,10 @@ export async function fetchHistory(db: SupabaseClient, id: string): Promise<Hist
 export async function saveBinder(db: SupabaseClient, id: string, version: number, saveId: string, draft: Draft, events: BinderEvent[]) {
   const state = {
     ...draft,
-    items: draft.items.map((s) => ({ pos: s.pos, card_id: s.card_id, variant: s.variant, lang: s.lang, missing: s.missing, flipped: s.flipped, locked: s.locked })),
+    items: draft.items.map((s) => ({
+      pos: s.pos, uid: s.uid, card_id: s.card_id, variant: s.variant, lang: s.lang, missing: s.missing, flipped: s.flipped, locked: s.locked,
+      manual_price_cents: s.manual_price_cents ?? null, manual_at: s.manual_at ?? null, manual_note: s.manual_note ?? null, cm_url: s.cm_url ?? null,
+    })),
     events: events.slice(-200),
   };
   const { data, error } = await db.rpc("binder_save", { p_binder: id, p_version: version, p_save_id: saveId, p_state: state });
@@ -185,7 +213,11 @@ export async function fetchPrices(db: SupabaseClient, items: { card_id: number; 
 
 export type SearchParams = { lang: "en" | "ja"; q: string; set_id: number | null; rarity: string; artist: string; category: string; subtype: string; sort: string; page: number; stock: boolean };
 export async function searchCards3(db: SupabaseClient, p: SearchParams): Promise<{ rows: CardInfo[]; total: number }> {
-  const { data, error } = await db.rpc("binder_card_search", { p: { ...p, set_id: p.set_id ?? "", stock: p.stock ? "1" : "", per: 24 } });
+  // The website recognises the Pokémon in any language (and small typos) – the database gets the Pokédex numbers.
+  const dex = p.q.trim() ? await loadPokedex().catch(() => null) : null;
+  const ids = dex ? dexIdsFor(p.q, dex) : [];
+  const extra = ids.length ? { dex: ids, rest: restWordsOf(p.q, dex) } : {};
+  const { data, error } = await db.rpc("binder_card_search", { p: { ...p, ...extra, set_id: p.set_id ?? "", stock: p.stock ? "1" : "", per: 24 } });
   if (error) throw error;
   const rows = (data ?? []) as (Omit<CardInfo, "names"> & { total: number })[];
   return { rows: rows.map((r) => ({ ...r, names: null })), total: Number(rows[0]?.total ?? 0) };
@@ -238,11 +270,51 @@ export async function fetchPokemonCards3(db: SupabaseClient, dex: number, lang: 
 }
 
 /** Friendly message for errors from the database functions. */
+/** Personal price of one saved copy, stored at once. false = the copy is not saved yet (goes in with the next save). */
+export async function saveSlotPrice(db: SupabaseClient, binderId: string, uid: string, cents: number | null, note: string, cmUrl: string) {
+  const { data, error } = await db.rpc("binder_slot_price", { p_binder: binderId, p_uid: uid, p_cents: cents, p_note: note || null, p_cm_url: cmUrl || null });
+  if (error) throw new Error(error.message);
+  return data === true;
+}
+
+// ─── Sharing ────────────────────────────────────────────────────
+export type ShareSettings = { value?: boolean; prices?: boolean; manual?: boolean; missing?: boolean; description?: boolean; progress?: boolean };
+export const SHARE_DEFAULTS: Required<ShareSettings> = { value: false, prices: false, manual: false, missing: true, description: true, progress: true };
+export type ShareState = { enabled: boolean; token: string | null; settings: ShareSettings; updated_at: string | null };
+export const shareUrl = (token: string) => `${location.origin}${location.pathname}#/binder/shared/${token}`;
+
+export async function fetchShare(db: SupabaseClient, binderId: string): Promise<ShareState> {
+  const { data, error } = await db.from("binder_shares").select("enabled,token,settings,updated_at").eq("binder_id", binderId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const r = data as { enabled: boolean; token: string | null; settings: ShareSettings; updated_at: string } | null;
+  return { enabled: !!r?.enabled, token: r?.enabled ? r.token : null, settings: r?.settings ?? {}, updated_at: r?.updated_at ?? null };
+}
+export async function setShare(db: SupabaseClient, binderId: string, enabled: boolean, settings: ShareSettings | null, newLink = false): Promise<ShareState> {
+  const { data, error } = await db.rpc("binder_share_set", { p_binder: binderId, p_enabled: enabled, p_settings: settings, p_new_link: newLink });
+  if (error) throw new Error(error.message);
+  const r = data as { enabled: boolean; token: string | null; settings: ShareSettings; updated_at: string };
+  return { enabled: r.enabled, token: r.token, settings: r.settings ?? {}, updated_at: r.updated_at };
+}
+
+export type SharedBinder = {
+  name: string; description: string | null; color: string; cols: number; slots: number; pages: number; updated_at: string;
+  page_meta: { page: number; label: string }[]; settings: ShareSettings;
+  items: (Pick<Slot, "pos" | "uid" | "card_id" | "variant" | "lang" | "missing" | "flipped"> & { manual_price_cents: number | null; manual_at: string | null })[];
+  cards: CardInfo[]; prices: PriceRow[]; progress: { total: number; missing: number } | null;
+};
+/** Shared binder by link token (null = link invalid, switched off or renewed). Always the current saved binder. */
+export async function fetchShared(db: SupabaseClient, token: string): Promise<SharedBinder | null> {
+  const { data, error } = await db.rpc("binder_shared", { p_token: token });
+  if (error) throw new Error(error.message);
+  return (data as SharedBinder | null) ?? null;
+}
+
 export function saveErrorKey(msg: string) {
   if (/conflict/.test(msg)) return "bnd.errConflict";
   if (/card limit/.test(msg)) return "bnd.errCardLimit";
   if (/page limit/.test(msg)) return "bnd.errPageLimit";
   if (/binder limit/.test(msg)) return "bnd.errBinderLimit";
   if (/not allowed/.test(msg)) return "bnd.errNotAllowed";
+  if (/bad price/.test(msg)) return "bnd.errPrice";
   return "bnd.errGeneric";
 }

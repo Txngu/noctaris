@@ -8,9 +8,13 @@ import { localName, type TcgGame } from "../../data/catalog";
 import { GAME_STYLE } from "../db/games";
 import { CardImage } from "../ui/CardImage";
 import { cn } from "../../lib/cn";
+import { formatPrice } from "../../lib/format";
 
+type Featured = { slug: string; name: string; price_cents: number; stock: number; image: string };
 type Showcase = {
   cards: { id: number; name: string; names: Record<string, string>; image_large: string | null; image_small: string | null }[];
+  /** Pokémon: our three most expensive single cards that can be bought right now (real stock, our own prices). */
+  featured: Featured[] | null;
   sets: { id: number; name: string; names: Record<string, string>; logo_url: string | null; symbol_url: string | null; release_date: string | null; code: string | null }[];
   stats: { set_count: number; card_count: number } | null;
 };
@@ -19,7 +23,7 @@ type Showcase = {
  * Real card art for the hero: the highest-priced cards with an image from the game's
  * newest sets (from the card database). Nothing is hard-coded or invented.
  */
-async function fetchShowcase(db: SupabaseClient, game: TcgGame): Promise<Showcase> {
+async function fetchShowcase(db: SupabaseClient, game: TcgGame, lang: string): Promise<Showcase> {
   const region = game === "pokemon" ? "eu" : "global";
   const { data: sets } = await db
     .from("tcg_sets")
@@ -32,7 +36,29 @@ async function fetchShowcase(db: SupabaseClient, game: TcgGame): Promise<Showcas
     .limit(6);
   const latest = ((sets ?? []) as Showcase["sets"]).map((s) => s.id);
   let cards: Showcase["cards"] = [];
-  if (latest.length) {
+  let featured: Featured[] | null = null;
+  if (game === "pokemon") {
+    // Only active single cards in stock, with a picture, by our current selling price (no market prices).
+    // Several copies of the same printing count once, so three different cards are shown.
+    const { data } = await db
+      .from("product_cards")
+      .select("slug,name_de,name_en,name_fr,price_cents,stock,card_id,variant,set_name,card_number,card_image,card_image_large,images")
+      .eq("game", "pokemon").eq("kind", "single").eq("status", "active").gt("stock", 0).gt("price_cents", 0)
+      .order("price_cents", { ascending: false }).limit(40);
+    const seen = new Set<string>();
+    featured = [];
+    type Row = { slug: string; name_de: string | null; name_en: string | null; name_fr: string | null; price_cents: number; stock: number; card_id: number | null; variant: string | null; set_name: string | null; card_number: string | null; card_image: string | null; card_image_large: string | null; images: string[] | null };
+    for (const r of (data ?? []) as Row[]) {
+      const key = r.card_id ? `${r.card_id}|${r.variant ?? ""}` : `${r.name_en}|${r.set_name}|${r.card_number}`;
+      const image = r.card_image_large ?? r.card_image ?? r.images?.[0] ?? null;
+      if (seen.has(key) || !image) continue;
+      seen.add(key);
+      const name = (lang === "de" ? r.name_de : lang === "fr" ? r.name_fr : r.name_en) ?? r.name_en ?? r.name_de ?? "";
+      featured.push({ slug: r.slug, name, price_cents: r.price_cents, stock: r.stock, image });
+      if (featured.length === 3) break;
+    }
+  }
+  if (latest.length && game !== "pokemon") {
     const { data } = await db
       .from("tcg_card_list")
       .select("id,name,names,image_large,image_small,eur_market")
@@ -43,7 +69,7 @@ async function fetchShowcase(db: SupabaseClient, game: TcgGame): Promise<Showcas
     cards = (data ?? []) as Showcase["cards"];
   }
   const { data: st } = await db.from("tcg_game_stats").select("set_count,card_count").eq("id", game).maybeSingle();
-  return { cards, sets: (sets ?? []) as Showcase["sets"], stats: (st as Showcase["stats"]) ?? null };
+  return { cards, featured, sets: (sets ?? []) as Showcase["sets"], stats: (st as Showcase["stats"]) ?? null };
 }
 
 /** Each game gets its own backdrop – original patterns, no official logos. */
@@ -59,7 +85,7 @@ const PATTERN: Record<TcgGame, CSSProperties> = {
 
 export function GameHero({ game, productCount }: { game: TcgGame; productCount?: number }) {
   const { t, lang } = useI18n();
-  const q = useQuery(`showcase-${game}`, (db) => fetchShowcase(db, game));
+  const q = useQuery(`showcase-${game}-${lang}`, (db) => fetchShowcase(db, game, lang));
   const s = GAME_STYLE[game];
   const data = q.status === "ok" ? q.data : null;
   // Bright backdrops (Pokémon yellow) need dark text to stay readable.
@@ -107,6 +133,26 @@ export function GameHero({ game, productCount }: { game: TcgGame; productCount?:
           </ul>
         </div>
 
+        {data?.featured ? (
+          // Pokémon: only cards we really have, linked to their product page, with our price.
+          <div className="relative hidden h-[320px] md:block">
+            {data.featured.map((c, i, all) => {
+              const spots = all.length === 3 ? [44, 22, 0] : all.length === 2 ? [30, 4] : [16];
+              const tilt = all.length === 3 ? [-10, 2, 11] : all.length === 2 ? [-6, 7] : [3];
+              return (
+                <Link key={c.slug} to={`/produkt/${c.slug}`} title={c.name}
+                  className="group absolute top-1/2 aspect-[63/88] h-[86%] rounded-[4.5%/3.2%] shadow-[0_28px_50px_-16px_rgba(0,0,0,0.6)] transition-transform duration-300 hover:-translate-y-[54%] hover:rotate-0 focus-visible:outline-2"
+                  style={{ right: `${spots[i]}%`, transform: `translateY(-50%) rotate(${tilt[i]}deg)`, zIndex: i === 1 ? 2 : 1 }}>
+                  <CardImage src={c.image} alt={c.name} fit="cover" className="size-full rounded-[inherit] bg-transparent" />
+                  <span className="absolute -bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-accent px-2.5 py-1 text-[12.5px] font-extrabold text-on-accent shadow-lg">
+                    {formatPrice(c.price_cents, lang)}
+                  </span>
+                  <span className="sr-only">{c.name} · {t("gameHero.inStock", { n: c.stock })}</span>
+                </Link>
+              );
+            })}
+          </div>
+        ) : (
         <div className="relative hidden h-[300px] md:block" aria-hidden={!data?.cards.length}>
           {data?.cards.slice(0, 3).map((c, i) => (
             <Link
@@ -122,6 +168,7 @@ export function GameHero({ game, productCount }: { game: TcgGame; productCount?:
           ))}
           {q.status === "loading" && <span className="absolute right-[22%] top-1/2 aspect-[63/88] h-[92%] -translate-y-1/2 animate-pulse rounded-[12px] bg-white/15" />}
         </div>
+        )}
       </div>
 
       {data && data.sets.length > 0 && (

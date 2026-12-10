@@ -98,8 +98,8 @@ export function ProductTile({ product, className }: { product: Product; classNam
         )}
 
         <div className="mt-auto flex items-end justify-between gap-2 pt-3">
-          <div>
-            <p className="flex items-baseline gap-1.5">
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-baseline gap-x-1.5">
               <span className={cn("text-[18px] font-extrabold tracking-tight", product.compare_at_cents && "text-sale")}>
                 {formatPrice(product.price_cents, lang)}
               </span>
@@ -122,7 +122,7 @@ export function ProductTile({ product, className }: { product: Product; classNam
             aria-label={`${t("product.addToCart")}: ${name}`}
             className={cn(
               "relative z-10 grid size-10 shrink-0 place-items-center rounded-[8px] transition",
-              added ? "bg-ok text-white" : "bg-brand text-on-brand hover:bg-brand-hover active:bg-brand-press",
+              added ? "bg-ok text-white" : "bg-accent text-on-accent hover:bg-accent-hover active:brightness-95",
               "disabled:bg-line disabled:text-faint",
             )}
           >

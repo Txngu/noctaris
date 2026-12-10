@@ -1,8 +1,9 @@
-// Pure binder operations on a draft. None of them ever overwrites a card: a move onto a card swaps,
-// adds only use free positions, sorting only re-orders cards among the positions they already use.
-import { RARITY_RANK, pageOf, subtypeOf, variantsOf, type CardInfo, type Draft, type Limits, type Organize, type Slot, type Variant } from "./binder3";
+// Pure binder operations on a draft. None of them ever overwrites, duplicates or loses a card: a move onto a card
+// swaps, adds only use free positions, sorting and closing gaps only change positions. Every card copy keeps its uid
+// (and with it its variant, language, personal price and notes). `checkIntegrity` proves this before anything is saved.
+import { RARITY_RANK, newUid, pageOf, subtypeOf, variantsOf, type CardInfo, type Draft, type Limits, type Organize, type Slot, type Variant } from "./binder3";
 
-export type OpError = "lockedCard" | "lockedPage" | "cardLimit" | "pageLimit" | "noSpace" | "replaceLocked";
+export type OpError = "lockedCard" | "lockedPage" | "cardLimit" | "pageLimit" | "noSpace" | "replaceLocked" | "integrity";
 export type OpResult = { ok: true; draft: Draft; placed?: number[] } | { ok: false; error: OpError };
 
 export const capacity = (d: Draft) => d.pages * d.slots;
@@ -42,7 +43,7 @@ export function placeCards(d: Draft, cards: NewCard[], limits: Limits, opts: { f
     free = [...free, ...Array.from({ length: extra * d.slots }, (_, i) => d.pages * d.slots + i)];
   }
   const placed = copies.map((_, i) => free[i]);
-  const items: Slot[] = [...draft.items, ...copies.map((c, i) => ({ pos: placed[i], card_id: c.card.id, variant: c.variant, lang: c.lang, missing: false, flipped: false, locked: false }))];
+  const items: Slot[] = [...draft.items, ...copies.map((c, i) => ({ pos: placed[i], uid: newUid(), card_id: c.card.id, variant: c.variant, lang: c.lang, missing: false, flipped: false, locked: false }))];
   return { ok: true, draft: { ...draft, items: items.sort((a, b) => a.pos - b.pos) }, placed };
 }
 
@@ -57,6 +58,38 @@ export function moveCard(d: Draft, from: number, to: number): OpResult {
   const items = d.items.map((s) => (s === a ? { ...s, pos: to } : s === b ? { ...s, pos: from } : s));
   return { ok: true, draft: { ...d, items: items.sort((x, y) => x.pos - y.pos) } };
 }
+
+/**
+ * Safety net for every reorganisation: same copies before and after (by uid, with the same card, variant and
+ * language), no two cards on one position, every position inside the binder.
+ */
+export function checkIntegrity(before: Draft, after: Draft): boolean {
+  if (before.items.length !== after.items.length) return false;
+  const cap = capacity(after);
+  const pos = new Set<number>();
+  for (const s of after.items) {
+    if (s.pos < 0 || s.pos >= cap || pos.has(s.pos)) return false;
+    pos.add(s.pos);
+  }
+  const was = new Map(before.items.map((s) => [s.uid, s]));
+  if (was.size !== before.items.length) return false;
+  for (const s of after.items) {
+    const o = was.get(s.uid);
+    if (!o || o.card_id !== s.card_id || o.variant !== s.variant || o.lang !== s.lang || (o.manual_price_cents ?? null) !== (s.manual_price_cents ?? null)) return false;
+    was.delete(s.uid);
+  }
+  return was.size === 0;
+}
+
+const settle = (before: Draft, after: Draft): OpResult => (checkIntegrity(before, after) ? { ok: true, draft: after } : { ok: false, error: "integrity" });
+
+/** Positions a reorganisation may use, in order: not on a locked page and not held by a locked card. */
+function openPositions(d: Draft, first: number, last: number, pinned: Set<number>) {
+  const out: number[] = [];
+  for (let i = first; i <= last; i++) if (!pinned.has(i) && !pageLocked(d, pageOf(i, d.slots))) out.push(i);
+  return out;
+}
+const isPinned = (d: Draft, s: Slot) => s.locked || pageLocked(d, pageOf(s.pos, d.slots));
 
 export function updateSlot(d: Draft, pos: number, patch: Partial<Slot>): Draft {
   return { ...d, items: d.items.map((s) => (s.pos === pos ? { ...s, ...patch } : s)) };
@@ -127,31 +160,136 @@ const dexOf = (c?: CardInfo) => c?.details?.dex_id?.[0] ?? 99999;
 const cmpStr = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 const bySet = (a?: CardInfo, b?: CardInfo) => cmpStr(a?.release_date ?? "9999", b?.release_date ?? "9999") || (a?.set_id ?? 0) - (b?.set_id ?? 0) || cmpStr(a?.number ?? "", b?.number ?? "");
 
+export type SortScope = "binder" | "page";
+export type SortOutcome = { ok: true; draft: Draft; pinned: number } | { ok: false; error: OpError };
+
 /**
- * Re-order the cards that may move (not locked, not on a locked page) among the positions they already use.
- * Locked cards and pages stay exactly where they are. Nothing is removed or overwritten.
+ * Sort ("Organize"): all cards that may move (not locked, not on a locked page) – of the whole binder or of one
+ * page – are sorted and placed one after the other from the first free position, left to right, top to bottom,
+ * page after page. Gaps between them disappear; free positions end up at the end. Locked cards and locked pages
+ * stay exactly where they are (`pinned` = how many cards stayed for that reason). Identical values keep a stable
+ * order (set, number, variant, language, then the card copy id) so sorting twice gives the same result.
  */
-export function organize(d: Draft, key: Organize, cards: Map<number, CardInfo>, price: (s: Slot) => number | null): Draft {
-  if (key === "custom") return d;
-  const movable = d.items.filter((s) => !s.locked && !pageLocked(d, pageOf(s.pos, d.slots)));
-  const positions = movable.map((s) => s.pos).sort((a, b) => a - b);
+export function organize(d: Draft, key: Organize, cards: Map<number, CardInfo>, price: (s: Slot) => number | null, scope: SortScope = "binder", page = 0): SortOutcome {
+  if (key === "custom") return { ok: true, draft: d, pinned: 0 };
+  const first = scope === "page" ? page * d.slots : 0;
+  const last = scope === "page" ? (page + 1) * d.slots - 1 : capacity(d) - 1;
+  if (scope === "page" && pageLocked(d, page)) return { ok: false, error: "lockedPage" };
+  const inScope = d.items.filter((s) => s.pos >= first && s.pos <= last);
+  const pinnedSlots = inScope.filter((s) => isPinned(d, s));
+  const movable = inScope.filter((s) => !isPinned(d, s));
   const c = (s: Slot) => cards.get(s.card_id);
+  const name = (s: Slot) => c(s)?.name ?? "";
+  const tie = (a: Slot, b: Slot) =>
+    bySet(c(a), c(b)) || cmpStr(a.variant, b.variant) || cmpStr(a.lang, b.lang) || a.card_id - b.card_id || cmpStr(a.uid, b.uid);
   const cmp: Record<Exclude<Organize, "custom">, (a: Slot, b: Slot) => number> = {
-    set: (a, b) => bySet(c(a), c(b)),
-    rarity: (a, b) => RARITY_RANK(c(a)?.rarity ?? null) - RARITY_RANK(c(b)?.rarity ?? null) || bySet(c(a), c(b)),
-    number: (a, b) => cmpStr(c(a)?.number ?? "", c(b)?.number ?? "") || bySet(c(a), c(b)),
-    dex: (a, b) => dexOf(c(a)) - dexOf(c(b)) || bySet(c(a), c(b)),
-    type: (a, b) => cmpStr(typeOf(c(a)), typeOf(c(b))) || dexOf(c(a)) - dexOf(c(b)),
-    subtype: (a, b) => cmpStr(subtypeOf(c(a)?.name ?? "") ?? "~", subtypeOf(c(b)?.name ?? "") ?? "~") || cmpStr(c(a)?.name ?? "", c(b)?.name ?? ""),
-    name: (a, b) => cmpStr(c(a)?.name ?? "", c(b)?.name ?? ""),
-    artist: (a, b) => cmpStr(c(a)?.details?.illustrator ?? "~", c(b)?.details?.illustrator ?? "~") || bySet(c(a), c(b)),
-    price: (a, b) => (price(b) ?? -1) - (price(a) ?? -1) || bySet(c(a), c(b)),
-    rarity_type: (a, b) => RARITY_RANK(c(a)?.rarity ?? null) - RARITY_RANK(c(b)?.rarity ?? null) || cmpStr(typeOf(c(a)), typeOf(c(b))),
-    type_rarity: (a, b) => cmpStr(typeOf(c(a)), typeOf(c(b))) || RARITY_RANK(c(a)?.rarity ?? null) - RARITY_RANK(c(b)?.rarity ?? null),
+    name: (a, b) => cmpStr(name(a), name(b)) || tie(a, b),
+    name_desc: (a, b) => cmpStr(name(b), name(a)) || tie(a, b),
+    set: (a, b) => tie(a, b),
+    release: (a, b) => cmpStr(c(b)?.release_date ?? "0000", c(a)?.release_date ?? "0000") || tie(a, b),
+    rarity: (a, b) => RARITY_RANK(c(a)?.rarity ?? null) - RARITY_RANK(c(b)?.rarity ?? null) || tie(a, b),
+    lang: (a, b) => cmpStr(a.lang || c(a)?.lang || "", b.lang || c(b)?.lang || "") || tie(a, b),
+    number: (a, b) => cmpStr(c(a)?.number ?? "", c(b)?.number ?? "") || tie(a, b),
+    dex: (a, b) => dexOf(c(a)) - dexOf(c(b)) || tie(a, b),
+    type: (a, b) => cmpStr(typeOf(c(a)), typeOf(c(b))) || dexOf(c(a)) - dexOf(c(b)) || tie(a, b),
+    subtype: (a, b) => cmpStr(subtypeOf(name(a)) ?? "~", subtypeOf(name(b)) ?? "~") || cmpStr(name(a), name(b)) || tie(a, b),
+    artist: (a, b) => cmpStr(c(a)?.details?.illustrator ?? "~", c(b)?.details?.illustrator ?? "~") || tie(a, b),
+    // Our (Noctaris) price, highest first; cards we do not sell at the end.
+    price: (a, b) => (price(b) ?? -1) - (price(a) ?? -1) || tie(a, b),
+    // The user's own (manual) price, highest first; cards without one at the end.
+    price_manual: (a, b) => (b.manual_price_cents ?? -1) - (a.manual_price_cents ?? -1) || tie(a, b),
+    rarity_type: (a, b) => RARITY_RANK(c(a)?.rarity ?? null) - RARITY_RANK(c(b)?.rarity ?? null) || cmpStr(typeOf(c(a)), typeOf(c(b))) || tie(a, b),
+    type_rarity: (a, b) => cmpStr(typeOf(c(a)), typeOf(c(b))) || RARITY_RANK(c(a)?.rarity ?? null) - RARITY_RANK(c(b)?.rarity ?? null) || tie(a, b),
   };
   const sorted = [...movable].sort(cmp[key]);
-  const moved = new Map(sorted.map((s, i) => [s, positions[i]]));
-  return { ...d, items: d.items.map((s) => (moved.has(s) ? { ...s, pos: moved.get(s)! } : s)).sort((a, b) => a.pos - b.pos) };
+  const open = openPositions(d, first, last, new Set(pinnedSlots.map((s) => s.pos)));
+  if (open.length < sorted.length) return { ok: false, error: "noSpace" };
+  const to = new Map(sorted.map((s, i) => [s.uid, open[i]]));
+  const next = { ...d, items: d.items.map((s) => (to.has(s.uid) ? { ...s, pos: to.get(s.uid)! } : s)).sort((x, y) => x.pos - y.pos) };
+  const r = settle(d, next);
+  return r.ok ? { ok: true, draft: r.draft, pinned: pinnedSlots.length } : r;
+}
+
+/**
+ * Close the gaps from position `from` on: the cards behind move left / up / to earlier pages, keeping their order.
+ * Locked cards and locked pages stay. Used after removing cards (the default) – never after a manual placement.
+ */
+export function compactFrom(d: Draft, from: number): Draft {
+  const pinned = new Set(d.items.filter((s) => isPinned(d, s)).map((s) => s.pos));
+  const movable = d.items.filter((s) => s.pos >= from && !isPinned(d, s)).sort((a, b) => a.pos - b.pos);
+  const open = openPositions(d, from, capacity(d) - 1, pinned);
+  const to = new Map(movable.map((s, i) => [s.uid, open[i]]));
+  const next = { ...d, items: d.items.map((s) => (to.has(s.uid) ? { ...s, pos: to.get(s.uid)! } : s)).sort((x, y) => x.pos - y.pos) };
+  return checkIntegrity(d, next) ? next : d;
+}
+
+/** Remove card copies (by uid); with `compact` the remaining cards close the gaps. Locked ones are never removed. */
+export function removeCards(d: Draft, uids: Set<string>, compact: boolean): OpResult & { removed?: number } {
+  const gone = d.items.filter((s) => uids.has(s.uid) && !isPinned(d, s));
+  if (!gone.length) return { ok: false, error: d.items.some((s) => uids.has(s.uid) && s.locked) ? "lockedCard" : "lockedPage" };
+  const goneIds = new Set(gone.map((s) => s.uid));
+  let next: Draft = { ...d, items: d.items.filter((s) => !goneIds.has(s.uid)) };
+  if (d.options.cover_pos != null && gone.some((s) => s.pos === d.options.cover_pos)) next = { ...next, options: { ...next.options, cover_pos: null } };
+  if (compact) {
+    const cover = next.options.cover_pos != null ? next.items.find((s) => s.pos === next.options.cover_pos)?.uid : null;
+    next = compactFrom(next, Math.min(...gone.map((s) => s.pos)));
+    if (cover) next = { ...next, options: { ...next.options, cover_pos: next.items.find((s) => s.uid === cover)?.pos ?? null } };
+  }
+  return { ok: true, draft: next, removed: gone.length };
+}
+
+export type GroupMode = "insert" | "fill";
+export type GroupPlan = { ok: true; draft: Draft; count: number; moved: number; shifted: number; pagesAdded: number; target: number } | { ok: false; error: OpError };
+
+/**
+ * Move several cards together (their order kept) to `target`.
+ *  - "insert": they go to target, target+1 … ; cards already there move back just far enough to make room
+ *    (only as far as the next gap), so nothing is overwritten and nobody else changes order.
+ *  - "fill": they go into the free positions from target on; no other card moves.
+ * Locked cards / pages are skipped. Missing room → new pages at the end (within the page limit) or "noSpace".
+ */
+export function moveGroup(d: Draft, uids: string[], target: number, mode: GroupMode, limits: Limits): GroupPlan {
+  const sel = d.items.filter((s) => uids.includes(s.uid)).sort((a, b) => a.pos - b.pos);
+  if (!sel.length) return { ok: false, error: "noSpace" };
+  if (sel.some((s) => s.locked)) return { ok: false, error: "lockedCard" };
+  if (sel.some((s) => pageLocked(d, pageOf(s.pos, d.slots)))) return { ok: false, error: "lockedPage" };
+  const selIds = new Set(sel.map((s) => s.uid));
+  let base: Draft = { ...d, items: d.items.filter((s) => !selIds.has(s.uid)) };
+  let pagesAdded = 0;
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const pinned = new Set(base.items.filter((s) => isPinned(base, s)).map((s) => s.pos));
+    const open = openPositions(base, Math.max(0, target), capacity(base) - 1, pinned);
+    const at = new Map(base.items.map((s) => [s.pos, s]));
+    const placed = new Map<string, number>();
+    let shifted = 0;
+    let fits = true;
+    if (mode === "fill") {
+      const free = open.filter((p) => !at.has(p));
+      if (free.length < sel.length) fits = false;
+      else sel.forEach((s, i) => placed.set(s.uid, free[i]));
+    } else {
+      const queue: Slot[] = [...sel];
+      for (const p of open) {
+        if (!queue.length) break;
+        const here = at.get(p);
+        if (here) { queue.push(here); shifted++; }
+        placed.set(queue.shift()!.uid, p);
+      }
+      if (queue.length) fits = false;
+    }
+    if (fits) {
+      const all = [...base.items, ...sel];
+      const next = { ...base, items: all.map((s) => (placed.has(s.uid) ? { ...s, pos: placed.get(s.uid)! } : s)).sort((x, y) => x.pos - y.pos) };
+      const r = settle(d.pages === next.pages ? d : { ...d, pages: next.pages }, next);
+      if (!r.ok) return r;
+      const moved = sel.filter((s) => placed.get(s.uid) !== s.pos).length;
+      return { ok: true, draft: r.draft, count: sel.length, moved, shifted, pagesAdded, target };
+    }
+    if (base.pages + 1 > limits.binder_max_pages) return { ok: false, error: "pageLimit" };
+    base = { ...base, pages: base.pages + 1 };
+    pagesAdded++;
+  }
+  return { ok: false, error: "noSpace" };
 }
 
 // ─── Whole sets ─────────────────────────────────────────────────────────────
@@ -191,7 +329,7 @@ export function applySet(d: Draft, plan: SetPlan, placement: Placement, buffer: 
   const keepCount = placement === "replace" ? 0 : d.items.length;
   if (keepCount + n > limits.binder_max_cards) return { ok: false, error: "cardLimit" };
   if (imp.pagesAfter > limits.binder_max_pages) return { ok: false, error: "pageLimit" };
-  const fresh = (start: number): Slot[] => plan.copies.map((c, i) => ({ pos: start + i, card_id: c.card.id, variant: c.variant, lang, missing: false, flipped: false, locked: false }));
+  const fresh = (start: number): Slot[] => plan.copies.map((c, i) => ({ pos: start + i, uid: newUid(), card_id: c.card.id, variant: c.variant, lang, missing: false, flipped: false, locked: false }));
   if (placement === "replace") {
     if (d.items.some((s) => s.locked) || d.page_meta.some((p) => p.locked)) return { ok: false, error: "replaceLocked" };
     return { ok: true, draft: { ...d, pages: imp.pagesAfter, items: fresh(0), page_meta: [] } };

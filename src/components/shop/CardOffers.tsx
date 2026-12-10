@@ -87,8 +87,8 @@ function AddButton({ offer }: { offer: Product }) {
       aria-label={t("product.addToCart")}
       title={!ok && inCart > 0 ? t("pdp.maxQty", { n: offer.stock }) : t("product.addToCart")}
       className={cn(
-        "grid size-9 place-items-center rounded-[8px] text-white transition disabled:cursor-not-allowed disabled:bg-sunken disabled:text-faint",
-        added ? "bg-ok" : "bg-brand hover:bg-brand-hover active:bg-brand-press",
+        "grid size-9 place-items-center rounded-[8px] transition disabled:cursor-not-allowed disabled:bg-sunken disabled:text-faint",
+        added ? "bg-ok text-white" : "bg-accent text-on-accent hover:bg-accent-hover active:brightness-95",
       )}
     >
       {added ? <LuCheck className="size-[18px]" /> : <LuShoppingCart className="size-[18px]" />}

@@ -1,4 +1,4 @@
-import { aliasesFor, loadPokedex, makeMatcher } from "./pokedex";
+import { loadPokedex, makeMatcher, serverTerms } from "./pokedex";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Game, Product, ProductFull, Review, ShippingRate } from "./types";
 
@@ -40,7 +40,8 @@ export async function fetchScope(db: SupabaseClient, s: Scope): Promise<Product[
   // Search: also the English (master) Pokémon names behind a German/French name ("Glurak" → "Charizard").
   const dex = s.search?.trim() ? await loadPokedex().catch(() => null) : null;
   const searchLang = s.lang ?? document.documentElement.lang ?? "en";
-  const aliasTerms = s.search?.trim() ? aliasesFor(s.search, searchLang, dex).map((a) => a.trim()).slice(0, 24) : [];
+  // Every language's name of the Pokémon meant ("Glurak" → Charizard, Glurak, Dracaufeu, リザードン) – never only the search language.
+  const aliasTerms = s.search?.trim() ? serverTerms(s.search, dex) : [];
   const out: Product[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await withPictureFallback<Product[]>((fields) => {
@@ -65,7 +66,7 @@ export async function fetchScope(db: SupabaseClient, s: Scope): Promise<Product[
   // The database search is a rough pre-selection; keep only real matches (whole Pokémon names, so "Mewtu" ≠ "Mew").
   if (aliasTerms.length && s.search) {
     const match = makeMatcher(s.search, searchLang, dex);
-    return out.filter((p) => match(p.name_de, p.name_en, p.name_fr, p.set_name));
+    return out.filter((p) => match(p.name_de, p.name_en, p.name_fr, p.set_name, p.card_number));
   }
   return out;
 }
