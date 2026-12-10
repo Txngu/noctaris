@@ -1,4 +1,4 @@
-import { GAMES, type Game } from "../../data/types";
+import { GAMES } from "../../data/types";
 
 /** One source of truth for menu, mobile menu and footer links. Labels are i18n keys. */
 
@@ -8,49 +8,17 @@ export type NavItem =
   | { label: string; to: string }
   | { label: string; to: string; columns: NavColumn[] };
 
-const gameColumn = (g: Game): NavColumn => ({
-  title: `games.${g}`,
-  to: `/spiel/${g}`,
-  links: [
-    { label: "nav.sealed", to: `/spiel/${g}/sealed` },
-    { label: "nav.singles", to: `/einzelkarten?spiel=${g}` },
-    { label: "nav.cardsOf", to: g === "pokemon" ? "/karten/pokemon" : `/karten/${g}` },
-  ],
-});
-
-const sealedColumn: NavColumn = {
-  title: "nav.sealedAll",
-  to: "/sealed",
-  links: [
-    { label: "nav.sealedAll", to: "/sealed" },
-    { label: "kinds.booster_display", to: "/sealed?typ=booster_display" },
-    { label: "kinds.elite_trainer_box", to: "/sealed?typ=elite_trainer_box" },
-    { label: "kinds.starter_deck", to: "/sealed?typ=starter_deck" },
-    { label: "nav.preorders", to: "/pre-orders" },
-  ],
-};
-
 export const NAV: NavItem[] = [
   { label: "nav.new", to: "/neuheiten" },
+  // Games: only the game titles. Sealed products, single cards and card sets are reached from each game's page.
   {
     label: "nav.games",
     to: "/spiele",
-    columns: [sealedColumn, ...GAMES.map(gameColumn)],
+    columns: [{ title: "nav.games", to: "/spiele", links: GAMES.map((g) => ({ label: `games.${g}`, to: `/spiel/${g}` })) }],
   },
-  {
-    label: "nav.singles",
-    to: "/einzelkarten",
-    columns: [
-      {
-        title: "nav.singles",
-        to: "/einzelkarten",
-        links: [
-          ...GAMES.map((g) => ({ label: `games.${g}`, to: `/einzelkarten?spiel=${g}` })),
-        ],
-      },
-      { title: "nav.graded", to: "/graded", links: [{ label: "nav.gradedAll", to: "/graded" }] },
-    ],
-  },
+  // Plain links: the pages have their own game / language / condition filters.
+  { label: "nav.singles", to: "/einzelkarten" },
+  { label: "nav.graded", to: "/graded" },
   { label: "db.nav", to: "/karten" },
   {
     label: "nav.deals",

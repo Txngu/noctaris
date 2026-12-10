@@ -1,7 +1,7 @@
 // Pure binder operations on a draft. None of them ever overwrites, duplicates or loses a card: a move onto a card
 // swaps, adds only use free positions, sorting and closing gaps only change positions. Every card copy keeps its uid
 // (and with it its variant, language, personal price and notes). `checkIntegrity` proves this before anything is saved.
-import { RARITY_RANK, newUid, pageOf, subtypeOf, variantsOf, type CardInfo, type Draft, type Limits, type Organize, type Slot, type Variant } from "./binder3";
+import { RARITY_RANK, maxCapacity, newUid, pageOf, subtypeOf, variantsOf, type CardInfo, type Draft, type Limits, type Organize, type Slot, type Variant } from "./binder3";
 
 export type OpError = "lockedCard" | "lockedPage" | "cardLimit" | "pageLimit" | "noSpace" | "replaceLocked" | "integrity";
 export type OpResult = { ok: true; draft: Draft; placed?: number[] } | { ok: false; error: OpError };
@@ -32,7 +32,7 @@ export type NewCard = { card: CardInfo; variant: Variant; lang: string; qty: num
  */
 export function placeCards(d: Draft, cards: NewCard[], limits: Limits, opts: { fromPage?: number; onlyPage?: number; grow?: boolean } = {}): OpResult {
   const copies = cards.flatMap((c) => Array.from({ length: Math.max(0, c.qty) }, () => c));
-  if (d.items.length + copies.length > limits.binder_max_cards) return { ok: false, error: "cardLimit" };
+  if (d.items.length + copies.length > maxCapacity(limits, d.slots)) return { ok: false, error: "cardLimit" };
   let draft = d;
   let free = opts.onlyPage != null ? freePositions(d, 0, opts.onlyPage) : [...freePositions(d, opts.fromPage ?? 0), ...(opts.fromPage ? freePositions(d, 0).filter((p) => p < (opts.fromPage ?? 0) * d.slots) : [])];
   if (free.length < copies.length) {
@@ -254,21 +254,37 @@ export function moveGroup(d: Draft, uids: string[], target: number, mode: GroupM
   if (sel.some((s) => s.locked)) return { ok: false, error: "lockedCard" };
   if (sel.some((s) => pageLocked(d, pageOf(s.pos, d.slots)))) return { ok: false, error: "lockedPage" };
   const selIds = new Set(sel.map((s) => s.uid));
-  let base: Draft = { ...d, items: d.items.filter((s) => !selIds.has(s.uid)) };
+  const r = placeSlots({ ...d, items: d.items.filter((s) => !selIds.has(s.uid)) }, sel, target, mode, limits);
+  if (!r.ok) return r;
+  const v = settle(d.pages === r.draft.pages ? d : { ...d, pages: r.draft.pages }, r.draft);
+  if (!v.ok) return v;
+  const moved = sel.filter((s) => r.placed.get(s.uid) !== s.pos).length;
+  return { ok: true, draft: v.draft, count: sel.length, moved, shifted: r.shifted, pagesAdded: r.pagesAdded, target };
+}
+
+/**
+ * Put `slots` (in their order) into `base` from position `target`:
+ *  "insert" – cards already there move back just far enough (up to the next gap); "fill" – only empty positions.
+ * Locked cards/pages are skipped; pages are added at the end when needed (within the page limit).
+ */
+export function placeSlots(base: Draft, slots: Slot[], target: number, mode: GroupMode, limits: Limits):
+  { ok: true; draft: Draft; placed: Map<string, number>; shifted: number; pagesAdded: number } | { ok: false; error: OpError } {
+  if (base.items.length + slots.length > maxCapacity(limits, base.slots)) return { ok: false, error: "cardLimit" };
+  let cur = base;
   let pagesAdded = 0;
-  for (let attempt = 0; attempt < 400; attempt++) {
-    const pinned = new Set(base.items.filter((s) => isPinned(base, s)).map((s) => s.pos));
-    const open = openPositions(base, Math.max(0, target), capacity(base) - 1, pinned);
-    const at = new Map(base.items.map((s) => [s.pos, s]));
+  for (let attempt = 0; attempt <= limits.binder_max_pages; attempt++) {
+    const pinned = new Set(cur.items.filter((s) => isPinned(cur, s)).map((s) => s.pos));
+    const open = openPositions(cur, Math.max(0, target), capacity(cur) - 1, pinned);
+    const at = new Map(cur.items.map((s) => [s.pos, s]));
     const placed = new Map<string, number>();
     let shifted = 0;
     let fits = true;
     if (mode === "fill") {
       const free = open.filter((p) => !at.has(p));
-      if (free.length < sel.length) fits = false;
-      else sel.forEach((s, i) => placed.set(s.uid, free[i]));
+      if (free.length < slots.length) fits = false;
+      else slots.forEach((s, i) => placed.set(s.uid, free[i]));
     } else {
-      const queue: Slot[] = [...sel];
+      const queue: Slot[] = [...slots];
       for (const p of open) {
         if (!queue.length) break;
         const here = at.get(p);
@@ -278,18 +294,23 @@ export function moveGroup(d: Draft, uids: string[], target: number, mode: GroupM
       if (queue.length) fits = false;
     }
     if (fits) {
-      const all = [...base.items, ...sel];
-      const next = { ...base, items: all.map((s) => (placed.has(s.uid) ? { ...s, pos: placed.get(s.uid)! } : s)).sort((x, y) => x.pos - y.pos) };
-      const r = settle(d.pages === next.pages ? d : { ...d, pages: next.pages }, next);
-      if (!r.ok) return r;
-      const moved = sel.filter((s) => placed.get(s.uid) !== s.pos).length;
-      return { ok: true, draft: r.draft, count: sel.length, moved, shifted, pagesAdded, target };
+      const all = [...cur.items, ...slots];
+      const draft = { ...cur, items: all.map((s) => (placed.has(s.uid) ? { ...s, pos: placed.get(s.uid)! } : s)).sort((x, y) => x.pos - y.pos) };
+      if (new Set(draft.items.map((s) => s.pos)).size !== draft.items.length || draft.items.some((s) => s.pos >= capacity(draft))) return { ok: false, error: "integrity" };
+      return { ok: true, draft, placed, shifted, pagesAdded };
     }
-    if (base.pages + 1 > limits.binder_max_pages) return { ok: false, error: "pageLimit" };
-    base = { ...base, pages: base.pages + 1 };
+    if (cur.pages + 1 > limits.binder_max_pages) return { ok: false, error: "pageLimit" };
+    cur = { ...cur, pages: cur.pages + 1 };
     pagesAdded++;
   }
   return { ok: false, error: "noSpace" };
+}
+
+/** Where imported cards go: after the last card, at the very start, or from a chosen page. Existing cards are never overwritten. */
+export function placeImport(d: Draft, slots: Slot[], where: "end" | "start" | "page", page: number, limits: Limits) {
+  const last = d.items.length ? Math.max(...d.items.map((s) => s.pos)) : -1;
+  if (where === "end") return placeSlots(d, slots, last + 1, "fill", limits);
+  return placeSlots(d, slots, where === "start" ? 0 : page * d.slots, "insert", limits);
 }
 
 // ─── Whole sets ─────────────────────────────────────────────────────────────
@@ -327,7 +348,7 @@ export function applySet(d: Draft, plan: SetPlan, placement: Placement, buffer: 
   const n = plan.copies.length;
   const imp = setImpact(d, n, placement, buffer);
   const keepCount = placement === "replace" ? 0 : d.items.length;
-  if (keepCount + n > limits.binder_max_cards) return { ok: false, error: "cardLimit" };
+  if (keepCount + n > maxCapacity(limits, d.slots)) return { ok: false, error: "cardLimit" };
   if (imp.pagesAfter > limits.binder_max_pages) return { ok: false, error: "pageLimit" };
   const fresh = (start: number): Slot[] => plan.copies.map((c, i) => ({ pos: start + i, uid: newUid(), card_id: c.card.id, variant: c.variant, lang, missing: false, flipped: false, locked: false }));
   if (placement === "replace") {

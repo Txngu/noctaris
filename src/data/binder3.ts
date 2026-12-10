@@ -2,6 +2,7 @@
 // explicit Save/Revert. The database is the source of truth – every save goes through binder_save (one transaction).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dexIdsFor, loadPokedex, restWordsOf } from "./pokedex";
+import { displaySetName } from "../lib/displayName";
 
 export const VARIANTS = ["normal", "reverse", "holo", "firstEdition", "wPromo"] as const;
 export type Variant = (typeof VARIANTS)[number];
@@ -22,6 +23,8 @@ export const ORGANIZE = ["custom", "name", "name_desc", "number", "set", "releas
 export type Organize = (typeof ORGANIZE)[number];
 
 export type BOpts = {
+  /** Which personal price the small label on a card shows. */
+  price_label?: "mine" | "max";
   dim_missing: boolean; dim_collected: boolean; show_prices: boolean; add_current_page: boolean; cover_pos: number | null; organize: Organize;
   /** Close the gaps after removing cards (default on). */
   compact_on_remove: boolean;
@@ -44,7 +47,17 @@ export type CardInfo = {
 export type Slot = {
   pos: number; uid: string; card_id: number; variant: Variant; lang: string; missing: boolean; flipped: boolean; locked: boolean;
   manual_price_cents?: number | null; manual_at?: string | null; manual_note?: string | null; cm_url?: string | null;
+  /** Currency of the personal prices as the user gave it (never converted). */
+  manual_currency?: Currency | null;
+  /** Maximum purchase price ("Max EK") – separate from My price. */
+  max_price_cents?: number | null;
+  /** Desired quantity (shopping lists). */
+  want_qty?: number | null;
+  /** Percentage from an imported list – kept as given; its meaning is the user's. */
+  percent?: number | null;
 };
+export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "JPY"] as const;
+export type Currency = (typeof CURRENCIES)[number];
 export const newUid = () => crypto.randomUUID();
 export type PageMeta = { page: number; label: string; locked: boolean };
 export type Draft = {
@@ -60,6 +73,11 @@ export type BinderEvent = { action: string; detail?: Record<string, unknown> };
 export type Limits = { binder_max: number; binder_max_cards: number; binder_max_pages: number };
 
 export const pageOf = (pos: number, perPage: number) => Math.floor(pos / perPage);
+/**
+ * Capacity is never a fixed card count: it follows the page layout. All pages of a binder share one layout,
+ * so: current capacity = pages × cards per page; maximum = page limit (100) × cards per page (6×6 → 3,600).
+ */
+export const maxCapacity = (l: Pick<Limits, "binder_max_pages">, slotsPerPage: number) => l.binder_max_pages * slotsPerPage;
 export const variantsOf = (c: Pick<CardInfo, "details">): Variant[] => {
   const v = c.details?.variants;
   if (!v) return ["normal"];
@@ -101,13 +119,13 @@ type RawCard = {
 };
 export const toInfo = (c: RawCard): CardInfo => ({
   id: c.id, name: c.name, names: c.names, number: c.number, rarity: c.rarity, category: c.category, image_small: c.image_small, image_large: c.image_large,
-  details: c.details, set_id: c.set_id, set_name: c.set?.name_noctaris ?? c.set?.name ?? "", set_code: c.set?.code ?? null, series: c.set?.series ?? null,
+  details: c.details, set_id: c.set_id, set_name: c.set ? displaySetName(c.set as { name: string; name_noctaris?: string | null; code?: string | null }) : "", set_code: c.set?.code ?? null, series: c.set?.series ?? null,
   release_date: c.set?.release_date ?? null, set_total: c.set?.card_count_official ?? c.set?.card_count_total ?? null, lang: c.set?.lang ?? "",
 });
 
 export async function fetchLimits(db: SupabaseClient): Promise<Limits> {
   const { data } = await db.from("shop_settings").select("binder_max,binder_max_cards,binder_max_pages").eq("id", 1).maybeSingle();
-  return { binder_max: 3, binder_max_cards: 500, binder_max_pages: 100, ...((data as Partial<Limits>) ?? {}) };
+  return { binder_max: 3, binder_max_cards: 3600, binder_max_pages: 100, ...((data as Partial<Limits>) ?? {}) };
 }
 
 export type BinderSummary = BinderRow & { occupied: number; missing: number; preview: (string | null)[]; cover: string | null };
@@ -138,22 +156,25 @@ export async function fetchBinder3(db: SupabaseClient, id: string) {
   const binder = data as BinderRow;
   const slotQuery = (extra: string) => db.from("binder_slots").select(`position,variant,lang,missing,flipped,locked${extra},card:tcg_cards(${CARD_SELECT})`).eq("binder_id", id).order("position").limit(20000);
   let [slots, pages] = await Promise.all([
-    slotQuery(",uid,manual_price_cents,manual_at,manual_note,cm_url"),
+    slotQuery(",uid,manual_price_cents,manual_at,manual_note,cm_url,manual_currency,max_price_cents,want_qty,percent"),
     db.from("binder_pages").select("page,label,locked").eq("binder_id", id),
   ]);
-  // Before shop14.sql there are no copy ids / personal prices yet.
+  // Older databases: before shop15.sql no list fields, before shop14.sql no copy ids / personal prices.
+  if (slots.error && /column/.test(slots.error.message)) slots = await slotQuery(",uid,manual_price_cents,manual_at,manual_note,cm_url");
   if (slots.error && /column/.test(slots.error.message)) slots = await slotQuery("");
   if (slots.error) throw slots.error;
   if (pages.error) throw pages.error;
   const cards = new Map<number, CardInfo>();
   const items: Slot[] = [];
-  type Raw = { position: number; uid?: string; variant: Variant; lang: string; missing: boolean; flipped: boolean; locked: boolean; manual_price_cents?: number | null; manual_at?: string | null; manual_note?: string | null; cm_url?: string | null; card: RawCard | null };
+  type Raw = { position: number; uid?: string; variant: Variant; lang: string; missing: boolean; flipped: boolean; locked: boolean; manual_price_cents?: number | null; manual_at?: string | null; manual_note?: string | null; cm_url?: string | null;
+    manual_currency?: Currency | null; max_price_cents?: number | null; want_qty?: number | null; percent?: number | string | null; card: RawCard | null };
   for (const s of (slots.data ?? []) as unknown as Raw[]) {
     if (!s.card) continue;
     cards.set(s.card.id, toInfo(s.card));
     items.push({
       pos: s.position, uid: s.uid ?? newUid(), card_id: s.card.id, variant: s.variant, lang: s.lang, missing: s.missing, flipped: s.flipped, locked: s.locked,
       manual_price_cents: s.manual_price_cents ?? null, manual_at: s.manual_at ?? null, manual_note: s.manual_note ?? null, cm_url: s.cm_url ?? null,
+      manual_currency: s.manual_currency ?? "EUR", max_price_cents: s.max_price_cents ?? null, want_qty: s.want_qty ?? null, percent: s.percent == null ? null : Number(s.percent),
     });
   }
   const draft: Draft = {
@@ -178,6 +199,11 @@ export async function saveBinder(db: SupabaseClient, id: string, version: number
     items: draft.items.map((s) => ({
       pos: s.pos, uid: s.uid, card_id: s.card_id, variant: s.variant, lang: s.lang, missing: s.missing, flipped: s.flipped, locked: s.locked,
       manual_price_cents: s.manual_price_cents ?? null, manual_at: s.manual_at ?? null, manual_note: s.manual_note ?? null, cm_url: s.cm_url ?? null,
+      // List fields only when set, so older databases (before shop15.sql) are not sent unknown values.
+      ...(s.max_price_cents != null ? { max_price_cents: s.max_price_cents } : {}),
+      ...(s.want_qty != null ? { want_qty: s.want_qty } : {}),
+      ...(s.percent != null ? { percent: s.percent } : {}),
+      ...(s.manual_currency && s.manual_currency !== "EUR" ? { manual_currency: s.manual_currency } : {}),
     })),
     events: events.slice(-200),
   };
@@ -236,9 +262,9 @@ export async function suggestCards(db: SupabaseClient, lang: "en" | "ja") {
   return fetchCardsById(db, ((data ?? []) as { id: number }[]).map((r) => r.id));
 }
 
-export type SetRow3 = { id: number; name: string; name_noctaris: string | null; code: string | null; series: string | null; release_date: string | null; card_count_official: number | null; card_count_total: number | null; cards_available: number; logo_url: string | null; symbol_url: string | null };
+export type SetRow3 = { id: number; name: string; name_noctaris: string | null; code: string | null; series: string | null; release_date: string | null; card_count_official: number | null; card_count_total: number | null; cards_available: number; logo_url: string | null; symbol_url: string | null; names?: Record<string, string> | null; external_id?: string | null; lang?: string | null };
 export async function fetchSets3(db: SupabaseClient, lang: "en" | "ja"): Promise<SetRow3[]> {
-  let q = db.from("tcg_sets").select("id,name,name_noctaris,code,series,release_date,card_count_official,card_count_total,cards_available,logo_url,symbol_url").eq("game", "pokemon").gt("cards_available", 0);
+  let q = db.from("tcg_sets").select("id,name,name_noctaris,names,code,external_id,series,release_date,card_count_official,card_count_total,cards_available,logo_url,symbol_url,lang").eq("game", "pokemon").gt("cards_available", 0);
   q = lang === "ja" ? q.eq("region", "as").eq("lang", "ja") : q.in("region", ["eu", "global"]).eq("lang", "en");
   const { data, error } = await q.order("release_date", { ascending: false, nullsFirst: false }).limit(2000);
   if (error) throw error;
@@ -271,10 +297,34 @@ export async function fetchPokemonCards3(db: SupabaseClient, dex: number, lang: 
 
 /** Friendly message for errors from the database functions. */
 /** Personal price of one saved copy, stored at once. false = the copy is not saved yet (goes in with the next save). */
+export type SlotDetails = Pick<Slot, "manual_price_cents" | "max_price_cents" | "want_qty" | "percent" | "manual_currency" | "manual_note" | "cm_url">;
+/** Personal fields of one saved copy, stored at once. false = the copy is not saved yet (goes in with the next save). */
+export async function saveSlotDetails(db: SupabaseClient, binderId: string, uid: string, v: SlotDetails) {
+  const { data, error } = await db.rpc("binder_slot_details", { p_binder: binderId, p_uid: uid, p: v });
+  if (error && /binder_slot_details|schema cache/.test(error.message)) {
+    // Database before shop15.sql: only My price, note and link can be stored.
+    if (v.max_price_cents != null || v.want_qty != null || v.percent != null || (v.manual_currency ?? "EUR") !== "EUR") throw new Error("needs update");
+    return saveSlotPrice(db, binderId, uid, v.manual_price_cents ?? null, v.manual_note ?? "", v.cm_url ?? "");
+  }
+  if (error) throw new Error(error.message);
+  return data === true;
+}
 export async function saveSlotPrice(db: SupabaseClient, binderId: string, uid: string, cents: number | null, note: string, cmUrl: string) {
   const { data, error } = await db.rpc("binder_slot_price", { p_binder: binderId, p_uid: uid, p_cents: cents, p_note: note || null, p_cm_url: cmUrl || null });
   if (error) throw new Error(error.message);
   return data === true;
+}
+
+/** Admin-verified Cardmarket product link for a printing ("" variant = any). */
+export async function fetchMarketLink(db: SupabaseClient, cardId: number, variant: string): Promise<string | null> {
+  const { data, error } = await db.from("card_market_links").select("url,variant").eq("card_id", cardId).in("variant", [variant, ""]);
+  if (error) return null;
+  const rows = (data ?? []) as { url: string; variant: string }[];
+  return (rows.find((r) => r.variant === variant) ?? rows[0])?.url ?? null;
+}
+export async function saveMarketLink(db: SupabaseClient, cardId: number, variant: string, url: string) {
+  const { error } = await db.from("card_market_links").upsert({ card_id: cardId, variant, url, verified_at: new Date().toISOString() });
+  if (error) throw new Error(error.message);
 }
 
 // ─── Sharing ────────────────────────────────────────────────────
