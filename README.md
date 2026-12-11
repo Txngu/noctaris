@@ -180,3 +180,10 @@ they wait in Admin → Card pictures until you pick the right one.
 - `names` copies the **official English card names** of Japanese/Asian printings from CardCorpus (CC BY 4.0, same credit in the footer) – e.g. シロナのミカルゲ → "Cynthia's Spiritomb". Only taken when set, number and original name agree. The original name stays in the database (search still works with Japanese names).
 - Until then, names are built from the Pokédex + fixed pieces (trainer names, Mega, regional forms). Sets without a verified English name show their set code.
 - Import also understands: one column "Set / Nr." ("EVS 215", "CRZ GG69", "PROMO SWSH180"), sub-sets (Trainer Gallery, Galarian Gallery, Shiny Vault, Celebrations Classic Collection), section lines like "S-Tier | EK-Limit 80%" (the % is kept for the rows below), price ranges ("100-180" → kept in the note, no price guessed) and empty fields ("____", "offen").
+
+## Card linking (shop18.sql)
+- Run **shop18.sql**. Admin → **Card linking** lists every single card without a link to the card database (the "In stock, not linked" number in Card pictures is clickable and opens it).
+- Each product is checked set → collector number → name and gets the real reason (set only in another language, number not in the catalogue, name differs, set probably wrong, reprint numbering, missing data, no catalogue for the game) plus what to change.
+- Actions: Link to this card, Apply suggested correction (shows every field before saving; never card language, variant, price or stock), Search card database, Retry automatic matching, Unlink, Report missing catalogue card, bulk "Link verified matches" (only exactly one card fitting set + number + name).
+- Linking changes only products.card_id (checked: price and stock are returned unchanged) and is logged in product_link_log. Only admins can link.
+- The same check is in the product form (singles) and the Excel import uses the same set-code rules.
