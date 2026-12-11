@@ -9,6 +9,26 @@ import { cn } from "../../../lib/cn";
 import { useI18n } from "../../../lib/i18n";
 import { displayCardName } from "../../../lib/displayName";
 import { loadSets, setLabel, suggestSet, type SetRow } from "./SealedSets";
+import { diagnose, PRODUCT_FIELDS, type Diagnosis, type LinkProduct } from "../../../data/cardLink";
+import { StateBadge, useLinkContext } from "./LinkPanel";
+
+/** Unlinked card: the real reason on demand, and the way to the linking tool. */
+function WhyUnlinked({ productId }: { productId: string }) {
+  const ctx = useLinkContext();
+  const [d, setD] = useState<Diagnosis | null | "loading">(null);
+  const why = async () => {
+    if (!ctx || !supabase) return;
+    setD("loading");
+    const { data } = await supabase.from("products").select(PRODUCT_FIELDS).eq("id", productId).maybeSingle();
+    setD(data ? await diagnose(data as LinkProduct, ctx).catch(() => null) : null);
+  };
+  return (<>
+    <button onClick={() => navigate(`/admin?tab=linking&product=${productId}`)} className={button({ size: "sm" })}>Fix card link</button>
+    {d === null && <button disabled={!ctx} onClick={() => void why()} className={button({ variant: "ghost", size: "sm" })}>Why?</button>}
+    {d === "loading" && <LuLoaderCircle className="size-4 animate-spin" />}
+    {d && d !== "loading" && <span className="basis-full text-[12.5px]"><StateBadge s={d.state} /> {d.summary} {d.fix && <span className="text-link">→ {d.fix}</span>}</span>}
+  </>);
+}
 
 /** Old condition codes from before the MT · NM · EX · GD · LP · PL · PO scale. */
 export const LEGACY_CONDITIONS = ["MP", "HP", "DMG"];
@@ -134,6 +154,7 @@ export function Attention() {
         return (<>
           <button onClick={() => openProduct(r.item_id)} className={button({ variant: "outline", size: "sm" })}><LuExternalLink className="size-4" />Open product</button>
           {r.issue === "missing_product_image" && <button onClick={() => navigate("/admin?tab=images")} className={button({ variant: "ghost", size: "sm" })}><LuUpload className="size-4" />Upload picture</button>}
+          {r.issue === "unlinked_card" && <WhyUnlinked productId={r.item_id} />}
         </>);
       case "missing_set_logo":
         return <button onClick={() => navigate("/admin?tab=setimages")} className={button({ variant: "outline", size: "sm" })}><LuUpload className="size-4" />Upload logo</button>;

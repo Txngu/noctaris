@@ -3,6 +3,7 @@
  * Pure functions (no React, no database) so they are easy to test.
  */
 import type { Cell, Sheet } from "../../../lib/xlsx";
+import { codeVariants } from "../../../data/cardLink";
 
 // ─── Fields ────────────────────────────────────────────────────
 export const FIELDS = [
@@ -368,10 +369,14 @@ export function candidateSets(item: Item, sets: DbSet[]): DbSet[] {
   if (!item.game || item.game === "accessories") return [];
   const regions = regionsFor(item.game, item.language);
   const pool = sets.filter((s) => s.game === item.game && regions.some((r) => r.region === s.region && r.langs.includes(s.lang)));
-  const code = norm(item.setCode);
-  if (code) {
-    const byCode = pool.filter((s) => norm(s.code) === code || norm(s.external_id) === code);
-    if (byCode.length) return byCode;
+  // Same set-code rules as Admin → Card linking: "MEP En" → MEP, PR-SW → SWSH promos, Simplified-Chinese "C" editions, sister sets.
+  const codes = codeVariants(item.setCode, item.language);
+  if (codes.length) {
+    const byCode = pool.filter((s) => codes.some((c) => c === norm(s.code) || c === norm(s.external_id)));
+    if (byCode.length) {
+      const sister = pool.filter((s) => !byCode.includes(s) && s.code && byCode.some((b) => b.code && (s.code === b.code || s.code!.startsWith(b.code + ":"))));
+      return [...byCode, ...sister];
+    }
   }
   const name = norm(item.setName);
   if (name) return pool.filter((s) => norm(s.name) === name || Object.values(s.names ?? {}).some((n) => norm(n) === name));

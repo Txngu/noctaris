@@ -357,7 +357,7 @@ export function resolveSets(text: string, sets: SetRow3[], num?: string): SetRow
 }
 
 /** Words that describe the look of a printing, not its name ("Pikachu VMAX Rainbow", "Mew Gold", "Charizard Classic"). */
-const DECOR = /\b(rainbow|shiny|classic|gold star|gold|full art|alt(ernate)? art|secret|delta species|holo|reverse holo|promo|art rare|special art)\b|[☆★δ]/gi;
+const DECOR = /\b(rainbow|shiny|classic|gold star|gold|full art|alt(ernate)? art|secret|delta species|holo|reverse holo|promo|art rare|special art|textured|sar|sir|ar|ir|ur|sr|hr|chr|csr|ssr|rrr|lv\.? ?\d{1,3})\b|[☆★δ]/gi;
 const ALIASES: [RegExp, string][] = [[/^birthday pikachu$/i, "_____'s Pikachu"]];
 export const cleanCardName = (s: string) => {
   const t = String(s ?? "").replace(DECOR, " ").replace(/\s+/g, " ").trim();

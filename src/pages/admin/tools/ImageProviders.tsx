@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { LuCheck, LuCircleAlert, LuImage, LuLoaderCircle, LuLock, LuLockOpen, LuRefreshCw, LuShieldCheck, LuShieldOff, LuUpload } from "react-icons/lu";
-import { Link } from "../../../lib/router";
+import { Link, navigate } from "../../../lib/router";
 import { usePokedex } from "../../../data/pokedex";
 import { supabase } from "../../../lib/supabase";
 import { button } from "../../../components/ui/Button";
@@ -26,6 +26,14 @@ type SetRow = { id: number; set_id: number; provider: string; match_status: stri
 type Stats = Record<string, number> & { last_runs?: { source: string; started_at: string; finished_at: string | null; ok: boolean | null; message: string | null }[] };
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "never");
 const OLD = "2000-01-01T00:00:00Z"; // makes the next run look at it again
+
+/** Statistics you can click: they open the list of exactly these items. */
+const STAT_LINKS: Record<string, string> = {
+  "In stock, not linked to a card": "/admin?tab=linking",
+  "Without a picture": "/admin?tab=images",
+  "In stock but no picture": "/admin?tab=images",
+  "Sets without logo": "/admin?tab=setimages",
+};
 
 export function ImageProviders() {
   const [providers, setProviders] = useState<Provider[] | null>(null);
@@ -116,8 +124,14 @@ export function ImageProviders() {
               ["Sets without logo", stats.sets_without_logo],
               ["…of these Japanese", stats.sets_without_logo_ja],
               ["Sets matched to PokéWallet", stats.sets_matched],
-            ] as [string, number][]).map(([k, v]) => (
-              <div key={k} className="rounded-[8px] bg-sunken px-2.5 py-2"><dt className="text-muted">{k}</dt><dd className="text-[16px] font-bold tabular-nums">{(v ?? 0).toLocaleString()}</dd></div>
+            ] as [string, number][]).map(([k, v], i) => (
+              STAT_LINKS[k] ? (
+                <button key={i} onClick={() => navigate(STAT_LINKS[k])} title="Show these" className="rounded-[8px] bg-sunken px-2.5 py-2 text-left ring-brand/40 hover:bg-tint hover:ring-1">
+                  <dt className="text-muted">{k} <span className="text-link">→</span></dt><dd className="text-[16px] font-bold tabular-nums text-link">{(v ?? 0).toLocaleString()}</dd>
+                </button>
+              ) : (
+                <div key={i} className="rounded-[8px] bg-sunken px-2.5 py-2"><dt className="text-muted">{k}</dt><dd className="text-[16px] font-bold tabular-nums">{(v ?? 0).toLocaleString()}</dd></div>
+              )
             ))}
           </dl>
           {!!stats.last_runs?.length && (

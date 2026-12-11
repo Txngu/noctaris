@@ -19,12 +19,16 @@ import { LuTriangleAlert, LuImage, LuImages, LuSparkle, LuLibrary } from "react-
 import { SetInventory } from "./tools/SetInventory";
 import { SetHint } from "./tools/SealedSets";
 import { ImageProviders } from "./tools/ImageProviders";
+import { CardLinking } from "./tools/CardLinking";
+import { LinkFormField } from "./tools/LinkFormField";
+import { LuLink } from "react-icons/lu";
 
 /** Admin pages that are not simple tables. */
 const PAGES = {
   inventory: { icon: LuBoxes, title: "Inventory", el: () => <div className="space-y-4"><AttentionBanner /><InventoryDashboard /></div> },
   setstock: { icon: LuLibrary, title: "Inventory by set", el: () => <SetInventory /> },
   pictures: { icon: LuImages, title: "Card pictures", el: () => <ImageProviders /> },
+  linking: { icon: LuLink, title: "Card linking", el: () => <CardLinking /> },
   attention: { icon: LuTriangleAlert, title: "Needs attention", el: () => <Attention /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
   images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },
@@ -190,7 +194,8 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "grade", label: "Grade", type: "text", showIf: (r) => r.kind === "graded" },
         { key: "grade_label", label: "Grade label", type: "text", help: "Gem Mint, Pristine …", showIf: (r) => r.kind === "graded" },
         { key: "cert_number", label: "Certificate number", type: "text", showIf: (r) => r.kind === "graded" },
-        { key: "card_id", label: "Linked card id", type: "number", showIf: isSingle, help: "Set by the Kartendatenbank search." },
+        { key: "card_id", label: "Linked card id", type: "number", showIf: isSingle, help: "Set by the Kartendatenbank search or the linking panel below." },
+        { key: "_linking", label: "Card database linking", type: "custom", showIf: (r) => r.kind === "single", render: (r, set) => <LinkFormField row={r} set={set} /> },
         { key: "images", label: "Images", type: "images", help: "Single cards: the first image is the photo of the real copy (camera icon in the shop)." },
         { key: "_private", label: "Internal (only admins see this)", type: "custom", render: (r) => <PrivateBox productId={r.id as string | undefined} /> },
         { key: "description_de", label: "Description (DE)", type: "textarea" },
