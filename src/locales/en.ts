@@ -1615,6 +1615,7 @@ const en: Dict = {
       name: "Card name",
       set: "Set (name or code)",
       number: "Collector number",
+      setnum: "Set + number (one column)",
       price: "My price",
       max: "Max EK (maximum purchase price)",
       qty: "Quantity",

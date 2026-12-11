@@ -1615,6 +1615,7 @@ const fr: Dict = {
       name: "Nom de la carte",
       set: "Extension (nom ou code)",
       number: "Numéro",
+      setnum: "Set + numéro (une colonne)",
       price: "Mon prix",
       max: "Prix d’achat maximum",
       qty: "Quantité",

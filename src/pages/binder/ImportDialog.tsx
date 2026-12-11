@@ -56,7 +56,7 @@ export function ImportDialog({ d, limits, curPage, onCommit, onClose }: {
 
   const table = file?.tables[sheet];
   const has = (f: Field) => mapping.includes(f);
-  const missingRequired = REQUIRED.filter((f) => !has(f));
+  const missingRequired = REQUIRED.filter((f) => !has(f) && !((f === "set" || f === "number") && has("setnum")));
 
   // ── 1. read the file (in this browser only) ──
   const open = async (f: File) => {

@@ -1618,6 +1618,7 @@ const de = {
       name: "Kartenname",
       set: "Set (Name oder Code)",
       number: "Kartennummer",
+      setnum: "Set + Nummer (eine Spalte)",
       price: "Mein Preis",
       max: "Max EK (max. Einkaufspreis)",
       qty: "Anzahl",

@@ -3,7 +3,7 @@
 // Every row needs Card name + Set (name or code) + Collector number; a card is only taken when those three agree.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readCsv, readXlsx, type Cell, type Sheet } from "../../lib/xlsx";
-import { type CardInfo, type Currency, type SetRow3, variantsOf, type Variant } from "../../data/binder3";
+import { type CardInfo, type Currency, type SetRow3, fetchSetCards3, variantsOf, type Variant } from "../../data/binder3";
 import { dexIdsFor, fold, makeMatcher, type DexEntry } from "../../data/pokedex";
 import { isCardmarketUrl } from "./cardmarket";
 
@@ -11,7 +11,7 @@ export const MAX_FILE_MB = 10;
 export const MAX_ROWS = 2000;
 
 // ─── Fields and column headings ─────────────────────────────────────────────
-export const FIELDS = ["name", "set", "number", "price", "max", "qty", "percent", "lang", "variant", "rarity", "condition", "cm_url", "note", "date", "game"] as const;
+export const FIELDS = ["name", "set", "number", "setnum", "price", "max", "qty", "percent", "lang", "variant", "rarity", "condition", "cm_url", "note", "date", "game"] as const;
 export type Field = (typeof FIELDS)[number];
 export const REQUIRED: Field[] = ["name", "set", "number"];
 
@@ -19,8 +19,9 @@ export const REQUIRED: Field[] = ["name", "set", "number"];
 const HEADINGS: Record<Field, string[]> = {
   name: ["card name", "name", "card", "karte", "kartenname", "nom", "nom de la carte", "carte", "pokemon"],
   set: ["set", "set name", "set code", "expansion", "erweiterung", "edition", "extension", "serie", "série", "set name or code"],
+  setnum: ["set nr", "set no", "set number", "set & number", "set and number", "set und nummer", "set nummer", "set numero", "set et numero", "set n"],
   number: ["card number", "collector number", "number", "no", "nr", "kartennummer", "nummer", "sammlernummer", "numero", "numéro", "numero de carte", "numéro de carte", "#"],
-  price: ["price", "my price", "preis", "marktpreis", "cardmarket preis", "cm preis", "prix", "mon prix", "trend", "listed price"],
+  price: ["price", "my price", "preis", "wert", "wert eur", "value", "valeur", "marktwert", "marktpreis", "cardmarket preis", "cm preis", "prix", "mon prix", "trend", "listed price"],
   max: ["max ek", "max price", "max purchase price", "maximum purchase price", "einkaufspreis", "max einkauf", "ek", "prix d achat maximum", "prix max"],
   qty: ["quantity", "qty", "anzahl", "menge", "stuck", "stück", "quantite", "quantité", "count"],
   percent: ["percentage", "percent", "%", "prozent", "pourcentage"],
@@ -40,7 +41,7 @@ export function guessField(heading: string): Field | null {
   if (!h) return null;
   for (const f of FIELDS) if (HEADINGS[f].some((x) => norm(x) === h)) return f;
   // looser: heading contains a known word ("Kartenname (DE)", "Price €")
-  for (const f of ["max", "cm_url", "number", "name", "set", "price", "qty", "percent", "lang", "variant", "rarity", "condition", "note", "date"] as Field[]) {
+  for (const f of ["setnum", "max", "cm_url", "number", "name", "set", "price", "qty", "percent", "lang", "variant", "rarity", "condition", "note", "date"] as Field[]) {
     if (HEADINGS[f].some((x) => norm(x).length >= 3 && ` ${h} `.includes(` ${norm(x)} `))) return f;
   }
   return null;
@@ -51,8 +52,18 @@ export function guessField(heading: string): Field | null {
  * Money in European or international notation → cents. "12,50 €", "€12.50", "1.250,00 €", "€1,250.00", "1 250", 12.5 (number).
  * "" / null → null; not a valid amount → undefined. Negative amounts are invalid.
  */
+/** "____ / ____", "offen", "-", "n/a" … = nothing filled in. */
+export const isBlank = (v: unknown) => v == null || /^[\s_/–—.?-]*$|^(offen|open|ouvert|n\/?a|tbd|leer|vide)$/i.test(String(v).trim());
+/** "100-180", "80–144 €" → both amounts in cents (a range is never turned into one price). */
+export function parseRange(v: unknown): { low: number; high: number } | null {
+  const m = /^\s*([^-–—]+?)\s*[-–—]\s*([^-–—]+?)\s*$/.exec(String(v ?? ""));
+  if (!m) return null;
+  const a = parseAmount(m[1]), b = parseAmount(m[2]);
+  return a != null && b != null && a <= b ? { low: a, high: b } : null;
+}
+
 export function parseAmount(v: unknown): number | null | undefined {
-  if (v == null) return null;
+  if (isBlank(v)) return null;
   if (typeof v === "number") return Number.isFinite(v) && v >= 0 && v <= 1_000_000 ? Math.round(v * 100) : undefined;
   let s = String(v).trim().replace(/\s| /g, "").replace(/€|eur|usd|\$|£|gbp|chf|¥|jpy|fr\.?/gi, "");
   if (!s) return null;
@@ -80,7 +91,7 @@ export function currencyOf(v: unknown): Currency | null {
   return null;
 }
 export function parsePercent(v: unknown): number | null | undefined {
-  if (v == null || String(v).trim() === "") return null;
+  if (isBlank(v)) return null;
   if (typeof v === "number") return Math.abs(v) <= 1 && v !== 0 && !String(v).includes("%") ? Math.round(v * 10000) / 100 : Math.round(v * 100) / 100; // Excel stores 83.33 % as 0.8333
   const s = String(v).trim().replace("%", "").replace(/\s/g, "").replace(",", ".");
   if (!/^-?\d{1,4}(\.\d+)?$/.test(s)) return undefined;
@@ -88,7 +99,9 @@ export function parsePercent(v: unknown): number | null | undefined {
   return Math.abs(n) <= 1000 ? n : undefined;
 }
 export function parseQty(v: unknown): number | null | undefined {
-  if (v == null || String(v).trim() === "") return null;
+  if (isBlank(v)) return null;
+  // "2 / 150" (quantity / price paid) → the quantity
+  if (typeof v === "string" && /^\s*\d+\s*\/\s*[_\d.,\s€]*$/.test(v)) v = v.split("/")[0];
   const n = typeof v === "number" ? v : Number(String(v).trim().replace(/x$/i, ""));
   return Number.isInteger(n) && n >= 1 && n <= 999 ? n : undefined;
 }
@@ -106,6 +119,12 @@ export function parseNumber(v: unknown): { num: string; total: string | null } |
   if (/^[A-Za-z0-9][A-Za-z0-9-]{0,15}$/.test(s)) return { num: s, total: null };
   return null;
 }
+/** "EVS 215", "CRZ GG69", "Evolving Skies 215/203", "PROMO SWSH180" → set text + collector number (the last word). */
+export function splitSetNumber(v: unknown): { set: string; number: string } | null {
+  const m = /^(.*\S)\s+(?:#|no\.?\s*|nr\.?\s*)?([A-Za-z]{0,6}-?\d{1,4}[a-zA-Z]?(?:\s*\/\s*[A-Za-z]{0,6}\d{1,4})?)$/i.exec(String(v ?? "").trim());
+  return m ? { set: m[1].trim(), number: m[2].replace(/\s+/g, "") } : null;
+}
+
 /** Excel sometimes turns "215/203" into a date or "001" into 1 – this is reported, never guessed. */
 export const looksDamagedNumber = (v: Cell) => typeof v === "number" && v > 40000 && v < 60000;
 
@@ -237,15 +256,36 @@ const LANGS: Record<string, string> = { en: "en", english: "en", englisch: "en",
   pt: "pt", ja: "ja", jp: "ja", japanese: "ja", japanisch: "ja", japonais: "ja", ko: "ko", kr: "ko", korean: "ko", zh: "zh", chinese: "zh" };
 const VARIANT_WORDS: [RegExp, Variant][] = [[/reverse|rev\.?\s?holo|\brh\b/i, "reverse"], [/1st|first|1\.\s?edition/i, "firstEdition"], [/holo|foil/i, "holo"], [/normal|non.?holo|regular/i, "normal"]];
 
+/** A one-cell line between the rows, e.g. "S-Tier | EK-Limit 80%": a section title (its % applies to the rows below). */
+function sectionOf(cells: Cell[]): { title: string; percent: number | null } | null {
+  const filled = cells.filter((c) => c != null && String(c).trim() !== "");
+  if (filled.length !== 1 || typeof filled[0] !== "string") return null;
+  const title = filled[0].trim();
+  if (splitSetNumber(title) && !/%/.test(title)) return null;
+  const m = /(\d{1,3}(?:[.,]\d{1,2})?)\s*%/.exec(title);
+  return { title: title.slice(0, 80), percent: m ? Number(m[1].replace(",", ".")) : null };
+}
+
 export function buildRows(t: Table, header: number, mapping: Mapping, defaultLang: string): ImportRow[] {
   const out: ImportRow[] = [];
   const col = (f: Field) => mapping.indexOf(f);
+  // A section title above the heading row counts for the first rows.
+  let section: { title: string; percent: number | null } | null = null;
+  for (let r = 0; r < header; r++) section = sectionOf(t.rows[r] ?? []) ?? section;
   for (let r = header + 1; r < t.rows.length && out.length < MAX_ROWS; r++) {
     const cells = t.rows[r] ?? [];
     if (!cells.some((c) => c != null && String(c).trim() !== "")) continue; // empty row
-    const raw = Object.fromEntries(FIELDS.map((f) => [f, col(f) >= 0 ? cells[col(f)] : undefined])) as Record<Field, Cell | undefined>;
     // repeated heading rows (multi-page PDFs)
     if (cells.filter((c) => typeof c === "string" && guessField(c)).length >= 2) continue;
+    const sec = sectionOf(cells);
+    if (sec) { section = sec; continue; }
+    const raw = Object.fromEntries(FIELDS.map((f) => [f, col(f) >= 0 ? cells[col(f)] : undefined])) as Record<Field, Cell | undefined>;
+    // One column "Set / Nr." → set + number
+    if (col("setnum") >= 0) {
+      const sn = splitSetNumber(raw.setnum);
+      if (sn) { raw.set ??= sn.set; raw.number ??= sn.number; }
+      else if (!isBlank(raw.setnum)) { raw.set ??= raw.setnum; }
+    }
     const problems: string[] = [];
     const name = String(raw.name ?? "").trim();
     const setText = String(raw.set ?? "").trim();
@@ -254,15 +294,20 @@ export function buildRows(t: Table, header: number, mapping: Mapping, defaultLan
     if (!setText) problems.push("noSet");
     if (raw.number == null || String(raw.number).trim() === "") problems.push("noNumber");
     else if (!num) problems.push("badNumber");
-    const price = parseAmount(raw.price), max = parseAmount(raw.max), qty = parseQty(raw.qty), percent = parsePercent(raw.percent);
+    // A range ("100-180") is not one price: it is kept as a note, the price stays empty.
+    const priceRange = parseRange(raw.price), maxRange = parseRange(raw.max);
+    const price = priceRange ? null : parseAmount(raw.price), max = maxRange ? null : parseAmount(raw.max), qty = parseQty(raw.qty);
+    const percent = isBlank(raw.percent) && section?.percent != null ? section.percent : parsePercent(raw.percent);
     if (price === undefined) problems.push("badPrice");
     if (max === undefined) problems.push("badMax");
     if (qty === undefined) problems.push("badQty");
     if (percent === undefined) problems.push("badPercent");
     // A link anywhere in the row (PDF: on the line; Excel: on any cell of the row) or a link column.
-    const linkCell = t.links.get(`${r}`) ?? [...t.links].find(([k]) => k.startsWith(`${r},`))?.[1] ?? (typeof raw.cm_url === "string" ? raw.cm_url.trim() : "");
-    const cmUrl = linkCell && isCardmarketUrl(linkCell) ? linkCell : null;
-    if (linkCell && !cmUrl) problems.push("badLink");
+    // Other links (e.g. a Google image search) are ignored; only a typed link column must be a Cardmarket link.
+    const rowLinks = [t.links.get(`${r}`), ...[...t.links].filter(([k]) => k.startsWith(`${r},`)).map(([, u]) => u)].filter(Boolean) as string[];
+    const typed = typeof raw.cm_url === "string" ? raw.cm_url.trim() : "";
+    const cmUrl = [typed, ...rowLinks].find((u) => u && isCardmarketUrl(u)) ?? null;
+    if (typed && !isCardmarketUrl(typed)) problems.push("badLink");
     const langWord = norm(raw.lang);
     const lang = (langWord && LANGS[langWord]) || defaultLang;
     const vText = String(raw.variant ?? "");
@@ -271,7 +316,13 @@ export function buildRows(t: Table, header: number, mapping: Mapping, defaultLan
       row: r + 1, raw, name, setText, num,
       price: price ?? null, max: max ?? null, qty: qty ?? null, percent: percent ?? null,
       currency: currencyOf(raw.price) ?? currencyOf(raw.max),
-      lang, variant, cmUrl, note: raw.note != null && String(raw.note).trim() ? String(raw.note).trim().slice(0, 300) : null,
+      lang, variant, cmUrl,
+      note: [
+        raw.note != null && String(raw.note).trim() ? String(raw.note).trim() : "",
+        section?.title ?? "",
+        priceRange ? `${String(raw.price).trim()} €` : "",
+        maxRange ? `Max EK ${String(raw.max).trim()} €` : "",
+      ].filter(Boolean).join(" · ").slice(0, 300) || null,
       problems, status: problems.some((p) => ["noName", "noSet", "noNumber", "badNumber"].includes(p)) ? "missing" : problems.length ? "invalid" : "notfound",
       candidates: [], pick: null, setMatch: [], include: true,
     });
@@ -283,21 +334,44 @@ export function buildRows(t: Table, header: number, mapping: Mapping, defaultLan
 const setKey = (s: string) => fold(s).replace(/\bpokemon\b|\btcg\b|\bset\b/g, " ").replace(/\band\b/g, " ").replace(/\s+/g, " ").trim();
 
 /** Sets a row's set text can mean: exact name (any language we know), our English name or set code. Never a "similar" set. */
-export function resolveSets(text: string, sets: SetRow3[]): SetRow3[] {
+// "PROMO" + number prefix → the Black Star promo set of that era (by its database id).
+const PROMO_SETS: [RegExp, string][] = [[/^swsh/i, "swshp"], [/^svp?\d/i, "svp"], [/^sm\d/i, "smp"], [/^xy\d/i, "xyp"], [/^bw\d/i, "bwp"], [/^hgss/i, "hgssp"], [/^dp\d/i, "dpp"], [/^mep/i, "mep"]];
+const PROMO_WORDS = /^(promo|promos|black ?star( promos?)?|pr|wizards promo)$/i;
+
+/**
+ * Sets a row's set text can mean: exact name (any language we know), our English name or set code. Never a "similar" set.
+ * A code also covers its sub-sets ("CRZ" → Crown Zenith + Galarian Gallery "CRZ:GG", "BRS" → Trainer Gallery "BRS:TG").
+ */
+export function resolveSets(text: string, sets: SetRow3[], num?: string): SetRow3[] {
   const k = setKey(text);
   if (!k) return [];
   const code = text.trim().toLowerCase();
+  if (PROMO_WORDS.test(text.trim()) && num) {
+    const ext = PROMO_SETS.find(([re]) => re.test(num))?.[1];
+    return ext ? sets.filter((s) => s.external_id?.toLowerCase() === ext) : [];
+  }
   return sets.filter((s) =>
     [s.name, s.name_noctaris ?? "", ...Object.values(s.names ?? {})].some((n) => n && setKey(n) === k)
-    || (!!s.code && s.code.toLowerCase() === code) || (!!s.external_id && s.external_id.toLowerCase() === code));
+    || (!!s.code && (s.code.toLowerCase() === code || s.code.toLowerCase().startsWith(code + ":")))
+    || (!!s.external_id && s.external_id.toLowerCase() === code));
 }
 
+/** Words that describe the look of a printing, not its name ("Pikachu VMAX Rainbow", "Mew Gold", "Charizard Classic"). */
+const DECOR = /\b(rainbow|shiny|classic|gold star|gold|full art|alt(ernate)? art|secret|delta species|holo|reverse holo|promo|art rare|special art)\b|[☆★δ]/gi;
+const ALIASES: [RegExp, string][] = [[/^birthday pikachu$/i, "_____'s Pikachu"]];
+export const cleanCardName = (s: string) => {
+  const t = String(s ?? "").replace(DECOR, " ").replace(/\s+/g, " ").trim();
+  return ALIASES.find(([re]) => re.test(t))?.[1] ?? t;
+};
+
 /** Does the card's name agree with the name in the file? Any language ("Nachtara VMAX" = "Umbreon VMAX" = "Noctali VMAX"). */
-export function nameAgrees(rowName: string, c: CardInfo, dex: DexEntry[] | null, siteLang: string) {
+export function nameAgrees(rowNameIn: string, c: CardInfo, dex: DexEntry[] | null, siteLang: string) {
+  const rowName = cleanCardName(rowNameIn);
   // The mechanic in the name must agree too: "Umbreon V" is a different card than "Umbreon VMAX".
   const suffix = (s: string) => (/\b(vmax|vstar|v union|gx|ex|v|break|lv x|prime|legend|tag team)\s*$/i.exec(fold(s).trim())?.[1] ?? "").replace(/\s/g, "");
-  const names = [c.name, ...Object.values(c.names ?? {})];
+  const names = [c.name, ...Object.values(c.names ?? {})].map(cleanCardName);
   if (!names.some((n) => suffix(n) === suffix(rowName))) return false;
+  if (names.some((n) => fold(n) === fold(rowName))) return true;
   const match = makeMatcher(rowName, siteLang, dex);
   if (match(...names)) return true;
   // Same Pokémon (any language) on a card with the same suffix
@@ -314,7 +388,7 @@ export async function matchRows(db: SupabaseClient, rows: ImportRow[], sets: Set
   for (const r of rows) {
     if (r.status === "missing" || !r.num) continue;
     // Japanese cards → Japanese sets first; everything else → the European/English sets first.
-    const all = resolveSets(r.setText, sets);
+    const all = resolveSets(r.setText, sets, r.num.num);
     const pref = all.filter((s) => (r.lang === "ja") === (s.lang === "ja"));
     r.setMatch = pref.length ? pref : all;
     if (!r.setMatch.length) { r.status = "notfound"; r.problems = [...r.problems, "setUnknown"]; continue; }
@@ -330,11 +404,31 @@ export async function matchRows(db: SupabaseClient, rows: ImportRow[], sets: Set
       found.get(c.row_no)!.push(info);
     }
   }
+  // Sub-sets with their own numbering (e.g. Celebrations "Classic Collection": the file uses the original
+  // print number "15/102", the database "CC003"). Only there a card may be found by its name – and only if exactly one card fits.
+  const subsetCards = new Map<number, CardInfo[]>();
+  const subsetIds = new Set<number>();
+  for (const r of rows) for (const s of r.setMatch) if (s.code?.includes(":") && (s.card_count_total ?? s.card_count_official ?? 999) <= 60) subsetIds.add(s.id);
+  for (const id of subsetIds) subsetCards.set(id, await fetchSetCards3(db, id).catch(() => []));
+  const byName = (r: ImportRow) => {
+    const pool = r.setMatch.flatMap((s) => subsetCards.get(s.id) ?? []);
+    const hits = pool.filter((c) => nameAgrees(r.name, c, dex, siteLang));
+    return hits.length === 1 ? hits[0] : null;
+  };
   for (const r of rows) {
     if (r.status === "missing" || !r.setMatch.length) continue;
     const all = found.get(r.row) ?? [];
+    const named0 = all.filter((c) => nameAgrees(r.name, c, dex, siteLang));
+    if (!named0.length) {
+      const alt = byName(r);
+      if (alt) {
+        r.pick = alt; r.candidates = [alt];
+        r.status = r.problems.some((p) => ["badPrice", "badMax", "badQty", "badPercent"].includes(p)) ? "invalid" : "exact";
+        continue;
+      }
+    }
     if (!all.length) { r.status = "notfound"; r.problems = [...r.problems, "numberUnknown"]; continue; }
-    const named = all.filter((c) => nameAgrees(r.name, c, dex, siteLang));
+    const named = named0;
     if (!named.length) { r.status = "conflict"; r.candidates = all; r.problems = [...r.problems, "nameConflict"]; continue; }
     // the total ("/203") must agree when both are known
     const byTotal = r.num?.total ? named.filter((c) => !c.set_total || String(c.set_total) === r.num!.total!.replace(/^[A-Za-z]+/, "").replace(/^0+/, "") || !/^\d+$/.test(r.num!.total!)) : named;
