@@ -208,3 +208,12 @@ they wait in Admin → Card pictures until you pick the right one.
 - **SKU changed because the set was corrected** (e.g. PKM-DRI-… → PKM-SVP-…): the import finds the old product by name + number + language + condition + variant and updates it – no duplicate.
 - **Needs attention is calculated live**: an issue disappears as soon as the data is right. New: “Linked to the wrong card”; unlinked cards show their last check; a failed run disappears once a later run of the same job succeeded. Buttons: Recheck (one product), Recheck all card links.
 - Mode C (stock only) and D (sync) never change names/sets – rows whose set/number/name differ from the shop say so; use mode B to correct them.
+
+## shop21.sql – PokéWallet admin "statement timeout"
+Run **shop21.sql** once if Admin → PokéWallet API shows "canceling statement due to statement timeout". Adds indexes and reads the very large totals (all cards, all PokéWallet cards) from table statistics instead of counting every row. Changes no data.
+
+## Product photos: thumbnail + main picture (Dec 2026)
+- Every uploaded photo is stored twice as WebP: main picture (max 1600 px, product page/zoom) and thumbnail (480 px, lists, search, cart, hover preview). The thumbnail path travels in the URL fragment (`…/abc.webp#thumb=p/…/abc.thumb.webp`) – no database change.
+- Admin → Products → product: drop photos on the box, paste with Ctrl+V or click. “Own thumbnail” uses another picture as thumbnail; “Make thumbnail” adds one to older photos. Bulk: Admin → Missing images → “Make thumbnails for older product photos”.
+- Signed in as admin, the singles table on a product page shows an “add photo” button next to the camera icon – drop or pick the photo of that exact copy, saved at once.
+- Fix: pictures already in the browser cache stayed invisible until the page was opened again (onLoad fired before React listened). CardImage now checks the finished state after each render.
