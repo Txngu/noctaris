@@ -217,3 +217,8 @@ Run **shop21.sql** once if Admin → PokéWallet API shows "canceling statement 
 - Admin → Products → product: drop photos on the box, paste with Ctrl+V or click. “Own thumbnail” uses another picture as thumbnail; “Make thumbnail” adds one to older photos. Bulk: Admin → Missing images → “Make thumbnails for older product photos”.
 - Signed in as admin, the singles table on a product page shows an “add photo” button next to the camera icon – drop or pick the photo of that exact copy, saved at once.
 - Fix: pictures already in the browser cache stayed invisible until the page was opened again (onLoad fired before React listened). CardImage now checks the finished state after each render.
+
+## Excel import: changed SKUs, duplicates, B + add (Dec 2026)
+- The SKU in the Excel is built from set code + number + language …; correcting a set or number gives a new SKU. Such rows are no longer created as new products blindly: old products whose SKU is no longer in the file (same name, language, condition, variant) are offered under “Choose” – pick the old product to update it, or “New product”.
+- Duplicates already created by an earlier import are listed above the preview table (“N duplicates from an earlier import”): Merge = the old product (orders, photos, links) takes SKU, set, number, stock and price of the copy; the copy is archived with stock 0 (nothing deleted).
+- Mode B can now also add new rows (“Also add products that are not in the shop yet”).
