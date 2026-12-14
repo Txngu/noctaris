@@ -36,7 +36,7 @@ export const langName = (l: string) => LANG_NAMES[l] ?? l;
 const n = (s: string | null | undefined) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");
 const EMPTY_SET = /^(unbekannt|unknown|inconnu|n\/?a|-|–|\?)$/i;
 /** Promo codes as people write them → the set id in the card database. */
-const CODE_ALIASES: Record<string, string> = { prsw: "swshp", prswsh: "swshp", prxy: "xyp", prsm: "smp", prbw: "bwp", prsv: "svp", prdp: "dpp", prhs: "hgssp", prhgss: "hgssp", prnp: "np" };
+const CODE_ALIASES: Record<string, string> = { prwb: "basep", prw: "basep", exdragon: "ex3", fossil: "pmcg3", prsw: "swshp", prswsh: "swshp", prxy: "xyp", prsm: "smp", prbw: "bwp", prsv: "svp", prdp: "dpp", prhs: "hgssp", prhgss: "hgssp", prnp: "np" };
 
 // ─── Saved set aliases (Admin → PokéWallet API → Set management / Card linking) ───
 export type SetAlias = { game: string; alias: string; alias_norm: string; lang: string | null; set_id: number };
@@ -92,6 +92,11 @@ export function numberVariants(v: string | null): string[] {
     out.add(`${pre}${bare}${post}`);
   }
   if (num.includes("-")) out.add(num.split("-").pop()!);
+  // Black Star Promos: Cardmarket writes "149", the card database "XY149" / "SM82" / "SWSH076".
+  if (/^\d+$/.test(num)) {
+    const bare = String(Number(num));
+    for (const pre of ["XY", "SM", "SWSH", "BW", "HGSS", "DP"]) for (const len of [bare.length, 2, 3]) out.add(`${pre}${bare.padStart(len, "0")}`);
+  }
   return [...out];
 }
 const sameNumber = (a: string | null, b: string | null) => {

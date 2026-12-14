@@ -2,6 +2,7 @@ import { navigate, useLocation } from "../../lib/router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { LuPlus, LuSearch, LuX, LuTrash2, LuLoaderCircle, LuUpload, LuArrowLeft, LuArrowRight, LuDatabase, LuTriangleAlert } from "react-icons/lu";
 import { supabase } from "../../lib/supabase";
+import { addThumbFromMain, hasThumb, imageFiles, mainOf, replaceThumb, thumbOf, uploadProductPhoto } from "../../lib/productImages";
 import { CardImage } from "../../components/ui/CardImage";
 import { button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
@@ -65,72 +66,86 @@ const input = "h-10 w-full rounded-[8px] border border-line bg-surface px-3 text
 export const slugify = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 
-/** Upload images to the public "product-images" bucket; returns public URLs. */
-async function upload(files: FileList) {
-  const urls: string[] = [];
-  for (const f of Array.from(files)) {
-    if (!f.type.startsWith("image/") || f.size > 5 * 1024 * 1024) continue;
-    const path = `${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${f.name.split(".").pop()?.toLowerCase() ?? "jpg"}`;
-    const { error } = await supabase!.storage.from("product-images").upload(path, f, { cacheControl: "31536000", contentType: f.type });
-    if (error) throw error;
-    urls.push(supabase!.storage.from("product-images").getPublicUrl(path).data.publicUrl);
-  }
-  return urls;
-}
-
+/**
+ * Pictures of a product. Each photo = main picture (product page) + thumbnail (lists, search, hover preview).
+ * Drop photos on the box, paste them (Ctrl+V) or click Upload. The thumbnail is made automatically;
+ * "Own thumbnail" replaces it with another picture (e.g. a close-up), "Make thumbnail" adds one to older photos.
+ */
 function ImagesEditor({ value, onChange, single }: { value: string[]; onChange: (v: string[]) => void; single?: boolean }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [url, setUrl] = useState("");
+  const [over, setOver] = useState(false);
   const move = (i: number, d: number) => {
     const n = [...value];
     [n[i], n[i + d]] = [n[i + d], n[i]];
     onChange(n);
   };
+  const run = async (label: string, fn: () => Promise<void>) => {
+    setBusy(label); setErr("");
+    try { await fn(); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
+    setBusy("");
+  };
+  const add = (files: File[]) => files.length && run(`Uploading ${files.length} picture(s)…`, async () => {
+    const urls: string[] = [];
+    for (const f of single ? files.slice(0, 1) : files) urls.push(await uploadProductPhoto(f));
+    onChange(single ? urls : [...value, ...urls]);
+  });
+  const setAt = (i: number, u: string) => onChange(value.map((x, j) => (j === i ? u : x)));
+  const canAdd = !single || value.length === 0;
   return (
-    <div>
-      <ul className="flex flex-wrap gap-2">
+    <div onPaste={(e) => { const f = imageFiles(e.clipboardData.files); if (f.length && canAdd) { e.preventDefault(); void add(f); } }}>
+      <ul className="flex flex-wrap gap-3">
         {value.map((src, i) => (
-          <li key={src + i} className="relative w-24 rounded-[8px] border border-line bg-sunken p-1">
-            <CardImage src={src} alt="" className="aspect-square w-full" />
-            <div className="mt-1 flex justify-between">
-              <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="grid size-6 place-items-center rounded hover:bg-surface disabled:opacity-30" aria-label="Move left"><LuArrowLeft className="size-3.5" /></button>
-              <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} className="grid size-6 place-items-center rounded text-sale hover:bg-surface" aria-label="Remove"><LuX className="size-3.5" /></button>
-              <button type="button" disabled={i === value.length - 1} onClick={() => move(i, 1)} className="grid size-6 place-items-center rounded hover:bg-surface disabled:opacity-30" aria-label="Move right"><LuArrowRight className="size-3.5" /></button>
+          <li key={src + i} className="w-[188px] rounded-[10px] border border-line bg-sunken p-2 text-[11.5px]">
+            <div className="grid grid-cols-[1fr_64px] items-end gap-2">
+              <figure>
+                <CardImage src={thumbOf(src)} hiSrc={mainOf(src)} alt="" className="aspect-square w-full rounded-[6px] bg-surface" />
+                <figcaption className="mt-0.5 text-faint">{i === 0 ? "Main picture" : `Picture ${i + 1}`}</figcaption>
+              </figure>
+              <figure>
+                <CardImage src={thumbOf(src)} alt="" className="aspect-square w-full rounded-[6px] bg-surface" label={hasThumb(src) ? undefined : "none"} />
+                <figcaption className="mt-0.5 text-faint">Thumbnail</figcaption>
+              </figure>
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              <label className="cursor-pointer rounded px-1.5 py-0.5 font-semibold text-link hover:bg-surface" title="Use another picture as thumbnail (lists, search, hover preview)">
+                Own thumbnail
+                <input type="file" accept="image/*" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void run("Saving thumbnail…", async () => setAt(i, await replaceThumb(src, f))); }} />
+              </label>
+              {!hasThumb(src) && src.includes("/product-images/") && (
+                <button type="button" onClick={() => void run("Making thumbnail…", async () => setAt(i, await addThumbFromMain(src)))} className="rounded px-1.5 py-0.5 font-semibold text-link hover:bg-surface">Make thumbnail</button>
+              )}
+              <span className="ml-auto flex">
+                <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="grid size-6 place-items-center rounded hover:bg-surface disabled:opacity-30" aria-label="Move left"><LuArrowLeft className="size-3.5" /></button>
+                <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} className="grid size-6 place-items-center rounded text-sale hover:bg-surface" aria-label="Remove"><LuX className="size-3.5" /></button>
+                <button type="button" disabled={i === value.length - 1} onClick={() => move(i, 1)} className="grid size-6 place-items-center rounded hover:bg-surface disabled:opacity-30" aria-label="Move right"><LuArrowRight className="size-3.5" /></button>
+              </span>
             </div>
           </li>
         ))}
       </ul>
-      {(!single || value.length === 0) && (
+      {canAdd && (
+        <label
+          onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); void add(imageFiles(e.dataTransfer.files)); }}
+          className={cn("mt-2 flex cursor-pointer flex-col items-center gap-1 rounded-[10px] border-2 border-dashed px-4 py-5 text-center text-[13px] transition", over ? "border-brand bg-tint" : "border-line hover:border-brand/50")}
+        >
+          {busy ? <LuLoaderCircle className="size-5 animate-spin" /> : <LuUpload className="size-5 text-link" />}
+          <span className="font-semibold">{busy || (single ? "Drop a picture here, paste it (Ctrl+V) or click" : "Drop photos here, paste them (Ctrl+V) or click to choose")}</span>
+          <span className="text-faint">The thumbnail is made automatically. First picture = main picture.</span>
+          <input type="file" accept="image/*" multiple={!single} className="sr-only" onChange={(e) => { void add(imageFiles(e.target.files)); e.target.value = ""; }} />
+        </label>
+      )}
+      {canAdd && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <label className={cn(button({ variant: "outline", size: "sm" }), "cursor-pointer")}>
-            {busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuUpload className="size-4" />} Upload
-            <input
-              type="file"
-              accept="image/*"
-              multiple={!single}
-              className="sr-only"
-              onChange={async (e) => {
-                if (!e.target.files?.length) return;
-                setBusy(true);
-                setErr("");
-                try {
-                  const urls = await upload(e.target.files);
-                  onChange(single ? urls.slice(0, 1) : [...value, ...urls]);
-                } catch (x) {
-                  setErr((x as Error).message);
-                }
-                setBusy(false);
-                e.target.value = "";
-              }}
-            />
-          </label>
           <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="…or paste an image URL" className={cn(input, "h-9 w-64")} />
           <button type="button" disabled={!/^https?:\/\//.test(url)} onClick={() => { onChange(single ? [url] : [...value, url]); setUrl(""); }} className={button({ variant: "outline", size: "sm" })}>Add</button>
         </div>
       )}
-      <p className="mt-1 text-[12px] text-faint">JPG/PNG/WebP, max. 5 MB. First image = main image.</p>
-      {err && <p className="text-[12px] text-sale">{err}</p>}
+      {busy && value.length > 0 && !canAdd && <p className="mt-1 text-[12px] text-muted">{busy}</p>}
+      {err && <p className="mt-1 text-[12px] text-sale">{err}</p>}
     </div>
   );
 }

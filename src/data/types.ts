@@ -1,3 +1,4 @@
+import { thumbOf } from "../lib/productImages";
 export type Game = "pokemon" | "onepiece" | "magic" | "yugioh" | "lorcana" | "digimon" | "riftbound" | "accessories";
 export const GAMES: Game[] = ["pokemon", "onepiece", "magic", "yugioh", "lorcana", "digimon", "riftbound"];
 
@@ -63,7 +64,8 @@ export type Product = {
 };
 
 /** Product image: own photo first, else the card image from the database. */
-export const productImage = (p: Pick<Product, "images" | "card_image">) => p.images?.[0] ?? p.card_image ?? null;
+/** Small version for lists, search, cart and previews (own photos have a thumbnail since Dec 2026). */
+export const productImage = (p: Pick<Product, "images" | "card_image">) => thumbOf(p.images?.[0]) ?? p.card_image ?? null;
 
 /** Full product for the product page. */
 export type ProductFull = Product & {

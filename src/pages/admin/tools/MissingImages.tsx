@@ -7,11 +7,33 @@ import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
 import { displaySetName, displayCardName } from "../../../lib/displayName";
 import { usePokedex } from "../../../data/pokedex";
+import { addMissingThumbs } from "../../../lib/productImages";
 
 type SetRow = { set_id: number; game: string; region: string; lang: string; external_id: string; code: string | null; name: string; name_noctaris?: string | null; names?: Record<string, string> | null; missing: number; total: number };
 type Card = { id: number; number: string | null; name: string; names?: Record<string, string> | null; image_small: string | null; image_large: string | null; image_admin: boolean };
 
 /** Cards without an image: an admin assigns the right image (upload or link). The sync never overwrites it. */
+/** Older product photos have no small version, so lists load the full photo (slow). One click makes the thumbnails. */
+function ThumbsForOldPhotos() {
+  const [st, setSt] = useState<string>("");
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true); setSt("Looking for product photos without thumbnail…");
+    try {
+      const r = await addMissingThumbs((d, t, f) => setSt(`${d}/${t} products done${f ? ` · ${f} pictures failed` : ""}`));
+      setSt(r.products ? `Done: thumbnails made for ${r.products} products${r.failed ? ` (${r.failed} pictures failed – try again later)` : ""}.` : "All product photos already have a thumbnail.");
+    } catch (e) { setSt(e instanceof Error ? e.message : String(e)); }
+    setBusy(false);
+  };
+  return (
+    <p className="mt-3 flex flex-wrap items-center gap-3 rounded-[10px] border border-line bg-surface px-3 py-2 text-[13px]">
+      <button disabled={busy} onClick={() => void go()} className={button({ variant: "outline", size: "sm" })}>
+        {busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuUpload className="size-4" />}Make thumbnails for older product photos</button>
+      <span className="text-muted">{st || "Lists then load small pictures instead of the full photos. The photos themselves stay unchanged."}</span>
+    </p>
+  );
+}
+
 export function MissingImages() {
   const dex = usePokedex();
   const [sets, setSets] = useState<SetRow[] | null>(null);
@@ -99,6 +121,7 @@ export function MissingImages() {
       <header>
         <h1 className="flex items-center gap-2 text-[24px] font-extrabold tracking-tight"><LuImageOff className="size-6 text-link" /> Missing card images</h1>
         <p className="mt-1 text-[14px] text-muted">Cards the data sources deliver without an image. Assign the image of exactly this printing (same set, number and language) – the weekly sync keeps it. Never use a picture of a different printing.</p>
+        <ThumbsForOldPhotos />
       </header>
       {err && <p className="rounded-[8px] bg-sale/10 px-3 py-2 text-[13.5px] text-sale">{err}</p>}
 

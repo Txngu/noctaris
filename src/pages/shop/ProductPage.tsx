@@ -1,3 +1,4 @@
+import { mainOf, thumbOf } from "../../lib/productImages";
 import { SINGLES_RETURN_KEY } from "./Singles";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
@@ -354,8 +355,12 @@ export function ProductPage({ slug }: { slug: string }) {
   // Card picture: small one first, sharp one in the background. In the card's own language (e.g. German) when we have it.
   const cardSmall = p.card_image ?? card?.card.image_small ?? card?.card.image_large ?? null;
   const cardLarge = p.card_image_large ?? card?.card.image_large ?? null;
-  const galleryImages = isCard && cardSmall ? [cardSmall, ...p.images] : p.images;
-  const galleryHi = isCard && cardSmall ? { 0: cardLarge } : undefined;
+  // Own photos: the small picture shows at once, the main picture replaces it when loaded.
+  const ownThumbs = p.images.map((u) => thumbOf(u) ?? u);
+  const galleryImages = isCard && cardSmall ? [cardSmall, ...ownThumbs] : ownThumbs;
+  const offset = isCard && cardSmall ? 1 : 0;
+  const galleryHi: Record<number, string | null> = Object.fromEntries(p.images.map((u, n) => [n + offset, mainOf(u)]));
+  if (offset) galleryHi[0] = cardLarge;
   // The picture shows another printing language than the card we sell → say so honestly.
   const soldLang = langKey(p.card_language ?? "");
   const picLang = langKey(p.card_image_lang ?? "");

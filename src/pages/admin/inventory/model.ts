@@ -398,14 +398,19 @@ export function candidateSets(item: Item, sets: DbSet[]): DbSet[] {
   return [];
 }
 
+const PROMO_PREFIX = /^(XY|SM|SWSH|BW|HGSS|DP)(?=\d)/i;
+const promoCore = (v: string | null) => { const x = normNumber(v); return x ? x.replace(PROMO_PREFIX, "").replace(/^0+(?=\d)/, "") : null; };
 export function candidateCards(item: Item, sets: DbSet[], cardsBySet: Map<number, DbCard[]>): DbCard[] {
   const n = normNumber(item.number);
   if (!n) return [];
   // "OP14-112" (database) and "112" (Excel) are the same number; so are "LOB-EN001" and "EN001".
   const tail = (v: string | null) => { const x = normNumber(v); return x ? x.split("-").pop()!.replace(/^0+(?=\w)/, "") : null; };
   const t = tail(item.number);
+  // Black Star Promos: Cardmarket writes "149", the database "XY149" / "SM82" / "SWSH076".
+  const pc = promoCore(item.number);
   return candidateSets(item, sets).flatMap((s) =>
-    (cardsBySet.get(s.id) ?? []).filter((c) => normNumber(c.number) === n || (t != null && tail(c.number) === t)),
+    (cardsBySet.get(s.id) ?? []).filter((c) => normNumber(c.number) === n || (t != null && tail(c.number) === t) ||
+      (pc != null && PROMO_PREFIX.test(c.number ?? "") && promoCore(c.number) === pc)),
   );
 }
 
