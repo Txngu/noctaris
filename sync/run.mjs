@@ -3,7 +3,9 @@
 import { db } from "./lib.mjs";
 
 const ALL = ["pokemon", "yugioh", "onepiece", "magic", "lorcana", "digimon", "riftbound"];
-const EXTRA = ["images", "names", "pokedex", "pictures"];
+const EXTRA = ["images", "names", "pokedex", "pictures", "pwqueue"];
+// Sources that are not PokéWallet – they stop when "legacy sources" is switched off in Admin → PokéWallet API → Settings.
+const LEGACY = [...ALL, "images", "names", "pokedex"];
 const wanted = process.argv.slice(2).filter((s) => ALL.includes(s) || EXTRA.includes(s));
 // Full run: every game + the small Pokédex name list (for searching in German/French).
 const sources = wanted.length ? wanted : [...ALL, "pokedex"];
@@ -11,6 +13,12 @@ const sources = wanted.length ? wanted : [...ALL, "pokedex"];
 if (sources.includes("pokemon") && !sources.includes("images")) sources.push("images");
 // Official English names for Japanese/Asian cards – also right after a Pokémon sync.
 if (sources.includes("pokemon") && !sources.includes("names")) sources.push("names");
+const { data: pws } = await db.from("pw_settings").select("legacy_sources").eq("id", 1).maybeSingle();
+if (pws && pws.legacy_sources === false) {
+  const skipped = sources.filter((s) => LEGACY.includes(s));
+  if (skipped.length) console.log(`Legacy sources switched off – skipping: ${skipped.join(", ")}`);
+  for (const s of skipped) sources.splice(sources.indexOf(s), 1);
+}
 let failed = 0;
 
 for (const name of sources) {
@@ -33,9 +41,11 @@ for (const name of sources) {
   }
 }
 
-const { error } = await db.rpc("tcg_after_sync");
-if (error) console.error("after_sync failed:", error.message);
-// English names for Asian sets (checked list from shop6.sql) – also for newly synced sets/languages.
-const { error: e2 } = await db.rpc("apply_as_set_names");
-if (e2) console.error("apply_as_set_names failed:", e2.message);
-process.exit(failed === sources.length ? 1 : 0);
+if (sources.some((s) => ALL.includes(s) || s === "images" || s === "names")) {
+  const { error } = await db.rpc("tcg_after_sync");
+  if (error) console.error("after_sync failed:", error.message);
+  // English names for Asian sets (checked list from shop6.sql) – also for newly synced sets/languages.
+  const { error: e2 } = await db.rpc("apply_as_set_names");
+  if (e2) console.error("apply_as_set_names failed:", e2.message);
+}
+process.exit(sources.length && failed === sources.length ? 1 : 0);

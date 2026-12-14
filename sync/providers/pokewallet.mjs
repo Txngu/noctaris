@@ -14,8 +14,8 @@ export function pwDate(s) {
   return mo ? `${m[3]}-${String(mo).padStart(2, "0")}-${m[1].padStart(2, "0")}` : null;
 }
 
-export function pokewallet({ key, budget }) {
-  const http = client({ name: "pokewallet", base: BASE, hosts: ["api.pokewallet.io"], headers: { "X-API-Key": key }, budget });
+export function pokewallet({ key, budget, gate = null }) {
+  const http = client({ name: "pokewallet", base: BASE, hosts: ["api.pokewallet.io"], headers: { "X-API-Key": key }, budget, gate, game: "pokemon" });
 
   /** All Pokémon sets: id, code, name, language, release date, card count. */
   async function listSets() {

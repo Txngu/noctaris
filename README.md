@@ -187,3 +187,24 @@ they wait in Admin → Card pictures until you pick the right one.
 - Actions: Link to this card, Apply suggested correction (shows every field before saving; never card language, variant, price or stock), Search card database, Retry automatic matching, Unlink, Report missing catalogue card, bulk "Link verified matches" (only exactly one card fitting set + number + name).
 - Linking changes only products.card_id (checked: price and stock are returned unchanged) and is logged in product_link_log. Only admins can link.
 - The same check is in the product form (singles) and the Excel import uses the same set-code rules.
+
+## PokéWallet (shop19.sql) – free plan only
+1. Run **shop19.sql** in Supabase.
+2. GitHub: create `.github/workflows/pokewallet.yml` (from the zip – the web upload skips the `.github` folder) and delete `card-pictures.yml` (its work is now part of the hourly job).
+3. The secret `POKEWALLET_API_KEY` stays where it is (GitHub Secrets). Nothing else is needed – no Edge Function, no browser key.
+- **One shared budget**: every PokéWallet request (queue and pictures) is reserved in the database first (`pw_reserve`, with a lock): never more than 100/hour and 1,000/day in total, background share configurable (default 80/800). After a 429 everything pauses until the next full hour.
+- **Hourly job** (`sync/run.mjs pwqueue pictures`): set lists of all 7 games → cards of the sets (stocked/unlinked first) → pictures and set logos (stocked first). It stops at the budget and continues there next hour.
+- **Shop and customers never call PokéWallet** – they read our database. No prices are requested or stored.
+- **Admin → PokéWallet API Management**: overview, usage, queue, coverage, missing images, unmatched inventory, set list (aliases, CSV export), cache, settings.
+- **Old sources** (TCGdex, CardCorpus, pokemontcg.io data, PokéAPI, Scryfall, YGOPRODeck, OPTCG, Lorcast, digimoncard.io, Riftcodex) keep running until you switch them off in Settings → “Old data sources still on”. Their stored data is never deleted.
+
+## Set mapping, card recheck, honest "Needs attention" (shop20.sql)
+1. Run **shop20.sql** in Supabase (after shop19.sql). It also fixes the Team Rocket's Wobbuffet link (FR promo → SVP #203).
+2. Deploy the site. Then **Admin → Needs attention → “Recheck all card links”** once.
+- **Set = code + language.** Excel import: Set-Code + language → Sets sheet → PokéWallet Set ID → our set; then aliases; then the name, always inside the same language group (EN/DE/FR/IT/ES · JP · ZH · KO). Never across languages.
+- **Set mapping (JSON)**: Admin → PokéWallet API → Set management → “Import set mapping (JSON)”. Re-import updates, never duplicates; “Lock as checked” rows are never changed.
+- **Wrong cards are found.** A link counts as wrong when the Pokémon differ (Wobbuffet ≠ Meowth), when another card of the set has exactly the product's name, or (Pokémon) when set/language differ. Owner prefixes like “Team Rocket's” never prove the same card. Freely translated trainer names (“Nemona's Rucksack” = “Nemona's Backpack”) stay linked.
+- **After every Excel import** the created/changed card products are rechecked: sure cards are linked/relinked, a link to another Pokémon is removed (no picture is better than a wrong one), the rest is listed in Needs attention with the reason and date. Stock, prices, SKU and product IDs are never touched.
+- **SKU changed because the set was corrected** (e.g. PKM-DRI-… → PKM-SVP-…): the import finds the old product by name + number + language + condition + variant and updates it – no duplicate.
+- **Needs attention is calculated live**: an issue disappears as soon as the data is right. New: “Linked to the wrong card”; unlinked cards show their last check; a failed run disappears once a later run of the same job succeeded. Buttons: Recheck (one product), Recheck all card links.
+- Mode C (stock only) and D (sync) never change names/sets – rows whose set/number/name differ from the shop say so; use mode B to correct them.

@@ -11,6 +11,7 @@
 import { db } from "../lib.mjs";
 import { pokewallet } from "../providers/pokewallet.mjs";
 import { extOf, ProviderError } from "../providers/http.mjs";
+import { pwGate } from "../providers/gate.mjs";
 
 const BUCKET = "card-images";
 const RETRY_DAYS = 30; // "not found" is asked again after 30 days, not every run
@@ -88,13 +89,15 @@ export async function sync(log) {
   const setStatus = (patch) => db.from("image_providers").update({ ...patch, last_run_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", "pokewallet");
   if (!prov) { log("table image_providers missing – run supabase/shop13.sql first"); return { sets: 0, cards: 0, prices: 0 }; }
   if (!prov.enabled || !prov.commercial_ok) { log("PokéWallet is switched off (Admin → Card pictures)"); await setStatus({ last_status: "off" }); return { sets: 0, cards: 0, prices: 0 }; }
+  const { data: pws } = await db.from("pw_settings").select("auto_sync,paused,sync_images").eq("id", 1).maybeSingle();
+  if (pws && (!pws.auto_sync || pws.paused || !pws.sync_images)) { log("pictures paused in Admin → PokéWallet API → Settings"); return { sets: 0, cards: 0, prices: 0 }; }
   const key = process.env.POKEWALLET_API_KEY;
   if (!key) {
     log("No POKEWALLET_API_KEY secret in GitHub → nothing to do");
     await setStatus({ last_status: "missing key", last_error: "GitHub secret POKEWALLET_API_KEY is not set" });
     return { sets: 0, cards: 0, prices: 0 };
   }
-  const pw = pokewallet({ key, budget: BUDGET });
+  const pw = pokewallet({ key, budget: BUDGET, gate: pwGate("sync") });
   let mb = await storedMb("pokewallet");
   const room = () => mb < STORAGE_MB;
   const counts = { setsMatched: 0, logos: 0, cards: 0, localized: 0, ambiguous: 0, notFound: 0, errors: 0 };

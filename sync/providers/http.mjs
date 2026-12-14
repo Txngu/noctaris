@@ -14,8 +14,12 @@ export class ProviderError extends Error {
   }
 }
 
-/** One provider client with its own host allowlist, budget and quota tracking. */
-export function client({ name, base, hosts, headers, budget }) {
+/**
+ * One provider client with its own host allowlist, budget and quota tracking.
+ * `gate` (optional): the shared PokéWallet request manager – every request is reserved in the database first
+ * (pw_reserve) and its result logged (pw_finish), so all jobs together stay inside the free plan.
+ */
+export function client({ name, base, hosts, headers, budget, gate = null, game = null }) {
   const state = { used: 0, budget, hourLeft: null, dayLeft: null, reset: null, stop: false, lastStatus: null };
 
   const readQuota = (res) => {
@@ -28,25 +32,33 @@ export function client({ name, base, hosts, headers, budget }) {
     if ((state.hourLeft != null && state.hourLeft <= 2) || (state.dayLeft != null && state.dayLeft <= 5)) state.stop = true;
   };
 
-  async function request(path, { kind = "json", tries = 3 } = {}) {
+  async function request(path, { kind = "json", tries = 3, game: g = game } = {}) {
     if (state.stop) throw new ProviderError(429, "quota reserve reached – stopping for now");
     if (state.used >= state.budget) throw new ProviderError(429, "run budget used up – stopping for now");
     const url = new URL(path, base);
     if (!hosts.includes(url.host) || url.protocol !== "https:") throw new ProviderError(400, `host not allowed: ${url.host}`);
     for (let attempt = 1; ; attempt++) {
+      // Shared budget: no reservation → stop (the next hourly run continues).
+      const ticket = gate ? await gate.reserve(url.pathname, kind, g) : null;
+      if (gate && ticket == null) { state.stop = true; throw new ProviderError(429, "shared PokéWallet budget used up – waiting for the next hour"); }
       state.used++;
       let res;
+      const t0 = Date.now();
       try {
         res = await fetch(url, { headers: { "User-Agent": "NoctarisImageSync/1.0", ...headers }, redirect: "manual", signal: AbortSignal.timeout(30_000) });
       } catch (e) {
-        if (attempt < tries) { await new Promise((r) => setTimeout(r, 1500 * attempt)); continue; }
+        if (gate) await gate.finish(ticket, 0, Date.now() - t0, null, null, `network: ${e.message}`);
+        if (attempt < tries) { await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt)); continue; }
         throw new ProviderError(0, `network: ${e.message}`);
       }
       readQuota(res);
+      if (gate) await gate.finish(ticket, res.status, Date.now() - t0, state.hourLeft, state.dayLeft, res.ok ? null : `HTTP ${res.status}`);
+      if (res.status === 503 && res.headers.get("retry-after") && Number(res.headers.get("retry-after")) <= 30 && attempt < tries) { await new Promise((r) => setTimeout(r, Number(res.headers.get("retry-after")) * 1000)); continue; }
+      if (res.status === 401 || res.status === 403) { state.stop = true; throw new ProviderError(res.status, "API key missing or invalid"); }
       state.lastStatus = res.status;
       if (res.status >= 300 && res.status < 400) throw new ProviderError(res.status, "redirect refused");
       if (res.status === 429) { state.stop = true; throw new ProviderError(429, "rate limit reached"); }
-      if (res.status >= 500 && attempt < tries) { await new Promise((r) => setTimeout(r, 2000 * attempt)); continue; }
+      if (res.status >= 500 && attempt < tries) { await new Promise((r) => setTimeout(r, 2000 * 2 ** attempt)); continue; }
       if (!res.ok) {
         let msg = `${res.status}`;
         let body = null;
