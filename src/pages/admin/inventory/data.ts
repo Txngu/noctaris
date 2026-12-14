@@ -1,3 +1,5 @@
+import { loadAliases } from "../../../data/cardLink";
+import { loadPwSets } from "../../../data/setMaster";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DbCard, DbSet, ShopProduct } from "./model";
 
@@ -15,13 +17,16 @@ async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: unkno
 
 export const loadShopProducts = (db: SupabaseClient) =>
   all<ShopProduct>((a, b) =>
-    db.from("products").select("id,sku,name_de,stock,price_cents,status,kind,game,card_id,card_language,condition,variant,grader").order("id").range(a, b),
+    db.from("products").select("id,sku,name_de,stock,price_cents,status,kind,game,card_id,card_language,condition,variant,grader,set_code,set_name,card_number").order("id").range(a, b),
   );
 
-export const loadSets = (db: SupabaseClient, games: string[]) =>
-  games.length
+export const loadSets = async (db: SupabaseClient, games: string[]) => {
+  await loadAliases(db).catch(() => []); // saved set aliases ("SV10" → Destined Rivals) count in the import too
+  await loadPwSets(db).catch(() => []); // PokéWallet set master list (set code + language → our set)
+  return games.length
     ? all<DbSet>((a, b) => db.from("tcg_sets").select("id,game,region,lang,external_id,code,name,names").in("game", games).order("id").range(a, b))
-    : Promise.resolve([]);
+    : [];
+};
 
 export async function loadCards(db: SupabaseClient, setIds: number[], onProgress?: (done: number) => void) {
   const bySet = new Map<number, DbCard[]>();

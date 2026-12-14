@@ -3,7 +3,8 @@
  * Pure functions (no React, no database) so they are easy to test.
  */
 import type { Cell, Sheet } from "../../../lib/xlsx";
-import { codeVariants } from "../../../data/cardLink";
+import { aliasSetIds, codeVariants } from "../../../data/cardLink";
+import { setIdForPw, setIdsForPwCode, sheetPwId } from "../../../data/setMaster";
 
 // ─── Fields ────────────────────────────────────────────────────
 export const FIELDS = [
@@ -190,6 +191,8 @@ export function normKind(category: Category, v: string | null): string | null | 
 export const normNumber = (v: string | null) => (v ? v.split("/")[0].trim().toLowerCase().replace(/^0+(?=\w)/, "") : null);
 /** "30th Celebration · 30th" → "30th Celebration". */
 const cleanSetName = (v: string | null) => (v ? v.split(" · ")[0].trim() : null);
+/** "Pokémon GO · S10b" → "S10b" (when the Set-Code column is a formula without a saved value). */
+const codeFromSetName = (v: string | null) => (v && v.includes(" · ") ? v.split(" · ").pop()!.trim() || null : null);
 
 // ─── Rows → items ──────────────────────────────────────────────
 export type Item = {
@@ -268,7 +271,7 @@ export function itemsFromSheet(s: Sheet, plan: SheetPlan): Item[] {
     const c = num(get(r, "cost"));
 
     const number = text(get(r, "card_number"));
-    const setCode = text(get(r, "set_code"));
+    const setCode = text(get(r, "set_code")) ?? codeFromSetName(text(get(r, "set_name")));
     const variant = text(get(r, "variant"));
     const graderRaw = text(get(r, "grader"));
     const gradeRaw = get(r, "grade");
@@ -346,6 +349,7 @@ export function markDuplicateSkus(items: Item[]) {
 export type ShopProduct = {
   id: string; sku: string | null; name_de: string; stock: number; price_cents: number; status: string; kind: string;
   game: string; card_id: number | null; card_language: string | null; condition: string | null; variant: string | null; grader: string | null;
+  set_code?: string | null; set_name?: string | null; card_number?: string | null;
 };
 export type DbSet = { id: number; game: string; region: string; lang: string; external_id: string; code: string | null; name: string; names: Record<string, string> };
 export type DbCard = { id: number; set_id: number; number: string | null; name: string; names: Record<string, string>; rarity: string | null; image_small: string | null };
@@ -369,10 +373,21 @@ export function candidateSets(item: Item, sets: DbSet[]): DbSet[] {
   if (!item.game || item.game === "accessories") return [];
   const regions = regionsFor(item.game, item.language);
   const pool = sets.filter((s) => s.game === item.game && regions.some((r) => r.region === s.region && r.langs.includes(s.lang)));
+  if (item.game === "pokemon") {
+    // 1) Excel "Sets" sheet: Set-Code + Sprache → PokéWallet Set ID → our set (same language only)
+    const viaSheet = setIdForPw(sheetPwId(item.setCode, item.language));
+    const hit = viaSheet != null ? pool.find((s) => s.id === viaSheet) : undefined;
+    if (hit) return [hit];
+    // 2) PokéWallet master list by code + language
+    const viaCode = setIdsForPwCode(item.setCode, item.language);
+    const hits = pool.filter((s) => viaCode.includes(s.id));
+    if (hits.length) return hits;
+  }
   // Same set-code rules as Admin → Card linking: "MEP En" → MEP, PR-SW → SWSH promos, Simplified-Chinese "C" editions, sister sets.
   const codes = codeVariants(item.setCode, item.language);
+  const aliased = new Set(aliasSetIds(item.game, item.setCode, item.language));
   if (codes.length) {
-    const byCode = pool.filter((s) => codes.some((c) => c === norm(s.code) || c === norm(s.external_id)));
+    const byCode = pool.filter((s) => aliased.has(s.id) || codes.some((c) => c === norm(s.code) || c === norm(s.external_id)));
     if (byCode.length) {
       const sister = pool.filter((s) => !byCode.includes(s) && s.code && byCode.some((b) => b.code && (s.code === b.code || s.code!.startsWith(b.code + ":"))));
       return [...byCode, ...sister];
@@ -395,26 +410,90 @@ export function candidateCards(item: Item, sets: DbSet[], cardsBySet: Map<number
 }
 
 /** Loose name check for languages we can compare (EU cards): at least one word in common. */
+/** Words of a card name that tell cards apart: owner prefixes ("Team Rocket's", "Misty's"), filler and numbers are dropped. */
+const NAME_STOP = new Set(["the", "der", "die", "das", "les", "promo", "team", "and", "und", "et"]);
+export function nameWords(s: string) {
+  return new Set(
+    s.replace(/\S+['’]s\b/gi, " ").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length > 2 && !NAME_STOP.has(w) && !/^\d+$/.test(w)),
+  );
+}
+/** Levenshtein ratio of two words (typos like "Cobaliom" / "Cobalion"). */
+function wordSimilar(a: string, b: string) {
+  if (a.length < 5 || b.length < 5) return false;
+  const d: number[] = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = d[0]; d[0] = i;
+    for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+  }
+  return 1 - d[b.length] / Math.max(a.length, b.length) >= 0.75;
+}
+const ASIAN = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+
+/**
+ * Does the Excel name fit this card? Compared with every Latin-script name of the card (English, German, French …),
+ * also for Japanese/Korean/Chinese cards (the database keeps their English name). Owner prefixes don't count:
+ * "Team Rocket's Wobbuffet" does NOT fit "Team Rocket's Meowth".
+ */
 export function namesAgree(item: Item, card: DbCard) {
   if (!item.name) return true;
-  if (!["EN", "DE", "FR", "IT", "ES", null].includes(item.language)) return true; // Asian cards: no reliable comparison
-  const words = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9äöüßéèêàçñ ]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !["the", "der", "die", "das", "les", "promo"].includes(w)));
-  const a = words(item.name);
+  const a = nameWords(item.name);
   if (!a.size) return true;
-  return [card.name, ...Object.values(card.names ?? {})].some((n) => [...words(n)].some((w) => a.has(w)));
+  const latin = [card.name, ...Object.values(card.names ?? {})].filter((n) => n && !ASIAN.test(n));
+  if (!latin.length) return true; // only Asian-script names: no reliable comparison
+  return latin.some((n) => [...nameWords(n)].some((w) => a.has(w) || [...a].some((x) => wordSimilar(x, w))));
 }
 
-export function matchProducts(item: Item, products: ShopProduct[], bySku: Map<string, ShopProduct>, cardId: number | null): ShopProduct[] {
+export function matchProducts(item: Item, products: ShopProduct[], bySku: Map<string, ShopProduct>, cardId: number | null, fileSkus?: Set<string>): ShopProduct[] {
   if (item.sku && bySku.has(item.sku)) return [bySku.get(item.sku)!];
-  if (cardId == null) return [];
-  // Same card + language + condition + variant, not yet carrying another SKU.
+  if (cardId != null) {
+    // Same card + language + condition + variant, not yet carrying another SKU.
+    const same = products.filter(
+      (p) =>
+        p.card_id === cardId && !p.sku && p.kind === item.kind &&
+        (p.card_language ?? "").toUpperCase() === (item.language ?? "") &&
+        (p.condition ?? null) === (item.condition ?? null) &&
+        norm(p.variant) === norm(item.variant),
+    );
+    if (same.length) return same;
+  }
+  return matchByIdentity(item, products, fileSkus);
+}
+
+/**
+ * The SKU changed because the set was corrected in the Excel (e.g. "PKM-DRI-…" → "PKM-SVP-…"):
+ * find the old product by name + collector number + language + condition + variant, in any set.
+ * Only products whose old SKU is not in this file anymore, so a correction never takes another row's product.
+ */
+export function matchByIdentity(item: Item, products: ShopProduct[], fileSkus?: Set<string>): ShopProduct[] {
+  if (!item.sku || !item.name || !item.number || !["single", "graded", "bulk"].includes(item.category)) return [];
+  const num = numberCore(item.number);
+  const words = nameWords(item.name);
+  if (!num || !words.size) return [];
   return products.filter(
     (p) =>
-      p.card_id === cardId && !p.sku && p.kind === item.kind &&
+      p.sku !== item.sku && !(p.sku && fileSkus?.has(p.sku)) && p.game === item.game && p.kind === item.kind &&
+      numberCore(p.card_number ?? null) === num &&
       (p.card_language ?? "").toUpperCase() === (item.language ?? "") &&
-      (p.condition ?? null) === (item.condition ?? null) &&
-      norm(p.variant) === norm(item.variant),
+      (p.condition ?? null) === (item.condition ?? null) && norm(p.variant) === norm(item.variant) &&
+      sameWords(nameWords(p.name_de), words),
   );
+}
+const sameWords = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((w) => b.has(w));
+/** "203", "203/198", "SVP 203", "#0203" → "203"; letter prefixes like TG01 / SWSH180 are kept. */
+export function numberCore(v: string | null) {
+  const s = String(v ?? "").trim().split("/")[0].replace(/^#/, "").replace(/\s+/g, "").toUpperCase();
+  const m = s.match(/^([A-Z]*?)0*(\d+)([A-Z]*)$/);
+  return m ? `${m[1]}${m[2]}${m[3]}` : s || null;
+}
+
+/** Did the Excel change what card this is (set, number, name or language)? Then an old card link may be wrong. */
+export function identityChanged(item: Item, p: ShopProduct) {
+  const code = (v: string | null | undefined) => String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return (item.setCode != null && code(item.setCode) !== code(p.set_code)) ||
+    (item.number != null && numberCore(item.number) !== numberCore(p.card_number ?? null)) ||
+    (item.language != null && item.language !== (p.card_language ?? "").toUpperCase()) ||
+    (!!item.name && !sameWords(nameWords(item.name), nameWords(p.name_de)));
 }
 
 /** Public product name. Graded cards get their grade, e.g. "Mew VMAX · PSA 10". */

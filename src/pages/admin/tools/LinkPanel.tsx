@@ -7,7 +7,7 @@ import { cn } from "../../../lib/cn";
 import { usePokedex } from "../../../data/pokedex";
 import { displaySetName } from "../../../lib/displayName";
 import {
-  applyCorrections, cardEnglishName, diagnose, langName, LEVEL_LABEL, linkProduct, loadLinkSets, reportMissing, searchCatalogue, STATE_LABEL, unlinkProduct,
+  applyCorrections, cardEnglishName, correctSetEverywhere, saveAlias, diagnose, langName, LEVEL_LABEL, linkProduct, loadLinkSets, reportMissing, searchCatalogue, STATE_LABEL, unlinkProduct,
   type Correction, type Diagnosis, type FieldCheck, type LinkCard, type LinkContext, type LinkProduct, type LinkSet, type State, type Suggestion,
 } from "../../../data/cardLink";
 
@@ -27,7 +27,7 @@ export function useLinkContext(): LinkContext | null {
 }
 
 export const STATE_TONE: Record<State, string> = {
-  linked: "bg-ok/15 text-ok", auto: "bg-ok/15 text-ok", confirm: "bg-brand/10 text-link", conflict: "bg-sale/10 text-sale", multiple: "bg-brand/10 text-link",
+  linked: "bg-ok/15 text-ok", wrong: "bg-sale/10 text-sale", auto: "bg-ok/15 text-ok", confirm: "bg-brand/10 text-link", conflict: "bg-sale/10 text-sale", multiple: "bg-brand/10 text-link",
   notfound: "bg-sale/10 text-sale", noset: "bg-sale/10 text-sale", missing: "bg-sale/10 text-sale", nocatalogue: "bg-sunken text-muted",
 };
 export const StateBadge = ({ s }: { s: State }) => <span className={cn("inline-flex rounded-full px-2 py-0.5 text-[11.5px] font-bold", STATE_TONE[s])}>{STATE_LABEL[s]}</span>;
@@ -100,6 +100,8 @@ export function LinkPanel({ product, ctx, mode, onChanged, onFormSet }: {
   const [q, setQ] = useState({ name: product.name_en || product.name_de || "", set: product.set_code || product.set_name || "", number: product.card_number ?? "" });
   const [results, setResults] = useState<{ card: LinkCard; set: LinkSet }[] | null>(null);
   const [note, setNote] = useState("");
+  const [alsoAlias, setAlsoAlias] = useState(true);
+  const [alsoAll, setAlsoAll] = useState(false);
   const key = [product.id, product.card_id, product.game, product.name_de, product.name_en, product.set_name, product.set_code, product.card_number, product.card_language].join("|");
 
   useEffect(() => {
@@ -137,7 +139,18 @@ export function LinkPanel({ product, ctx, mode, onChanged, onFormSet }: {
     try {
       const patch = Object.fromEntries(list.map((c) => [c.field, c.to])) as Partial<LinkProduct>;
       if (mode === "form") { onFormSet?.(patch); setMsg("Corrections put into the form – click Save to keep them."); }
-      else { await applyCorrections(ctx!.db, product.id, list); onChanged?.({ ...product, ...patch }); setMsg(`${list.length} field(s) corrected.`); }
+      else {
+        await applyCorrections(ctx!.db, product.id, list);
+        const setFix = list.find((c) => c.field === "set_code" && c.setId);
+        const extra: string[] = [];
+        if (setFix && product.set_code && alsoAlias) { await saveAlias(ctx!.db, product.game, product.set_code, setFix.setId!, product.card_language); extra.push(`“${product.set_code}” saved as alias for future imports`); }
+        if (setFix && product.set_code && alsoAll) {
+          const n = await correctSetEverywhere(ctx!.db, product.game, product.set_code, { set_code: setFix.to, set_name: list.find((c) => c.field === "set_name")?.to ?? product.set_name ?? "" });
+          extra.push(`${n} more unlinked product(s) with set code ${product.set_code} corrected`);
+        }
+        onChanged?.({ ...product, ...patch });
+        setMsg([`${list.length} field(s) corrected.`, ...extra].join(" · "));
+      }
       setFixes(null); setTick((t) => t + 1);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
@@ -171,7 +184,7 @@ export function LinkPanel({ product, ctx, mode, onChanged, onFormSet }: {
         </div>
       )}
 
-      {d.state === "auto" && d.suggestions[0] && (
+      {(d.state === "auto" || (d.state === "wrong" && d.suggestions[0]?.level === "exact")) && d.suggestions[0] && (
         <button disabled={busy} onClick={() => link(d.suggestions[0].card)} className={button({ size: "sm" })}><LuCheck className="size-4" /> Link to {cardEnglishName(d.suggestions[0].card)} #{d.suggestions[0].card.number}</button>
       )}
 
@@ -191,7 +204,13 @@ export function LinkPanel({ product, ctx, mode, onChanged, onFormSet }: {
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-[12px] text-muted">Card language, variant, price and stock are never changed here.</p>
+          {mode === "live" && product.set_code && fixes.some((c) => c.field === "set_code") && (
+            <div className="mt-2 space-y-1 text-[12.5px]">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={alsoAlias} onChange={(e) => setAlsoAlias(e.target.checked)} /> Save “{product.set_code}” as alias for this set (next Excel imports find it)</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={alsoAll} onChange={(e) => setAlsoAll(e.target.checked)} /> Apply the same set correction to all other unlinked {product.game} products with set code “{product.set_code}”</label>
+            </div>
+          )}
+          <p className="mt-1 text-[12px] text-muted">Card language, variant, SKU, price and stock are never changed here.</p>
           <div className="mt-2 flex gap-2">
             <button disabled={busy || !fixes.length} onClick={() => apply(fixes)} className={button({ size: "sm" })}>{mode === "form" ? "Put into form" : "Save corrections"}</button>
             <button onClick={() => setFixes(null)} className={button({ variant: "ghost", size: "sm" })}>Cancel</button>
@@ -199,6 +218,7 @@ export function LinkPanel({ product, ctx, mode, onChanged, onFormSet }: {
         </div>
       )}
 
+      {d.state === "wrong" && d.linked && <p className="text-[12.5px] text-muted">Now linked: {cardEnglishName(d.linked)} #{d.linked.number}. Linking another card replaces it; price and stock stay.</p>}
       {d.suggestions.length > 0 && d.state !== "linked" && (
         <div>
           <b className="text-[12px] uppercase tracking-wide text-faint">Suggested cards</b>

@@ -4,8 +4,9 @@
 // exactly one card fits set + number AND the name agrees. Everything else needs an admin decision.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanCardName, nameAgrees, parseNumber } from "../pages/binder/importList";
-import { fold, type DexEntry } from "./pokedex";
+import { dexIdsFor, fold, type DexEntry } from "./pokedex";
 import { regionsFor } from "../pages/admin/inventory/model";
+import { langGroup, loadPwSets, setGroup, setIdsForPwCode } from "./setMaster";
 
 export type LinkProduct = {
   id: string; game: string; kind?: string; name_de: string; name_en: string | null; set_name: string | null; set_code: string | null;
@@ -36,6 +37,33 @@ const n = (s: string | null | undefined) => String(s ?? "").toLowerCase().normal
 const EMPTY_SET = /^(unbekannt|unknown|inconnu|n\/?a|-|–|\?)$/i;
 /** Promo codes as people write them → the set id in the card database. */
 const CODE_ALIASES: Record<string, string> = { prsw: "swshp", prswsh: "swshp", prxy: "xyp", prsm: "smp", prbw: "bwp", prsv: "svp", prdp: "dpp", prhs: "hgssp", prhgss: "hgssp", prnp: "np" };
+
+// ─── Saved set aliases (Admin → PokéWallet API → Set management / Card linking) ───
+export type SetAlias = { game: string; alias: string; alias_norm: string; lang: string | null; set_id: number };
+let ALIASES: SetAlias[] = [];
+export async function loadAliases(db: SupabaseClient): Promise<SetAlias[]> {
+  const { data, error } = await db.from("set_aliases").select("game,alias,alias_norm,lang,set_id").limit(5000);
+  ALIASES = error ? ALIASES : ((data ?? []) as SetAlias[]); // before shop19.sql: no aliases
+  return ALIASES;
+}
+/** Set ids saved as alias for this code (same game; alias for all languages or for this card language). */
+export function aliasSetIds(game: string, code: string | null, lang: string | null): number[] {
+  const k = n(code);
+  if (!k) return [];
+  // alias language = language group ("eng" covers EN/DE/FR/IT/ES …, "jap", "chn", "kor"); none = all languages
+  return ALIASES.filter((a) => a.game === game && (a.alias_norm === k || n(a.alias) === k) && (!a.lang || langGroup(a.lang) === langGroup(lang))).map((a) => a.set_id);
+}
+export async function saveAlias(db: SupabaseClient, game: string, alias: string, setId: number, lang: string | null, note = "") {
+  const { error } = await db.from("set_aliases").insert({ game, alias: alias.trim().slice(0, 80), set_id: setId, lang: lang ? langGroup(lang) : null, note: note.slice(0, 200) || null });
+  if (error && !/duplicate|unique/i.test(error.message)) throw new Error(/set_aliases/.test(error.message) ? "Run shop19.sql in Supabase first." : error.message);
+  await loadAliases(db);
+}
+/** Same correction for every product with this game + set code (only set name/code – nothing else). */
+export async function correctSetEverywhere(db: SupabaseClient, game: string, fromCode: string, to: { set_code: string; set_name: string }) {
+  const { data, error } = await db.from("products").update(to).eq("game", game).eq("set_code", fromCode).is("card_id", null).select("id");
+  if (error) throw new Error(error.message);
+  return (data ?? []).length;
+}
 
 /** Set code variants to try: as typed, without a trailing language word ("MEP En"), known promo aliases, Simplified-Chinese "C" editions. */
 export function codeVariants(code: string | null, lang: string | null): string[] {
@@ -89,6 +117,24 @@ export const cardEnglishName = (c: LinkCard) => (/[぀-ヿ㐀-鿿가-힯]/.test(
 const namesMatch = (p: LinkProduct, c: LinkCard, dex: DexEntry[] | null) =>
   [p.name_en, p.name_de].filter(Boolean).some((nm) => nameAgrees(nm!, c as never, dex, "en"));
 const nameCheckable = (c: LinkCard) => cardNames(c).some((x) => !/[぀-ヿ㐀-鿿가-힯]/.test(x)) || (c.details?.dex_id ?? []).length > 0;
+/** Owner prefixes ("Team Rocket's", "Misty's") are shared by many cards – they never prove the same card. */
+const species = (x: string) => x.replace(/\S+['’]s\b/gi, " ").replace(/\bteam\b/gi, " ").replace(/\s+/g, " ").trim();
+/** True only when the linked card clearly is another card (checked on Latin names or the Pokédex number). */
+/** Product name and linked card are different Pokémon (Pokédex numbers don't overlap). */
+export function speciesConflict(p: LinkProduct, c: LinkCard, dex: DexEntry[] | null) {
+  if (!dex?.length) return false;
+  const latin = cardNames(c).filter((x) => x && !/[぀-ヿ㐀-鿿가-힯]/.test(x));
+  const cardDex = c.details?.dex_id?.length ? c.details.dex_id : [...new Set(latin.flatMap((x) => dexIdsFor(cleanCardName(species(x)), dex)))];
+  if (!cardDex.length) return false;
+  const ids = new Set([p.name_en, p.name_de].filter(Boolean).flatMap((x) => dexIdsFor(cleanCardName(species(x!)), dex)));
+  return ids.size > 0 && !cardDex.some((d) => ids.has(d));
+}
+export function nameIsWrong(p: LinkProduct, c: LinkCard, dex: DexEntry[] | null) {
+  if (!productName(p) || !nameCheckable(c)) return false;
+  const sp: LinkProduct = { ...p, name_en: p.name_en ? species(p.name_en) || p.name_en : null, name_de: species(p.name_de) || p.name_de };
+  const sc: LinkCard = { ...c, name: species(c.name) || c.name, names: Object.fromEntries(Object.entries(c.names ?? {}).map(([k, v]) => [k, species(v) || v])) };
+  return !namesMatch(sp, sc, dex) && bestSimilarity(sp, sc) < 0.7;
+}
 const bestSimilarity = (p: LinkProduct, c: LinkCard) =>
   Math.max(0, ...[p.name_en, p.name_de].filter(Boolean).flatMap((a) => cardNames(c).map((b) => similar(cleanCardName(a!), cleanCardName(b)))));
 
@@ -103,10 +149,11 @@ export const LEVEL_LABEL: Record<Level, string> = {
 };
 export type FieldCheck = { field: string; product: string; card: string; state: "same" | "equivalent" | "differs" | "missing" | "info"; blocking: boolean };
 export type Suggestion = { card: LinkCard; set: LinkSet; level: Level; matching: string[]; conflicting: string[]; fields: FieldCheck[] };
-export type Correction = { field: "set_name" | "set_code" | "card_number" | "name_en" | "rarity"; label: string; from: string | null; to: string };
-export type State = "linked" | "auto" | "confirm" | "conflict" | "multiple" | "notfound" | "noset" | "missing" | "nocatalogue";
+export type Correction = { field: "set_name" | "set_code" | "card_number" | "name_en" | "rarity"; label: string; from: string | null; to: string; setId?: number };
+export type State = "linked" | "wrong" | "auto" | "confirm" | "conflict" | "multiple" | "notfound" | "noset" | "missing" | "nocatalogue";
 export const STATE_LABEL: Record<State, string> = {
   linked: "Linked",
+  wrong: "Linked to a card of another set / language",
   auto: "Can be linked automatically",
   confirm: "One card fits – please confirm",
   conflict: "Card with this number has another name",
@@ -126,11 +173,15 @@ export type Diagnosis = {
   suggestions: Suggestion[];
   corrections: Correction[];
   linked?: LinkCard | null;
+  /** Linked card has another name (its picture shows a different card). */
+  wrongName?: boolean;
 };
 
-export type LinkContext = { db: SupabaseClient; sets: LinkSet[]; dex: DexEntry[] | null; cache?: Map<string, LinkCard[]> };
+export type LinkContext = { db: SupabaseClient; sets: LinkSet[]; dex: DexEntry[] | null; cache?: Map<string, LinkCard[]>; cards?: Map<number, LinkCard> };
 
 export async function loadLinkSets(db: SupabaseClient): Promise<LinkSet[]> {
+  await loadAliases(db).catch(() => []);
+  await loadPwSets(db).catch(() => []);
   const out: LinkSet[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db.from("tcg_sets").select(SET_FIELDS).order("id").range(from, from + 999);
@@ -165,7 +216,17 @@ async function cardsByName(ctx: LinkContext, setIds: number[], p: LinkProduct): 
     }
     ctx.cache?.set(key, rows);
   }
-  return rows.filter((c) => namesMatch(p, c, ctx.dex) || bestSimilarity(p, c) >= 0.8);
+  return rows.filter((c) => (namesMatch(p, c, ctx.dex) || bestSimilarity(p, c) >= 0.8) && !nameIsWrong(p, c, ctx.dex));
+}
+/** Linked cards for many products at once (a recheck of all products would otherwise ask once per product). */
+export async function prefetchCards(ctx: LinkContext, ids: number[]) {
+  ctx.cards ??= new Map();
+  const want = [...new Set(ids)].filter((id) => !ctx.cards!.has(id));
+  for (let i = 0; i < want.length; i += 200) {
+    const { data, error } = await ctx.db.from("tcg_cards").select(CARD_FIELDS).in("id", want.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    for (const c of (data ?? []) as LinkCard[]) ctx.cards.set(c.id, c);
+  }
 }
 export async function fetchCard(db: SupabaseClient, id: number): Promise<LinkCard | null> {
   const { data } = await db.from("tcg_cards").select(CARD_FIELDS).eq("id", id).maybeSingle();
@@ -202,9 +263,9 @@ function correctionsFor(p: LinkProduct, c: LinkCard, s: LinkSet): Correction[] {
   const out: Correction[] = [];
   const setName = s.name_noctaris || s.name;
   if (!p.set_name || (n(p.set_name) !== n(s.name) && n(p.set_name) !== n(s.name_noctaris) && !Object.values(s.names ?? {}).some((x) => n(x) === n(p.set_name))))
-    if (!/[぀-ヿ㐀-鿿가-힯]/.test(setName)) out.push({ field: "set_name", label: "Set", from: p.set_name, to: setName });
+    if (!/[぀-ヿ㐀-鿿가-힯]/.test(setName)) out.push({ field: "set_name", label: "Set", from: p.set_name, to: setName, setId: s.id });
   const code = s.code ?? s.external_id;
-  if (code && !codeVariants(p.set_code, p.card_language).some((v) => v === n(s.code) || v === n(s.external_id))) out.push({ field: "set_code", label: "Set code", from: p.set_code, to: code });
+  if (code && !codeVariants(p.set_code, p.card_language).some((v) => v === n(s.code) || v === n(s.external_id))) out.push({ field: "set_code", label: "Set code", from: p.set_code, to: code, setId: s.id });
   if (c.number && !sameNumber(p.card_number, c.number)) out.push({ field: "card_number", label: "Collector number", from: p.card_number, to: c.number });
   const en = cardEnglishName(c);
   if (en && !/[぀-ヿ㐀-鿿가-힯]/.test(en) && (!p.name_en || fold(cleanCardName(p.name_en)) !== fold(cleanCardName(en)))) out.push({ field: "name_en", label: "English name", from: p.name_en, to: en });
@@ -216,7 +277,9 @@ function correctionsFor(p: LinkProduct, c: LinkCard, s: LinkSet): Correction[] {
 export function setsFor(p: LinkProduct, all: LinkSet[]) {
   const codes = codeVariants(p.set_code, p.card_language);
   const name = p.set_name && !EMPTY_SET.test(p.set_name.trim()) ? n(p.set_name) : "";
-  const hit = (s: LinkSet) => s.game === p.game && (codes.some((v) => v === n(s.code) || v === n(s.external_id)) || (!!name && [s.name, s.name_noctaris, ...Object.values(s.names ?? {})].some((x) => x && n(x) === name)));
+  // set code + language decide: PokéWallet master list and saved aliases (same language group only)
+  const aliased = new Set([...aliasSetIds(p.game, p.set_code, p.card_language), ...(p.game === "pokemon" ? setIdsForPwCode(p.set_code, p.card_language) : [])]);
+  const hit = (s: LinkSet) => s.game === p.game && (aliased.has(s.id) || codes.some((v) => v === n(s.code) || v === n(s.external_id)) || (!!name && [s.name, s.name_noctaris, ...Object.values(s.names ?? {})].some((x) => x && n(x) === name)));
   const regions = regionsFor(p.game, p.card_language);
   const inLang = (s: LinkSet) => regions.some((r) => r.region === s.region && r.langs.includes(s.lang));
   const any = all.filter(hit);
@@ -241,7 +304,35 @@ const isSubset = (s: LinkSet, own: LinkSet[]) => own.length > 1 && (s.card_count
 export async function diagnose(p: LinkProduct, ctx: LinkContext): Promise<Diagnosis> {
   const base = { product: p, sets: [] as LinkSet[], suggestions: [] as Suggestion[], corrections: [] as Correction[] };
   if (p.card_id) {
-    const c = await fetchCard(ctx.db, p.card_id);
+    const c = ctx.cards?.get(p.card_id) ?? await fetchCard(ctx.db, p.card_id);
+    const s = c ? ctx.sets.find((x) => x.id === c.set_id) : undefined;
+    if (c && s) {
+      // Pokémon: set code + language decide too – a Japanese card must not sit on an English set (or the other way
+      // round), and a product whose set code points to another set is linked wrongly.
+      const pk = p.game === "pokemon";
+      const wrongLang = pk && !!p.card_language && setGroup(s) !== langGroup(p.card_language);
+      const { own } = setsFor(p, ctx.sets);
+      const wrongSet = pk && !wrongLang && own.length > 0 && !own.some((o) => o.id === s.id);
+      // The linked card must show the same card. Sure only when the Pokémon differ (Wobbuffet ≠ Meowth, Kingdra ≠ Seadra);
+      // trainer and item names are often translated freely ("Nemona's Rucksack" = "Nemona's Backpack"), so for them a link
+      // counts as wrong only when another card of the set fits the name exactly.
+      const wrongName = speciesConflict(p, c, ctx.dex);
+      let otherCard = false;
+      if (!wrongName && !wrongLang && !wrongSet && nameIsWrong(p, c, ctx.dex)) {
+        const alt = await diagnose({ ...p, card_id: null }, ctx);
+        otherCard = alt.state === "auto" && alt.suggestions[0]?.card.id !== c.id;
+      }
+      if (wrongName || otherCard || wrongLang || wrongSet) {
+        const fresh = await diagnose({ ...p, card_id: null }, ctx);
+        const why = wrongName || otherCard ? `the product is ${productName(p)}` : wrongLang ? `the product is a ${p.card_language} card` : `the product is set ${p.set_code ?? p.set_name}`;
+        return {
+          ...fresh, state: "wrong", linked: c, wrongName,
+          summary: `Linked to ${cardEnglishName(c)} #${c.number} in ${setLabel(s)}, but ${why}. ${fresh.state === "auto" ? `The correct card is ${cardEnglishName(fresh.suggestions[0].card)} #${fresh.suggestions[0].card.number} in ${setLabel(fresh.suggestions[0].set)}.` : fresh.summary}`,
+          reasons: [wrongName ? "The linked card shows another Pokémon – its picture is a different card." : otherCard ? "Another card of the set has exactly this name." : wrongLang ? "Card language and set language differ." : "Set code of the product points to another set.", ...fresh.reasons],
+          fix: fresh.state === "auto" ? "Relink to the correct card (Link verified matches does it)." : wrongName ? `Unlink (the wrong picture disappears), then: ${fresh.fix}` : `Unlink, then: ${fresh.fix}`,
+        };
+      }
+    }
     return { ...base, state: "linked", linked: c, summary: c ? `Linked to ${cardEnglishName(c)} #${c.number}.` : "Linked card no longer exists.", reasons: [], fix: c ? "" : "Unlink and link the correct card." };
   }
   if (!CATALOGUE_GAMES.includes(p.game))
@@ -290,7 +381,7 @@ export async function diagnose(p: LinkProduct, ctx: LinkContext): Promise<Diagno
   const ids = own.map((s) => s.id);
   const byNum = await cardsByNumber(ctx, ids, p.card_number);
   const setOf = (c: LinkCard) => own.find((s) => s.id === c.set_id)!;
-  const agree = byNum.filter((c) => namesMatch(p, c, ctx.dex));
+  const agree = byNum.filter((c) => namesMatch(p, c, ctx.dex) && !nameIsWrong(p, c, ctx.dex));
   if (agree.length === 1) {
     const s = setOf(agree[0]);
     return {

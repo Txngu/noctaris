@@ -11,11 +11,12 @@ import { LinkPanel, StateBadge, useLinkContext } from "./LinkPanel";
 
 type Report = { id: number; game: string; set_text: string | null; number: string | null; name: string | null; lang: string | null; reason: string | null; note: string | null; status: string; created_at: string; product_id: string | null };
 
-async function loadProducts(all: boolean): Promise<LinkProduct[]> {
+async function loadProducts(all: boolean, linked = false): Promise<LinkProduct[]> {
   if (!supabase) return [];
   const out: LinkProduct[] = [];
   for (let from = 0; ; from += 1000) {
-    let q = supabase.from("products").select(PRODUCT_FIELDS).eq("kind", "single").is("card_id", null);
+    let q = supabase.from("products").select(PRODUCT_FIELDS).eq("kind", "single");
+    q = linked ? q.not("card_id", "is", null) : q.is("card_id", null);
     if (!all) q = q.eq("status", "active").gt("stock", 0);
     const { data, error } = await q.order("game").order("set_code").range(from, from + 999);
     if (error) throw new Error(error.message);
@@ -42,6 +43,7 @@ export function CardLinking() {
   const loc = useLocation();
   const focus = loc.query.get("product");
   const [all, setAll] = useState(false);
+  const [checkLinked, setCheckLinked] = useState(false);
   const [rows, setRows] = useState<LinkProduct[] | null>(null);
   const [diag, setDiag] = useState<Map<string, Diagnosis>>(new Map());
   const [done, setDone] = useState(0);
@@ -57,7 +59,7 @@ export function CardLinking() {
   const load = useCallback(async () => {
     setErr(""); setRows(null); setDiag(new Map()); setDone(0); setSel(new Set());
     try {
-      const list = await loadProducts(all);
+      const list = [...(await loadProducts(all)), ...(checkLinked ? await loadProducts(all, true) : [])];
       // A product opened from Needs attention / the product form may be linked or out of stock: show it anyway.
       if (focus && !list.some((p) => p.id === focus) && supabase) {
         const { data } = await supabase.from("products").select(PRODUCT_FIELDS).eq("id", focus).maybeSingle();
@@ -65,7 +67,7 @@ export function CardLinking() {
       }
       setRows(list);
     } catch (e) { setErr((e as Error).message); }
-  }, [all, focus]);
+  }, [all, focus, checkLinked]);
   useEffect(() => { void load(); }, [load]);
 
   // Diagnose everything in the background (4 at a time), so the list can be filtered by problem.
@@ -98,6 +100,7 @@ export function CardLinking() {
 
   const shown = useMemo(() => (rows ?? []).filter((p) => {
     const d = diag.get(p.id);
+    if (p.card_id && (!d || d.state === "linked") && p.id !== focus) return false; // linked correctly (or not checked yet) – nothing to do
     if (f.state && d?.state !== f.state) return false;
     if (f.game && p.game !== f.game) return false;
     if (f.lang && (p.card_language ?? "") !== f.lang) return false;
@@ -118,7 +121,7 @@ export function CardLinking() {
     for (const p of rows.filter((x) => sel.has(x.id))) {
       try {
         const d = await diagnose(p, { ...ctx, cache: new Map() });
-        if (linkAuto && d.state === "auto" && d.suggestions[0]) {
+        if (linkAuto && (d.state === "auto" || (d.state === "wrong" && d.suggestions[0]?.level === "exact" && d.suggestions.filter((x) => x.level === "exact").length === 1)) && d.suggestions[0]) {
           await linkProduct(ctx.db, p.id, d.suggestions[0].card.id, true, { price_cents: p.price_cents, stock: p.stock });
           const np = { ...p, card_id: d.suggestions[0].card.id };
           setRows((r) => r?.map((x) => (x.id === p.id ? np : x)) ?? r);
@@ -131,7 +134,7 @@ export function CardLinking() {
   };
 
   const sel2 = (id: string, on: boolean) => setSel((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
-  const autoInView = shown.filter((p) => diag.get(p.id)?.state === "auto");
+  const autoInView = shown.filter((p) => { const d = diag.get(p.id); return d?.state === "auto" || (d?.state === "wrong" && d.suggestions.filter((x) => x.level === "exact").length === 1); });
 
   return (
     <div className="space-y-4">
@@ -144,7 +147,8 @@ export function CardLinking() {
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
         <span className="rounded-full bg-sale/10 px-3 py-1 font-bold text-sale">{unlinkedNow} in stock, not linked</span>
         {rows && <span className="text-muted">{done < rows.length ? <><LuLoaderCircle className="mr-1 inline size-4 animate-spin" />checking {done} / {rows.length}</> : `${rows.length} checked`}</span>}
-        <label className="ml-auto flex items-center gap-1.5"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Also out of stock / not active</label>
+        <label className="ml-auto flex items-center gap-1.5"><input type="checkbox" checked={checkLinked} onChange={(e) => setCheckLinked(e.target.checked)} /> Also check linked cards (wrong card, set or language)</label>
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Also out of stock / not active</label>
         <button onClick={() => void load()} className={button({ variant: "ghost", size: "sm" })}><LuRefreshCw className="size-4" /> Reload</button>
       </div>
 

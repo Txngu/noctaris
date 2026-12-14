@@ -5,15 +5,19 @@ import {
 } from "react-icons/lu";
 import { supabase } from "../../../lib/supabase";
 import { readCsv, readXlsx, type Sheet } from "../../../lib/xlsx";
+import { readSetsSheet, sheetIssues, type SheetSet } from "../../../data/setMaster";
 import { formatPrice } from "../../../lib/format";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
 import {
-  CATEGORY_LABEL, FIELDS, FIELD_LABEL, candidateCards, candidateSets, itemsFromSheet, markDuplicateSkus, matchProducts, namesAgree, noteHides, planSheet, productName,
+  CATEGORY_LABEL, FIELDS, FIELD_LABEL, candidateCards, candidateSets, identityChanged, itemsFromSheet, markDuplicateSkus, matchProducts, namesAgree, noteHides, planSheet, productName,
   type Category, type DbCard, type DbSet, type Field, type Item, type SheetPlan, type ShopProduct,
 } from "./model";
 import { loadBulkRules, loadCards, loadSets, loadShopProducts, runImport, saveBulkRules, salesSinceLastImport, type ApplyRow } from "./data";
 import { displayCardName } from "../../../lib/displayName";
+import { useLinkContext } from "../tools/LinkPanel";
+import { RecheckSummary } from "../tools/RecheckSummary";
+import { loadRecheckProducts, productIdsBySku, recheckProducts, type RecheckReport } from "../../../data/recheck";
 
 type Mode = "add" | "update" | "stock" | "sync";
 type StockMode = "set" | "add";
@@ -36,6 +40,8 @@ type Decision = {
   product: ShopProduct | null;
   productAmbiguous: boolean;
   action: "create" | "update" | "stock" | "skip" | "error" | "choose";
+  bySkuChange?: boolean;
+  changed?: boolean;
   reason?: string;
   status: "active" | "draft";
   priceCents: number | null;
@@ -55,6 +61,7 @@ type Prep = {
 export function ImportWizard() {
   const [fileName, setFileName] = useState("");
   const [sheets, setSheets] = useState<Sheet[]>([]);
+  const [sheetSets, setSheetSets] = useState<SheetSet[]>([]);
   const [plans, setPlans] = useState<SheetPlan[]>([]);
   const [openMap, setOpenMap] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
@@ -80,6 +87,8 @@ export function ImportWizard() {
   const [result, setResult] = useState<{ created: number; updated: number; stock_changes: number; skipped: number } | null>(null);
   const [runError, setRunError] = useState("");
   const [mails, setMails] = useState<RestockRun | null>(null);
+  const linkCtx = useLinkContext();
+  const [recheck, setRecheck] = useState<RecheckReport | { error: string } | { progress: [number, number] } | null>(null);
   const [setNames, setSetNames] = useState<{ saved: number; error?: string } | null>(null);
 
   // ─── 1. Read the file ────────────────────────────────────────
@@ -90,12 +99,14 @@ export function ImportWizard() {
     setReadError("");
     setPrep(null);
     setResult(null);
+    setRecheck(null);
     setReading(true);
     try {
       const list = /\.(csv|tsv|txt)$/i.test(f.name) ? [readCsv(await f.text(), f.name)] : await readXlsx(await f.arrayBuffer());
       const p = list.map(planSheet).filter((x): x is SheetPlan => !!x);
       if (!p.length) throw new Error("No sheet with recognisable columns (name, quantity, SKU …) was found.");
       setFileName(f.name);
+      setSheetSets(readSetsSheet(list)); // "Sets" sheet: Set-Code + Sprache → PokéWallet Set ID
       setSheets(list);
       setPlans(p);
     } catch (err) {
@@ -115,12 +126,15 @@ export function ImportWizard() {
     markDuplicateSkus(out);
     return out;
   }, [plans, sheets]);
+  // Report only: rows whose set code / name do not fit the "Sets" sheet (the Excel is not changed)
+  const excelIssues = useMemo(() => sheetIssues(items, sheetSets), [items, sheetSets]);
 
   // ─── 2. Load what is needed to compare ───────────────────────
   const check = async () => {
     if (!supabase) return;
     setPrepError("");
     setResult(null);
+    setRecheck(null);
     try {
       setPreparing("Loading shop products …");
       const products = await loadShopProducts(supabase);
@@ -151,6 +165,7 @@ export function ImportWizard() {
   const decisions = useMemo<Decision[]>(() => {
     if (!prep) return [];
     const bySku = new Map(prep.products.filter((p) => p.sku).map((p) => [p.sku!, p]));
+    const fileSkus = new Set(items.map((i) => i.sku).filter(Boolean) as string[]);
     return items.map((it) => {
       const cards = it.category === "sealed" || it.category === "accessory" ? [] : candidateCards(it, prep.sets, prep.cardsBySet);
       const agreeing = cards.filter((c) => namesAgree(it, c));
@@ -160,7 +175,7 @@ export function ImportWizard() {
       else if (agreeing.length === 1) card = agreeing[0];
       else if (cards.length > 1 || (cards.length === 1 && !agreeing.length)) cardAmbiguous = true;
 
-      const products = matchProducts(it, prep.products, bySku, card?.id ?? null);
+      const products = matchProducts(it, prep.products, bySku, card?.id ?? null, fileSkus);
       let product: ShopProduct | null = null;
       let productAmbiguous = false;
       if (it.key in productChoice) product = products.find((p) => p.id === productChoice[it.key]) ?? null;
@@ -194,7 +209,13 @@ export function ImportWizard() {
       } else if (mode === "add" || (mode === "sync" && addNew)) action = "create";
       else { action = "skip"; reason = "Not in the shop yet"; }
 
-      return { item: it, cards, card, cardAmbiguous, products, product, productAmbiguous, action, reason, status, priceCents, newStock, soldOnline };
+      // Found by name + number although the SKU differs → the set (and so the SKU) was corrected in the Excel.
+      const bySkuChange = !!product && !!it.sku && product.sku !== it.sku && product.card_id !== (card?.id ?? -1);
+      // Identity in the Excel differs from the shop product: the old card link must not survive (wrong picture).
+      const changed = !!product && identityChanged(it, product);
+      if (product && changed && (action === "stock" || action === "skip") && mode !== "add")
+        reason = `${reason ? reason + " · " : ""}Set / number / name differ from the shop – use “B · Update existing products” to correct them`;
+      return { item: it, cards, card, cardAmbiguous, products, product, productAmbiguous, action, reason, status, priceCents, newStock, soldOnline, bySkuChange, changed };
     });
   }, [prep, items, cardChoice, productChoice, mode, stockMode, addNew, rules]);
 
@@ -276,6 +297,9 @@ export function ImportWizard() {
       const product: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(fields)) if (v != null || (clearEmpty && d.action === "update" && k !== "sku" && k !== "game" && k !== "kind" && k !== "status")) product[k] = v ?? null;
       if (d.action === "create") product.price_cents = product.price_cents ?? 0;
+      // The card changed in the Excel but no card in the database fits yet: drop the old link instead of keeping
+      // another card's picture (e.g. Wobbuffet showing Meowth). The recheck after the import looks for the right card.
+      if (d.action === "update" && isCard && !d.card && d.changed && d.product?.card_id) product.card_id = null;
       const priv: Record<string, unknown> = { source_sheet: it.sheet };
       if (it.costCents != null || clearEmpty) priv.cost_cents = it.costCents;
       if (it.location != null || clearEmpty) priv.location = it.location;
@@ -322,6 +346,20 @@ export function ImportWizard() {
       if (hasBulk) await saveBulkRules(supabase, rules);
       const r = await runImport(supabase, { fileName, mode, stockMode }, rows, (done) => setRunning({ done, total: rows.length }));
       setResult(r);
+      // Recheck every card product the import created or changed: names, sets, numbers and languages may have been
+      // corrected, so old card links (and their pictures) are checked again and fixed where the right card is sure.
+      const changedIds = rows.filter((x) => x.action === "update" && x.product_id).map((x) => x.product_id!);
+      const newSkus = rows.filter((x) => x.action === "create" && typeof x.product.sku === "string").map((x) => x.product.sku as string);
+      if (linkCtx && (changedIds.length || newSkus.length)) {
+        try {
+          setRecheck({ progress: [0, 0] });
+          const ids = [...new Set([...changedIds, ...(await productIdsBySku(supabase, newSkus))])];
+          const list = await loadRecheckProducts(supabase, ids);
+          setRecheck(await recheckProducts(linkCtx, list, { source: "import", onProgress: (a, b) => setRecheck({ progress: [a, b] }) }));
+        } catch (e) {
+          setRecheck({ error: e instanceof Error ? e.message : String(e) });
+        }
+      }
       // English names of Asian sets (from the Excel "Set name" column) – only for sets confirmed by a matched card.
       setSetNames(await saveAsianSetNames());
       // Items that just came back in stock → send the waiting wishlist e-mails.
@@ -356,6 +394,7 @@ export function ImportWizard() {
               Asian set names: {setNames.error ? `could not save (${setNames.error})` : `${setNames.saved} English set names from your Excel saved (shown as "Name von Noctaris")`}.
             </p>
           )}
+          {recheck && <RecheckSummary r={recheck} />}
           {mails && (
             <p className="mt-1 text-[13px] text-muted">
               Restock e-mails: {mails.error ? `could not run (${mails.error})` : mails.not_configured ? `${mails.pending ?? 0} waiting – no mail service set up yet, nothing was sent` : `${mails.sent ?? 0} sent, ${mails.failed ?? 0} failed`}.
@@ -374,6 +413,19 @@ export function ImportWizard() {
           <input type="file" accept=".xlsx,.csv,.tsv,.txt" onChange={onFile} className="sr-only" />
         </label>
         {readError && <p className="mt-3 flex items-center gap-2 text-[13.5px] text-sale"><LuCircleAlert className="size-4" /> {readError}</p>}
+        {sheetSets.length > 0 && (
+          <details className="mt-3 rounded-[10px] border border-line bg-surface p-3 text-[13px]">
+            <summary className="cursor-pointer font-semibold">
+              Sets sheet: {sheetSets.length} Pokémon sets ({sheetSets.filter((x) => x.pwId).length} with PokéWallet Set ID) · {excelIssues.length} row(s) to check in your Excel
+            </summary>
+            <p className="mt-1 text-muted">Set code + language decide the set. These rows are only reported – nothing in your Excel is changed.</p>
+            {excelIssues.length > 0 && (
+              <ul className="mt-2 max-h-[320px] space-y-1 overflow-auto">
+                {excelIssues.map((x, i) => <li key={i}><b>{x.sheet} row {x.row}</b> – {x.card}<br /><span className="text-sale">{x.problem}</span></li>)}
+              </ul>
+            )}
+          </details>
+        )}
 
         {plans.length > 0 && (
           <div className="mt-5">
@@ -610,6 +662,8 @@ export function ImportWizard() {
                       </td>
                       <td className="border-b border-line py-2 text-[12px]">
                         {d.reason && <p className="text-muted">{d.reason}</p>}
+                        {d.bySkuChange && <p className="text-low">Found by name + number – the SKU changed from {d.product?.sku ?? "none"} (set corrected?). The product is updated, no duplicate is created.</p>}
+                        {d.changed && d.action === "update" && !d.card && d.product?.card_id && <p className="text-low">Card details changed and no card fits yet – the old card link (and its picture) is removed.</p>}
                         {it.errors.map((e, i) => <p key={`e${i}`} className="text-sale">{e}</p>)}
                         {it.warnings.map((w, i) => <p key={`w${i}`} className="text-low dark:text-low">{w}</p>)}
                         {it.notes && <p className="text-faint">Note: {it.notes}</p>}

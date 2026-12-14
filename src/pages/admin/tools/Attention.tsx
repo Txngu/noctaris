@@ -11,6 +11,8 @@ import { displayCardName } from "../../../lib/displayName";
 import { loadSets, setLabel, suggestSet, type SetRow } from "./SealedSets";
 import { diagnose, PRODUCT_FIELDS, type Diagnosis, type LinkProduct } from "../../../data/cardLink";
 import { StateBadge, useLinkContext } from "./LinkPanel";
+import { RecheckSummary } from "./RecheckSummary";
+import { loadRecheckProducts, recheckProducts, type RecheckReport } from "../../../data/recheck";
 
 /** Unlinked card: the real reason on demand, and the way to the linking tool. */
 function WhyUnlinked({ productId }: { productId: string }) {
@@ -25,9 +27,26 @@ function WhyUnlinked({ productId }: { productId: string }) {
   return (<>
     <button onClick={() => navigate(`/admin?tab=linking&product=${productId}`)} className={button({ size: "sm" })}>Fix card link</button>
     {d === null && <button disabled={!ctx} onClick={() => void why()} className={button({ variant: "ghost", size: "sm" })}>Why?</button>}
+    <RecheckOne productId={productId} />
     {d === "loading" && <LuLoaderCircle className="size-4 animate-spin" />}
     {d && d !== "loading" && <span className="basis-full text-[12.5px]"><StateBadge s={d.state} /> {d.summary} {d.fix && <span className="text-link">→ {d.fix}</span>}</span>}
   </>);
+}
+
+/** "Recheck": diagnose this product again and fix the link when the right card is sure. */
+function RecheckOne({ productId, onDone }: { productId: string; onDone?: () => void }) {
+  const ctx = useLinkContext();
+  const [r, setR] = useState<RecheckReport | { error: string } | { progress: [number, number] } | null>(null);
+  const go = async () => {
+    if (!ctx || !supabase) return;
+    setR({ progress: [0, 1] });
+    try {
+      setR(await recheckProducts(ctx, await loadRecheckProducts(supabase, [productId]), { source: "manual" }));
+      onDone?.();
+    } catch (e) { setR({ error: e instanceof Error ? e.message : String(e) }); }
+  };
+  if (r && !("progress" in r)) return <span className="basis-full">{"error" in r ? <span className="text-sale">{r.error}</span> : <span className="text-[12.5px]">{r.items[0] ? r.items[0].summary : "Correct – reload to update the list."}</span>}</span>;
+  return <button disabled={!ctx || !!r} onClick={() => void go()} className={button({ variant: "ghost", size: "sm" })}>{r ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuRefreshCw className="size-4" />}Recheck</button>;
 }
 
 /** Old condition codes from before the MT · NM · EX · GD · LP · PL · PO scale. */
@@ -38,12 +57,14 @@ export const LEGACY_CONDITIONS = ["MP", "HP", "DMG"];
  * Issues are calculated from the data each time, so one disappears only when the problem itself is fixed –
  * nothing can be "marked done" without fixing it.
  */
+type LastRun = { source: string; checked: number; linked: number; relinked: number; unlinked: number; attention: number; failed: number; finished_at: string | null };
 type Issue = { issue: string; game: string | null; category: string; item_id: string; name: string; set_name: string | null; detail: string | null; provider: string | null; detected_at: string; image: string | null };
 
 const ISSUES: Record<string, string> = {
   legacy_condition: "Old condition code",
   missing_product_image: "Missing product image",
   unlinked_card: "Card not linked to the card database",
+  wrong_card_link: "Linked to the wrong card (wrong picture)",
   missing_set: "Sealed product without set",
   missing_info: "Missing product information",
   missing_set_logo: "Missing set logo",
@@ -102,8 +123,24 @@ export function Attention() {
   const load = useCallback(() => {
     setErr("");
     fetchIssues().then(setRows).catch((e: Error) => setErr(e.message));
+    supabase?.from("recheck_runs").select("source,checked,linked,relinked,unlinked,attention,failed,finished_at").order("id", { ascending: false }).limit(1)
+      .then(({ data }) => setLastRun(((data ?? []) as LastRun[])[0] ?? null));
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  // Recheck all: every card product of the games with a card database (only one run at a time).
+  const linkCtx = useLinkContext();
+  const [lastRun, setLastRun] = useState<LastRun | null>(null);
+  const [all, setAll] = useState<RecheckReport | { error: string } | { progress: [number, number] } | null>(null);
+  const recheckAll = async () => {
+    if (!linkCtx || !supabase || (all && "progress" in all)) return;
+    setAll({ progress: [0, 0] });
+    try {
+      const list = await loadRecheckProducts(supabase);
+      setAll(await recheckProducts(linkCtx, list, { source: "manual", onProgress: (a, b) => setAll({ progress: [a, b] }) }));
+      load();
+    } catch (e) { setAll({ error: e instanceof Error ? e.message : String(e) }); }
+  };
 
   // Set suggestions for sealed products without set (loaded once, only when such issues exist).
   const sealedIds = useMemo(() => (rows ?? []).filter((r) => r.issue === "missing_set").map((r) => r.item_id), [rows]);
@@ -150,6 +187,11 @@ export function Attention() {
             {busy === k ? <LuLoaderCircle className="size-4 animate-spin" /> : "Save"}</button>
         </>);
       }
+      case "wrong_card_link":
+        return (<>
+          <button onClick={() => navigate(`/admin?tab=linking&product=${r.item_id}`)} className={button({ size: "sm" })}>Fix card link</button>
+          <RecheckOne productId={r.item_id} onDone={load} />
+        </>);
       case "missing_product_image": case "unlinked_card": case "missing_info":
         return (<>
           <button onClick={() => openProduct(r.item_id)} className={button({ variant: "outline", size: "sm" })}><LuExternalLink className="size-4" />Open product</button>
@@ -185,7 +227,15 @@ export function Attention() {
     <div className="space-y-5">
       <header>
         <h1 className="flex items-center gap-2 text-[24px] font-extrabold tracking-tight"><LuTriangleAlert className="size-6 text-sale" /> Needs attention</h1>
-        <p className="mt-1 text-[14px] text-muted">Everything that needs an admin decision: pictures, sets, product data and failed runs. Combine the filters (e.g. Pokémon → Sealed products → Missing product image). An issue disappears only once it is really fixed.</p>
+        <p className="mt-1 text-[14px] text-muted">Everything that needs an admin decision: pictures, sets, product data and failed runs. Combine the filters (e.g. Pokémon → Sealed products → Missing product image). The list is calculated from the current data each time, so an issue disappears as soon as it is really fixed – nothing has to be dismissed by hand.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-[13px]">
+          <button disabled={!linkCtx || (!!all && "progress" in all)} onClick={() => void recheckAll()} className={button({ variant: "outline", size: "sm" })}>
+            {all && "progress" in all ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuRefreshCw className="size-4" />}Recheck all card links</button>
+          <span className="text-muted">
+            {lastRun?.finished_at ? `Last check ${new Date(lastRun.finished_at).toLocaleString()} (${lastRun.source === "import" ? "after Excel import" : "manual"}): ${lastRun.checked} checked, ${lastRun.linked + lastRun.relinked} fixed, ${lastRun.unlinked} wrong pictures removed, ${lastRun.attention} open.` : "Checks set code, language, number and name of every card product; fixes only sure cases. Stock and prices are never changed."}
+          </span>
+        </div>
+        {all && <RecheckSummary r={all} />}
       </header>
       <div className="grid gap-3 sm:grid-cols-3">
         {sel("Game", game, setGame, GAMES.map((g) => [g, t(`games.${g}`)]), "game")}

@@ -20,8 +20,9 @@ import { SetInventory } from "./tools/SetInventory";
 import { SetHint } from "./tools/SealedSets";
 import { ImageProviders } from "./tools/ImageProviders";
 import { CardLinking } from "./tools/CardLinking";
+import { PokeWallet } from "./tools/PokeWallet";
 import { LinkFormField } from "./tools/LinkFormField";
-import { LuLink } from "react-icons/lu";
+import { LuCloud, LuLink } from "react-icons/lu";
 
 /** Admin pages that are not simple tables. */
 const PAGES = {
@@ -29,6 +30,7 @@ const PAGES = {
   setstock: { icon: LuLibrary, title: "Inventory by set", el: () => <SetInventory /> },
   pictures: { icon: LuImages, title: "Card pictures", el: () => <ImageProviders /> },
   linking: { icon: LuLink, title: "Card linking", el: () => <CardLinking /> },
+  pokewallet: { icon: LuCloud, title: "PokéWallet API Management", el: () => <PokeWallet /> },
   attention: { icon: LuTriangleAlert, title: "Needs attention", el: () => <Attention /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
   images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },
