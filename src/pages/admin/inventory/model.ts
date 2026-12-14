@@ -349,7 +349,7 @@ export function markDuplicateSkus(items: Item[]) {
 export type ShopProduct = {
   id: string; sku: string | null; name_de: string; stock: number; price_cents: number; status: string; kind: string;
   game: string; card_id: number | null; card_language: string | null; condition: string | null; variant: string | null; grader: string | null;
-  set_code?: string | null; set_name?: string | null; card_number?: string | null;
+  set_code?: string | null; set_name?: string | null; card_number?: string | null; created_at?: string | null;
 };
 export type DbSet = { id: number; game: string; region: string; lang: string; external_id: string; code: string | null; name: string; names: Record<string, string> };
 export type DbCard = { id: number; set_id: number; number: string | null; name: string; names: Record<string, string>; rarity: string | null; image_small: string | null };
@@ -483,6 +483,39 @@ export function matchByIdentity(item: Item, products: ShopProduct[], fileSkus?: 
       (p.condition ?? null) === (item.condition ?? null) && norm(p.variant) === norm(item.variant) &&
       sameWords(nameWords(p.name_de), words),
   );
+}
+/**
+ * The SKU is built from set code + number + language …, so correcting the set or number in the Excel gives the row a
+ * NEW SKU. Old shop products whose SKU is no longer anywhere in the file, with the same name, language, condition,
+ * variant (and grading), are probably that product. Never chosen automatically – the admin picks one or "new product".
+ */
+export function orphanCandidates(item: Item, products: ShopProduct[], fileSkus: Set<string>): ShopProduct[] {
+  if (!item.sku || !item.name || !["single", "graded", "bulk"].includes(item.category)) return [];
+  const words = nameWords(item.name);
+  if (!words.size) return [];
+  return products.filter(
+    (p) =>
+      p.status !== "archived" && !!p.sku && !fileSkus.has(p.sku) && p.game === item.game && p.kind === item.kind &&
+      (p.card_language ?? "").toUpperCase() === (item.language ?? "") &&
+      (p.condition ?? null) === (item.condition ?? null) && norm(p.variant) === norm(item.variant) &&
+      (item.kind !== "graded" || norm(p.grader) === norm(item.grader)) &&
+      sameWords(nameWords(p.name_de), words),
+  ).slice(0, 8);
+}
+
+/** Pairs "new product (SKU in the file) ↔ older product (SKU not in the file)" = duplicates made by an earlier import. */
+export function duplicatePairs(rows: { item: Item; product: ShopProduct | null }[], products: ShopProduct[], fileSkus: Set<string>) {
+  const used = new Set<string>();
+  const out: { keep: ShopProduct; dup: ShopProduct; item: Item }[] = [];
+  for (const r of rows) {
+    const p = r.product;
+    if (!p || !p.created_at || p.sku !== r.item.sku) continue;
+    const old = orphanCandidates(r.item, products, fileSkus).filter((o) => o.id !== p.id && !used.has(o.id) && (o.created_at ?? "") < p.created_at!);
+    if (old.length !== 1) continue; // only clear cases
+    used.add(old[0].id);
+    out.push({ keep: old[0], dup: p, item: r.item });
+  }
+  return out;
 }
 const sameWords = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((w) => b.has(w));
 /** "203", "203/198", "SVP 203", "#0203" → "203"; letter prefixes like TG01 / SWSH180 are kept. */

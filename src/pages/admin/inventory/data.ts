@@ -17,7 +17,7 @@ async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: unkno
 
 export const loadShopProducts = (db: SupabaseClient) =>
   all<ShopProduct>((a, b) =>
-    db.from("products").select("id,sku,name_de,stock,price_cents,status,kind,game,card_id,card_language,condition,variant,grader,set_code,set_name,card_number").order("id").range(a, b),
+    db.from("products").select("id,sku,name_de,stock,price_cents,status,kind,game,card_id,card_language,condition,variant,grader,set_code,set_name,card_number,created_at").order("id").range(a, b),
   );
 
 export const loadSets = async (db: SupabaseClient, games: string[]) => {

@@ -10,7 +10,7 @@ import { formatPrice } from "../../../lib/format";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
 import {
-  CATEGORY_LABEL, FIELDS, FIELD_LABEL, candidateCards, candidateSets, identityChanged, itemsFromSheet, markDuplicateSkus, matchProducts, namesAgree, noteHides, planSheet, productName,
+  CATEGORY_LABEL, FIELDS, FIELD_LABEL, candidateCards, candidateSets, duplicatePairs, identityChanged, orphanCandidates, itemsFromSheet, markDuplicateSkus, matchProducts, namesAgree, noteHides, planSheet, productName,
   type Category, type DbCard, type DbSet, type Field, type Item, type SheetPlan, type ShopProduct,
 } from "./model";
 import { loadBulkRules, loadCards, loadSets, loadShopProducts, runImport, saveBulkRules, salesSinceLastImport, type ApplyRow } from "./data";
@@ -24,7 +24,7 @@ type StockMode = "set" | "add";
 
 const MODES: { id: Mode; title: string; text: string }[] = [
   { id: "add", title: "A · Add new products", text: "Creates products that are not in the shop yet. Existing ones are left alone – no duplicates." },
-  { id: "update", title: "B · Update existing products", text: "Matches by SKU (then by card + language + condition) and updates name, price, set, stock … New rows are skipped." },
+  { id: "update", title: "B · Update existing products", text: "Matches by SKU (then by card + language + condition) and updates name, price, set, stock … Tick “Also add” to create new rows too." },
   { id: "stock", title: "C · Update stock only", text: "Only the quantity changes. Names, prices and descriptions stay as they are." },
   { id: "sync", title: "D · Full inventory sync", text: "Updates the quantity of everything that matches. Optionally adds new products and sets missing ones to 0 – only if you tick it." },
 ];
@@ -42,6 +42,8 @@ type Decision = {
   action: "create" | "update" | "stock" | "skip" | "error" | "choose";
   bySkuChange?: boolean;
   changed?: boolean;
+  /** Matched (or to be matched) to an old product whose SKU is no longer in the file. */
+  orphan?: boolean;
   reason?: string;
   status: "active" | "draft";
   priceCents: number | null;
@@ -175,12 +177,17 @@ export function ImportWizard() {
       else if (agreeing.length === 1) card = agreeing[0];
       else if (cards.length > 1 || (cards.length === 1 && !agreeing.length)) cardAmbiguous = true;
 
-      const products = matchProducts(it, prep.products, bySku, card?.id ?? null, fileSkus);
+      const sure = matchProducts(it, prep.products, bySku, card?.id ?? null, fileSkus);
+      // New SKU but an old product without its SKU in the file looks the same → maybe the set/number was corrected.
+      const orphans = sure.length ? [] : orphanCandidates(it, prep.products, fileSkus);
+      const products = sure.length ? sure : orphans;
       let product: ShopProduct | null = null;
       let productAmbiguous = false;
-      if (it.key in productChoice) product = products.find((p) => p.id === productChoice[it.key]) ?? null;
-      else if (products.length === 1) product = products[0];
-      else if (products.length > 1) productAmbiguous = true;
+      const pick = productChoice[it.key];
+      const chosenNew = pick === "new";
+      if (it.key in productChoice) product = chosenNew ? null : products.find((p) => p.id === pick) ?? null;
+      else if (sure.length === 1) product = sure[0];
+      else if (products.length > 1 || orphans.length) productAmbiguous = true;
 
       // Price: from the sheet; bulk cards from the price list (rarity first, then variant).
       let priceCents = it.priceCents;
@@ -200,13 +207,18 @@ export function ImportWizard() {
       let action: Decision["action"];
       let reason: string | undefined;
       if (it.errors.length) action = "error";
-      else if (productAmbiguous) { action = "choose"; reason = `${products.length} shop products fit – choose one`; }
+      else if (productAmbiguous) {
+        action = "choose";
+        reason = orphans.length
+          ? `New SKU – the set or number was probably corrected. ${orphans.length === 1 ? "This old product is" : `These ${orphans.length} old products are`} no longer in the file: pick the one to update, or “New product”.`
+          : `${products.length} shop products fit – choose one`;
+      }
       else if (product) {
         if (mode === "add") { action = "skip"; reason = "Already in the shop"; }
         else if (mode === "update") action = "update";
         else action = qty == null ? "skip" : "stock";
         if ((action === "stock") && newStock === product.stock) { action = "skip"; reason = "Stock unchanged"; }
-      } else if (mode === "add" || (mode === "sync" && addNew)) action = "create";
+      } else if (chosenNew || mode === "add" || ((mode === "sync" || mode === "update") && addNew)) action = "create";
       else { action = "skip"; reason = "Not in the shop yet"; }
 
       // Found by name + number although the SKU differs → the set (and so the SKU) was corrected in the Excel.
@@ -215,9 +227,16 @@ export function ImportWizard() {
       const changed = !!product && identityChanged(it, product);
       if (product && changed && (action === "stock" || action === "skip") && mode !== "add")
         reason = `${reason ? reason + " · " : ""}Set / number / name differ from the shop – use “B · Update existing products” to correct them`;
-      return { item: it, cards, card, cardAmbiguous, products, product, productAmbiguous, action, reason, status, priceCents, newStock, soldOnline, bySkuChange, changed };
+      return { item: it, cards, card, cardAmbiguous, products, product, productAmbiguous, action, reason, status, priceCents, newStock, soldOnline, bySkuChange: bySkuChange || (!!product && orphans.includes(product)), changed, orphan: orphans.length > 0 };
     });
   }, [prep, items, cardChoice, productChoice, mode, stockMode, addNew, rules]);
+
+  // Duplicates an earlier import made because the SKU changed (old product's SKU is no longer in this file).
+  const dupPairs = useMemo(() => {
+    if (!prep) return [];
+    const fileSkus = new Set(items.map((i) => i.sku).filter(Boolean) as string[]);
+    return duplicatePairs(decisions.map((d) => ({ item: d.item, product: d.product })), prep.products, fileSkus);
+  }, [decisions, prep, items]);
 
   const missing = useMemo(() => {
     if (!prep || mode !== "sync") return [];
@@ -511,7 +530,7 @@ export function ImportWizard() {
             {mode === "update" && (
               <label className="flex items-center gap-2"><input type="checkbox" checked={clearEmpty} onChange={(e) => setClearEmpty(e.target.checked)} className="size-4 accent-brand" /> Empty Excel cells clear the field in the shop (off = empty cells are ignored)</label>
             )}
-            {mode === "sync" && (
+            {(mode === "sync" || mode === "update") && (
               <label className="flex items-center gap-2"><input type="checkbox" checked={addNew} onChange={(e) => setAddNew(e.target.checked)} className="size-4 accent-brand" /> Also add products that are not in the shop yet</label>
             )}
             <p className="flex items-start gap-2 text-[12.5px] text-muted"><LuEyeOff className="mt-0.5 size-4 shrink-0" /> Rows with a <b>note</b> (except “Will be sold …”) and rows without a price are saved but only visible in admin.</p>
@@ -600,6 +619,8 @@ export function ImportWizard() {
             {counts.noPrice > 0 && <li className="flex gap-2 text-muted"><LuEyeOff className="mt-0.5 size-4 shrink-0" /> {counts.noPrice} rows have no price → saved as admin-only.</li>}
           </ul>
 
+          {dupPairs.length > 0 && <DuplicatePanel pairs={dupPairs} onDone={() => void check()} />}
+
           <div className="-mx-5 mt-4 overflow-x-auto px-5">
             <table className="w-full min-w-[860px] border-separate border-spacing-0 text-left text-[13px]">
               <thead>
@@ -639,14 +660,15 @@ export function ImportWizard() {
                         )}
                       </td>
                       <td className="border-b border-line py-2 pr-3">
-                        {d.products.length > 1 ? (
+                        {d.products.length > 1 || d.orphan ? (
                           <select
-                            value={d.product?.id ?? ""}
+                            value={d.product?.id ?? (productChoice[it.key] === "new" ? "new" : "")}
                             onChange={(e) => setProductChoice((c) => ({ ...c, [it.key]: e.target.value || null }))}
                             className={cn("h-8 max-w-[200px] rounded-[6px] border bg-surface px-1.5 text-[12px]", !d.product ? "border-low" : "border-line")}
                           >
                             <option value="">— choose —</option>
-                            {d.products.map((p) => <option key={p.id} value={p.id}>{p.name_de} · {p.condition ?? ""} · stock {p.stock}</option>)}
+                            {d.products.map((p) => <option key={p.id} value={p.id}>{p.name_de} · {p.set_code ?? "?"} #{p.card_number ?? "?"} · {p.condition ?? ""} · stock {p.stock} · {p.sku}</option>)}
+                            {d.orphan && <option value="new">New product (not in the shop yet)</option>}
                           </select>
                         ) : d.product ? <span className="text-[12px]">{d.product.name_de}</span> : <span className="text-[12px] text-faint">new</span>}
                       </td>
@@ -723,4 +745,53 @@ function ActionPill({ d }: { d: Decision }) {
   };
   const [label, cls] = map[d.action];
   return <span className={cn("inline-block whitespace-nowrap rounded-[6px] px-2 py-0.5 text-[11.5px] font-bold", cls)}>{label}</span>;
+}
+
+/**
+ * Merge duplicates made by an earlier import: the OLD product (orders, photos, binder links stay attached) takes over
+ * SKU, set, number, stock and price of the new copy; the new copy is archived (stock 0, kept for history – nothing deleted).
+ */
+function DuplicatePanel({ pairs, onDone }: { pairs: { keep: ShopProduct; dup: ShopProduct; item: Item }[]; onDone: () => void }) {
+  const [sel, setSel] = useState<Set<string>>(() => new Set(pairs.map((p) => p.dup.id)));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const merge = async () => {
+    if (!supabase) return;
+    setBusy(true); setMsg("");
+    let ok = 0; const errs: string[] = [];
+    for (const { keep, dup } of pairs.filter((p) => sel.has(p.dup.id))) {
+      try {
+        const { data: full, error: e1 } = await supabase.from("products")
+          .select("sku,name_de,name_en,set_code,set_name,card_number,rarity,variant,condition,card_language,price_cents,stock,card_id,status").eq("id", dup.id).single();
+        if (e1 || !full) throw new Error(e1?.message ?? "not found");
+        const { error: e2 } = await supabase.from("products").update({ sku: `${full.sku}~dup-${dup.id.slice(0, 8)}`, status: "archived", stock: 0 }).eq("id", dup.id);
+        if (e2) throw new Error(e2.message);
+        const { sku, name_de, name_en, set_code, set_name, card_number, rarity, variant, condition, card_language, price_cents, stock, card_id, status } = full;
+        const { error: e3 } = await supabase.from("products").update({ sku, name_de, name_en, set_code, set_name, card_number, rarity, variant, condition, card_language, price_cents, stock, card_id, status }).eq("id", keep.id);
+        if (e3) throw new Error(e3.message);
+        ok++;
+      } catch (e) { errs.push(`${dup.name_de}: ${e instanceof Error ? e.message : String(e)}`); }
+    }
+    setMsg(`${ok} merged.${errs.length ? ` Failed: ${errs.join("; ")}` : ""}`);
+    setBusy(false);
+    onDone();
+  };
+  return (
+    <section className="mt-4 rounded-[12px] border border-low/40 bg-low/5 p-4 text-[13px]">
+      <h3 className="flex items-center gap-2 text-[14.5px] font-bold"><LuTriangleAlert className="size-4 text-low" /> {pairs.length} duplicate{pairs.length > 1 ? "s" : ""} from an earlier import</h3>
+      <p className="mt-1 text-muted">The SKU changed (set or number corrected), so an earlier import created a second product. Merge = the old product gets the new SKU, set, number, stock and price; the copy is archived (nothing is deleted, orders and photos stay on the old product).</p>
+      <ul className="mt-2 max-h-64 space-y-1 overflow-auto">
+        {pairs.map(({ keep, dup }) => (
+          <li key={dup.id} className="flex items-start gap-2">
+            <input type="checkbox" className="mt-1 accent-brand" checked={sel.has(dup.id)} onChange={(e) => setSel((s) => { const n = new Set(s); if (e.target.checked) n.add(dup.id); else n.delete(dup.id); return n; })} />
+            <span><b>{keep.name_de}</b> · old {keep.sku} (stock {keep.stock}) ← new {dup.sku} (stock {dup.stock})</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 flex items-center gap-3">
+        <button disabled={busy || !sel.size} onClick={() => void merge()} className={button({ size: "sm" })}>{busy ? <LuLoaderCircle className="size-4 animate-spin" /> : null}Merge {sel.size} selected</button>
+        {msg && <span className="text-muted">{msg}</span>}
+      </div>
+    </section>
+  );
 }
