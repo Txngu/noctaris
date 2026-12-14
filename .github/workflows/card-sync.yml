@@ -1,4 +1,3 @@
-
 name: Card database sync
 
 # Weekly full sync (Monday night) – matches the weekly price history.
@@ -9,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       sources:
-        description: "Sources (empty = all): pokemon yugioh onepiece magic lorcana digimon riftbound"
+        description: "Sources (empty = all): pokemon yugioh onepiece magic lorcana digimon riftbound images names pokedex pictures"
         required: false
         default: ""
 
@@ -29,3 +28,4 @@ jobs:
           # Settings → Secrets and variables → Actions → New repository secret
           # Name: SUPABASE_SECRET_KEY   Value: your sb_secret_… key (never put it in code)
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          POKEWALLET_API_KEY: ${{ secrets.POKEWALLET_API_KEY }}

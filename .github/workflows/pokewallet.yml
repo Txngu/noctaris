@@ -1,0 +1,34 @@
+name: PokéWallet sync (hourly, free plan)
+
+# Every hour: the PokéWallet queue (set lists, card lists, sealed pictures) and then card pictures / set logos.
+# All requests go through one shared budget in the database (supabase/shop19.sql): never more than
+# 100 per hour and 1,000 per day in total – a manual run cannot go over it either. No prices are requested.
+# Settings, queue and usage: Admin → PokéWallet API. Run by hand: Actions → PokéWallet sync → Run workflow.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: pokewallet
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save @supabase/supabase-js@2
+      - run: node sync/run.mjs pwqueue pictures
+        env:
+          SUPABASE_URL: https://ioyqmtuctdzzpjonpyfw.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          # Settings → Secrets and variables → Actions → POKEWALLET_API_KEY (never anywhere else)
+          POKEWALLET_API_KEY: ${{ secrets.POKEWALLET_API_KEY }}
+          # the shared budget decides; these are only upper bounds per run
+          PICTURE_BUDGET: "80"
+          PICTURE_STORAGE_MB: "400"

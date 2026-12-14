@@ -1,0 +1,19 @@
+# Sends waiting "back in stock" e-mails every 30 minutes (also catches stock changes made in the admin product form).
+# Needs two GitHub secrets: RESTOCK_FUNCTION_URL (Supabase → Edge Functions → send-restock → URL) and CRON_SECRET
+# (the same value as the CRON_SECRET secret in Supabase). Without them the job just does nothing.
+name: Restock e-mails
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send waiting e-mails
+        env:
+          URL: ${{ secrets.RESTOCK_FUNCTION_URL }}
+          SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$SECRET" ]; then echo "Not set up yet – nothing to do."; exit 0; fi
+          curl -sS -X POST "$URL" -H "x-cron-secret: $SECRET" -H "Content-Type: application/json" -d '{}'

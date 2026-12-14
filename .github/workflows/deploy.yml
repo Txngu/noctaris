@@ -23,7 +23,6 @@ jobs:
         with:
           node-version: 22
       - run: npm install
-      - run: npm ci || npm install
       - run: npm run build
         env:
           # Supabase URL + publishable key come from .env.production

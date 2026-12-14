@@ -1,0 +1,28 @@
+name: PokéWallet set list export
+
+# Run by hand: Actions → PokéWallet set list export → Run workflow.
+# One request (free plan) to GET https://api.pokewallet.io/sets; the unmodified response is attached to the run
+# as "pokewallet_pokemon_sets" (download at the bottom of the run page). Database records are not changed.
+on:
+  workflow_dispatch: {}
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save @supabase/supabase-js@2
+      - run: node sync/export-sets.mjs
+        env:
+          POKEWALLET_API_KEY: ${{ secrets.POKEWALLET_API_KEY }}
+          SUPABASE_URL: https://ioyqmtuctdzzpjonpyfw.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pokewallet_pokemon_sets
+          path: pokewallet_pokemon_sets.json
+          retention-days: 30
