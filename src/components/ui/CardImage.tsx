@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "../../lib/cn";
 import { LogoMark } from "../layout/Logo";
 
@@ -45,6 +45,15 @@ export function CardImage({
     return () => { alive = false; img.onload = null; };
   }, [base, hiSrc]);
 
+  // A picture that is already in the browser cache can finish loading before React has attached onLoad –
+  // then onLoad never fires and the picture stayed invisible (it only appeared after leaving and coming back).
+  // So check the finished state right after each render, too.
+  const ref = useRef<HTMLImageElement>(null);
+  useLayoutEffect(() => {
+    const img = ref.current;
+    if (img && img.complete && state === "loading") setState(img.naturalWidth > 0 ? "ok" : "error");
+  });
+
   return (
     <span className={cn("relative block overflow-hidden", className)}>
       {state === "loading" && <span className="absolute inset-0 animate-pulse bg-sunken" />}
@@ -56,6 +65,8 @@ export function CardImage({
         </span>
       ) : (
         <img
+          ref={ref}
+          key={shown!}
           draggable={false}
           src={shown!}
           alt={alt}

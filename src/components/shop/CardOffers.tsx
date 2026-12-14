@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { LuCamera, LuCheck, LuShoppingCart, LuX, LuCameraOff, LuCircleDashed } from "react-icons/lu";
+import { LuCamera, LuCheck, LuShoppingCart, LuX, LuCameraOff, LuCircleDashed, LuImagePlus } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
 import { useStore } from "../../lib/store";
@@ -12,6 +12,9 @@ import { langLabel } from "../db/games";
 import { FinishBadge, FinishSheen, finishOf } from "../ui/Finish";
 import { LangFlag, langKey } from "../ui/LangFlag";
 import { useMyCards } from "../db/useMyCards";
+import { useIsAdmin } from "../../lib/useIsAdmin";
+import { supabase } from "../../lib/supabase";
+import { imageFiles, mainOf, thumbOf, uploadProductPhoto } from "../../lib/productImages";
 
 const COND_ORDER = ["MT", "NM", "EX", "GD", "LP", "PL", "PO", "MP", "HP", "DMG"];
 /** Pokémon EU cards exist in these three printings at Noctaris. */
@@ -19,11 +22,44 @@ const EU_LANGS = ["EN", "DE", "FR"];
 
 const norm = (l: string | null | undefined) => (l ? l.trim().toUpperCase() : "");
 
+/** Admins: add the photo of this exact copy right here (no detour via the admin). */
+function AdminPhotoUpload({ offer, onDone }: { offer: Product; onDone: (images: string[]) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const go = async (files: File[]) => {
+    if (!files.length || !supabase) return;
+    setBusy(true); setErr("");
+    try {
+      const urls: string[] = [];
+      for (const f of files) urls.push(await uploadProductPhoto(f));
+      const images = [...(offer.images ?? []), ...urls];
+      const { error } = await supabase.from("products").update({ images }).eq("id", offer.id);
+      if (error) throw new Error(error.message);
+      onDone(images);
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    setBusy(false);
+  };
+  return (
+    <label
+      title={err || "Admin: add a photo of this copy (or drop it here)"}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => { e.preventDefault(); void go(imageFiles(e.dataTransfer.files)); }}
+      className={cn("grid size-9 cursor-pointer place-items-center rounded-[8px] border border-dashed text-link transition hover:bg-tint", err ? "border-sale text-sale" : "border-brand/50")}
+    >
+      {busy ? <LuCircleDashed className="size-[18px] animate-spin" /> : <LuImagePlus className="size-[18px]" />}
+      <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { void go(imageFiles(e.target.files)); e.target.value = ""; }} />
+    </label>
+  );
+}
+
 /** Photo of the real copy: preview on hover, full size on click. */
 function PhotoButton({ offer, label }: { offer: Product; label: string }) {
   const { t } = useI18n();
+  const admin = useIsAdmin();
   const [open, setOpen] = useState(false);
-  const src = offer.images?.[0];
+  const [images, setImages] = useState(offer.images ?? []);
+  const src = mainOf(images[0]);
+  const thumb = thumbOf(images[0]);
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -32,6 +68,7 @@ function PhotoButton({ offer, label }: { offer: Product; label: string }) {
   }, [open]);
 
   if (!src) {
+    if (admin) return <AdminPhotoUpload offer={{ ...offer, images }} onDone={setImages} />;
     return (
       <span title={t("pdp.noPhoto")} aria-label={t("pdp.noPhoto")} className="grid size-9 place-items-center rounded-[8px] text-faint">
         <LuCameraOff className="size-[18px]" />
@@ -39,7 +76,7 @@ function PhotoButton({ offer, label }: { offer: Product; label: string }) {
     );
   }
   return (
-    <span className="group/photo relative inline-block">
+    <span className="group/photo relative inline-flex gap-1">
       <button
         onClick={() => setOpen(true)}
         aria-label={`${t("pdp.photo")}: ${label}`}
@@ -47,10 +84,11 @@ function PhotoButton({ offer, label }: { offer: Product; label: string }) {
       >
         <LuCamera className="size-[18px]" />
       </button>
-      {/* Hover preview (pointer devices only) */}
+      {admin && <AdminPhotoUpload offer={{ ...offer, images }} onDone={setImages} />}
+      {/* Hover preview (pointer devices only) – the small picture, so it appears at once */}
       <span className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden w-40 -translate-x-1/2 overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 opacity-0 shadow-pop transition-opacity [@media(hover:hover)]:block group-hover/photo:opacity-100">
         <span className="relative block overflow-hidden rounded-[6px]">
-          <img src={src} alt="" loading="lazy" className="aspect-[63/88] w-full object-cover" />
+          <img src={thumb ?? src} alt="" className="aspect-[63/88] w-full object-cover" />
           <FinishSheen finish={finishOf(offer.variant)} />
         </span>
       </span>
