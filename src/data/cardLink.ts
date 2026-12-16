@@ -73,7 +73,7 @@ export function codeVariants(code: string | null, lang: string | null): string[]
   const noLang = raw.replace(/[\s_-]+(en|de|fr|it|es|jp|ja|ko|kr|zh)$/i, "");
   out.add(n(noLang));
   for (const v of [...out]) if (CODE_ALIASES[v]) out.add(CODE_ALIASES[v]);
-  if (lang === "ZH" || lang === "ZH-CN") for (const v of [...out]) if (!v.endsWith("c")) out.add(v + "c");
+  if (/^(ZH|ZH-CN|CH|CHN)$/.test(String(lang ?? "").toUpperCase())) for (const v of [...out]) if (!v.endsWith("c")) out.add(v + "c");
   return [...out].filter(Boolean);
 }
 
@@ -396,6 +396,21 @@ export async function diagnose(p: LinkProduct, ctx: LinkContext): Promise<Diagno
       fix: "Link it (Retry automatic matching or Link to this card).",
     };
   }
+  // Classic Collection (sister set of e.g. 30th Celebration): the product carries the ORIGINAL print number
+  // ("UF 108/115"), the database numbers the reprints 1–30 – one card per name, so an exact name is sure.
+  if (!agree.length) {
+    const classic = own.filter((s) => /classic collection|^cel25c$|^30th-c$/i.test(`${s.name} ${s.name_noctaris ?? ""} ${s.external_id}`));
+    if (classic.length) {
+      const want = fold(cleanCardName(productName(p)));
+      const hits = (await cardsByName(ctx, classic.map((s) => s.id), p)).filter((c) => fold(cleanCardName(cardEnglishName(c))) === want && !nameIsWrong(p, c, ctx.dex));
+      if (hits.length === 1) {
+        const c = hits[0], s = setOf(c);
+        return { ...base, state: "auto", sets: own, suggestions: [suggestion(p, c, s, "exact", ctx.dex)], corrections: [],
+          summary: `Classic Collection: ${cardEnglishName(c)} is #${c.number} in ${setLabel(s)} (the product uses the original print number ${p.card_number}).`,
+          reasons: ["Classic Collection cards keep their original number; each name exists once in the set."], fix: "Link it (Link verified matches does it)." };
+      }
+    }
+  }
   if (agree.length > 1) {
     return {
       ...base, state: "multiple", sets: own, suggestions: agree.map((c) => suggestion(p, c, setOf(c), "exact", ctx.dex)),
@@ -449,6 +464,12 @@ export async function diagnose(p: LinkProduct, ctx: LinkContext): Promise<Diagno
   const reprint = byName.filter((c) => isSubset(setOf(c), own) && namesMatch(p, c, ctx.dex));
   if (reprint.length === 1) {
     const c = reprint[0], s = setOf(c);
+    // Classic Collection: one card per name, the product uses the original print number → sure.
+    if (/classic collection|^cel25c$|^30th-c$/i.test(`${s.name} ${s.name_noctaris ?? ""} ${s.external_id}`) && !nameIsWrong(p, c, ctx.dex) &&
+        fold(cleanCardName(productName(p))) === fold(cleanCardName(cardEnglishName(c))))
+      return { ...base, state: "auto", sets: own, suggestions: [suggestion(p, c, s, "exact", ctx.dex)], corrections: [],
+        summary: `Classic Collection: ${cardEnglishName(c)} is #${c.number} in ${setLabel(s)} (the product uses the original print number ${p.card_number}).`,
+        reasons: ["Classic Collection cards keep their original number; each name exists once in the set."], fix: "Link it (Link verified matches does it)." };
     return { ...base, state: "confirm", sets: own, suggestions: [suggestion(p, c, s, "name", ctx.dex)], corrections: [],
       summary: `This looks like the reprint in ${setLabel(s)}: the product uses the original print number ${p.card_number}, the card database lists it as #${c.number}.`,
       reasons: ["Classic/reprint cards carry their original number, the database numbers them inside the reprint set."], fix: "Compare the picture and confirm the link." };

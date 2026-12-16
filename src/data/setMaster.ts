@@ -13,7 +13,7 @@ const n = (s: unknown) => String(s ?? "").toLowerCase().normalize("NFKD").replac
 export function langGroup(lang: string | null | undefined): LangGroup {
   const v = String(lang ?? "").trim().toLowerCase();
   if (/^(jp|ja|jpn|jap|japanisch|japanese|japonais|japanisch)$/.test(v)) return "jap";
-  if (/^(zh|zh-cn|zh-tw|chn|chi|chinesisch|chinese|chinois|s-chinese|t-chinese)$/.test(v)) return "chn";
+  if (/^(zh|zh-cn|zh-tw|ch|chn|chi|chinesisch|chinese|chinois|s-chinese|t-chinese)$/.test(v)) return "chn";
   if (/^(ko|kr|kor|koreanisch|korean|coreen)$/.test(v)) return "kor";
   if (/^(th|tha|thai)$/.test(v)) return "tha";
   if (/^(id|ind|indonesian|indonesisch)$/.test(v)) return "ind";

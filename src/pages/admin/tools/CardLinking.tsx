@@ -15,7 +15,7 @@ async function loadProducts(all: boolean, linked = false): Promise<LinkProduct[]
   if (!supabase) return [];
   const out: LinkProduct[] = [];
   for (let from = 0; ; from += 1000) {
-    let q = supabase.from("products").select(PRODUCT_FIELDS).eq("kind", "single");
+    let q = supabase.from("products").select(PRODUCT_FIELDS).in("kind", ["single", "graded"]);
     q = linked ? q.not("card_id", "is", null) : q.is("card_id", null);
     if (!all) q = q.eq("status", "active").gt("stock", 0);
     const { data, error } = await q.order("game").order("set_code").range(from, from + 999);

@@ -357,7 +357,10 @@ export type DbCard = { id: number; set_id: number; number: string | null; name: 
 /** Which card-database sets can hold a card in this language. */
 export function regionsFor(game: string, language: string | null): { region: string; langs: string[] }[] {
   if (game !== "pokemon") return [{ region: "global", langs: ["en"] }];
-  switch (language) {
+  // Other spellings of the same language (typed in the product editor or the Excel): CH/CHN/Chinesisch, JA/JPN, KR …
+  const L = String(language ?? "").trim().toUpperCase();
+  const lang = /^(CH|CHN|CHI|CHINESE|CHINESISCH|CHINOIS)$/.test(L) ? "ZH" : /^(JA|JPN|JAP|JAPANESE|JAPANISCH)$/.test(L) ? "JP" : /^(KR|KOR|KOREAN|KOREANISCH)$/.test(L) ? "KO" : L;
+  switch (lang) {
     case "JP": return [{ region: "as", langs: ["ja"] }];
     case "KO": return [{ region: "as", langs: ["ko"] }];
     case "ZH": return [{ region: "as", langs: ["zh-tw", "zh-cn"] }];
@@ -401,17 +404,27 @@ export function candidateSets(item: Item, sets: DbSet[]): DbSet[] {
 const PROMO_PREFIX = /^(XY|SM|SWSH|BW|HGSS|DP)(?=\d)/i;
 const promoCore = (v: string | null) => { const x = normNumber(v); return x ? x.replace(PROMO_PREFIX, "").replace(/^0+(?=\d)/, "") : null; };
 export function candidateCards(item: Item, sets: DbSet[], cardsBySet: Map<number, DbCard[]>): DbCard[] {
+  const sets2 = candidateSets(item, sets);
   const n = normNumber(item.number);
-  if (!n) return [];
   // "OP14-112" (database) and "112" (Excel) are the same number; so are "LOB-EN001" and "EN001".
   const tail = (v: string | null) => { const x = normNumber(v); return x ? x.split("-").pop()!.replace(/^0+(?=\w)/, "") : null; };
   const t = tail(item.number);
   // Black Star Promos: Cardmarket writes "149", the database "XY149" / "SM82" / "SWSH076".
   const pc = promoCore(item.number);
-  return candidateSets(item, sets).flatMap((s) =>
+  const byNumber = n ? sets2.flatMap((s) =>
     (cardsBySet.get(s.id) ?? []).filter((c) => normNumber(c.number) === n || (t != null && tail(c.number) === t) ||
       (pc != null && PROMO_PREFIX.test(c.number ?? "") && promoCore(c.number) === pc)),
-  );
+  ) : [];
+  if (byNumber.length) return byNumber;
+  // Classic Collections reprint old cards with their ORIGINAL number ("UF 108/115", "BS 4/102"), while the card
+  // database numbers them 1–30. There every name exists once, so the name decides (top/bottom halves included).
+  const classic = sets2.filter((s) => /classic collection|^cel25c$|^30th-c$/i.test(`${s.name ?? ""} ${s.external_id ?? ""}`) || /:CC$/i.test(s.code ?? ""));
+  if (classic.length && item.name) {
+    const words = nameWords(item.name);
+    const hits = classic.flatMap((s) => cardsBySet.get(s.id) ?? []).filter((c) => sameWords(nameWords(c.name), words) || Object.values(c.names ?? {}).some((x) => sameWords(nameWords(x), words)));
+    return hits;
+  }
+  return [];
 }
 
 /** Loose name check for languages we can compare (EU cards): at least one word in common. */

@@ -114,6 +114,8 @@ export function parseNumber(v: unknown): { num: string; total: string | null } |
   let s = typeof v === "number" ? String(v) : String(v ?? "").trim();
   if (!s) return null;
   s = s.replace(/^(no\.?|nr\.?|#|n°)\s*/i, "");
+  // Classic Collection rows carry the original set code: "UF 108/115", "BS 58/102" → "108/115"
+  s = s.replace(/^[A-Za-z]{1,5}\s+(?=[A-Za-z]{0,6}-?\d{1,4}[a-zA-Z]?\s*\/)/, "");
   const m = /^([A-Za-z]{0,6}-?\d{1,4}[a-zA-Z]?)\s*(?:\/|\bof\b|\bvon\b|\bsur\b|\bde\b)\s*([A-Za-z]{0,6}\d{1,4})$/i.exec(s);
   if (m) return { num: m[1], total: m[2] };
   if (/^[A-Za-z0-9][A-Za-z0-9-]{0,15}$/.test(s)) return { num: s, total: null };

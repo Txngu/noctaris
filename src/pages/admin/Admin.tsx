@@ -22,7 +22,7 @@ import { ImageProviders } from "./tools/ImageProviders";
 import { CardLinking } from "./tools/CardLinking";
 import { PokeWallet } from "./tools/PokeWallet";
 import { LinkFormField } from "./tools/LinkFormField";
-import { LuCloud, LuLink } from "react-icons/lu";
+import { LuCloud, LuLink, LuChevronRight } from "react-icons/lu";
 
 /** Admin pages that are not simple tables. */
 const PAGES = {
@@ -584,24 +584,69 @@ export function Admin() {
     <div className="container-x grid grid-cols-1 gap-6 py-6 lg:grid-cols-[220px_1fr] [&>*]:min-w-0">
       <nav aria-label="Admin" className="min-w-0 self-start rounded-tile border border-line bg-surface p-2 shadow-tile lg:sticky lg:top-[130px]">
         <p className="flex items-center gap-2 px-3 py-2 text-[12px] font-bold uppercase tracking-wide text-faint"><LuShieldAlert className="size-4" /> Admin</p>
-        <ul className="no-scrollbar flex gap-1 overflow-x-auto lg:block lg:space-y-0.5">
-          {[...Object.entries(PAGES), ...Object.entries(resources)].map(([key, r]) => {
-            const Icon = r.icon;
-            return (
-              <li key={key} className="shrink-0">
-                <button onClick={() => navigate(`/admin?tab=${key}`)} aria-current={tab === key ? "page" : undefined} className={cn("flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2 text-left text-[14px] font-semibold", tab === key ? "bg-tint text-tint-ink" : "text-muted hover:bg-sunken hover:text-ink")}>
-                  <Icon className="size-[18px]" /> {r.title}
-                  {key === "attention" && attention > 0 && <span className="ml-auto rounded-full bg-sale px-1.5 text-[11px] font-bold text-white">{attention}</span>}
-                </button>
-              </li>
-            );
-          })}
-          <li className="shrink-0 border-t border-line pt-1 lg:mt-1">
-            <Link to="/sammlung" className="flex items-center gap-2.5 rounded-[8px] px-3 py-2 text-[14px] font-semibold text-muted hover:bg-sunken"><LuUsers className="size-[18px]" /> My collection</Link>
-          </li>
-        </ul>
+        <AdminNav tab={tab} attention={attention} items={{ ...Object.fromEntries(Object.entries(PAGES).map(([k, v]) => [k, { icon: v.icon, title: v.title }])), ...Object.fromEntries(Object.entries(resources).map(([k, v]) => [k, { icon: v.icon, title: v.title }])) }} />
       </nav>
       <div className="min-w-0">{page ? page.el() : <AdminTable key={tab} res={resources[tab]} />}</div>
     </div>
+  );
+}
+
+/** Sidebar in groups – the open group is the one of the current page; the others fold away (remembered per browser). */
+const NAV_GROUPS: { id: string; title: string; keys: string[] }[] = [
+  { id: "shop", title: "Shop & orders", keys: ["orders", "products", "inventory", "setstock", "import", "discounts", "shipping", "featured"] },
+  { id: "cards", title: "Cards & pictures", keys: ["attention", "linking", "images", "setimages", "pictures", "pokewallet", "conditions"] },
+  { id: "customers", title: "Customers", keys: ["customers", "messages", "tickets", "reviews", "restock", "newsletter"] },
+  { id: "content", title: "Events & content", keys: ["events", "conventions", "locations", "pages", "settings"] },
+];
+type NavItem = { icon: typeof LuUsers; title: string };
+function AdminNav({ tab, attention, items }: { tab: string; attention: number; items: Record<string, NavItem> }) {
+  const known = new Set(NAV_GROUPS.flatMap((g) => g.keys));
+  const groups = [...NAV_GROUPS.map((g) => ({ ...g, keys: g.keys.filter((k) => items[k]) })), { id: "other", title: "More", keys: Object.keys(items).filter((k) => !known.has(k)) }].filter((g) => g.keys.length);
+  const current = groups.find((g) => g.keys.includes(tab))?.id;
+  const [open, setOpen] = useState<Set<string>>(() => {
+    try { const v = JSON.parse(localStorage.getItem("noc-admin-nav") ?? "null"); if (Array.isArray(v)) return new Set(v); } catch { /* ignore */ }
+    return new Set(["shop", "cards"]);
+  });
+  const toggle = (id: string) => setOpen((o) => {
+    const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id);
+    try { localStorage.setItem("noc-admin-nav", JSON.stringify([...n])); } catch { /* ignore */ }
+    return n;
+  });
+  const Item = ({ k }: { k: string }) => {
+    const r = items[k]; const Icon = r.icon;
+    return (
+      <li className="shrink-0">
+        <button onClick={() => navigate(`/admin?tab=${k}`)} aria-current={tab === k ? "page" : undefined} className={cn("flex w-full items-center gap-2.5 rounded-[8px] px-3 py-1.5 text-left text-[14px] font-semibold", tab === k ? "bg-tint text-tint-ink" : "text-muted hover:bg-sunken hover:text-ink")}>
+          <Icon className="size-[17px] shrink-0" /> <span className="truncate">{r.title}</span>
+          {k === "attention" && attention > 0 && <span className="ml-auto rounded-full bg-sale px-1.5 text-[11px] font-bold text-white">{attention}</span>}
+        </button>
+      </li>
+    );
+  };
+  return (
+    <>
+      {/* Phones/tablets: one scrollable row, current group first */}
+      <ul className="no-scrollbar flex gap-1 overflow-x-auto lg:hidden">
+        {[...groups].sort((a, b) => (a.id === current ? -1 : b.id === current ? 1 : 0)).flatMap((g) => g.keys).map((k) => <Item key={k} k={k} />)}
+      </ul>
+      <div className="hidden lg:block">
+        {groups.map((g) => {
+          const isOpen = open.has(g.id) || g.id === current;
+          const badge = g.keys.includes("attention") && attention > 0 && !isOpen;
+          return (
+            <section key={g.id} className="border-t border-line first:border-t-0">
+              <button onClick={() => toggle(g.id)} aria-expanded={isOpen} className="flex w-full items-center gap-2 px-3 py-2 text-left text-[11.5px] font-bold uppercase tracking-wide text-faint hover:text-ink">
+                <LuChevronRight className={cn("size-3.5 transition-transform", isOpen && "rotate-90")} /> {g.title}
+                {badge && <span className="ml-auto rounded-full bg-sale px-1.5 text-[10.5px] font-bold text-white">{attention}</span>}
+              </button>
+              {isOpen && <ul className="space-y-0.5 pb-2">{g.keys.map((k) => <Item key={k} k={k} />)}</ul>}
+            </section>
+          );
+        })}
+        <div className="border-t border-line pt-1">
+          <Link to="/sammlung" className="flex items-center gap-2.5 rounded-[8px] px-3 py-1.5 text-[14px] font-semibold text-muted hover:bg-sunken"><LuUsers className="size-[17px]" /> My collection</Link>
+        </div>
+      </div>
+    </>
   );
 }

@@ -6,7 +6,7 @@ import { FinishBadge, FinishSheen, finishOf } from "../../components/ui/Finish";
 import { term } from "../../data/terms";
 import { makeMatcher, usePokedex } from "../../data/pokedex";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuLayoutGrid, LuList, LuShoppingCart, LuHeart, LuCheck, LuTrendingUp, LuArrowRight, LuSearch, LuDatabase } from "react-icons/lu";
+import { LuLayoutGrid, LuList, LuShoppingCart, LuHeart, LuCheck, LuTrendingUp, LuArrowRight, LuSearch, LuDatabase, LuSlidersHorizontal, LuChevronDown } from "react-icons/lu";
 import { useI18n, pick } from "../../lib/i18n";
 import { Link, useLocation } from "../../lib/router";
 import { useStore } from "../../lib/store";
@@ -133,6 +133,7 @@ export function Singles() {
   const settings = useSettings();
   const minCents = settings.singles_min_cents ?? 100;
   const [init] = useState(() => readState(query));
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [name, setName] = useState(init.name);
   const [showCheap, setShowCheap] = useState(init.cheap);
   // Graded cards have their own page. Bulk (below the owner's minimum price) is left out of normal browsing,
@@ -271,7 +272,11 @@ export function Singles() {
       <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr]">
         <aside className="self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px]">
           <div className="mb-4 flex items-center justify-between">
-            <p className="text-[17px] font-bold">{t("list.filter")}</p>
+            {/* Phones: filters folded away, so the cards are visible right away */}
+            <button onClick={() => setFiltersOpen((o) => !o)} aria-expanded={filtersOpen} className="flex items-center gap-2 text-[17px] font-bold lg:pointer-events-none">
+              <LuSlidersHorizontal className="size-4 lg:hidden" />{t("list.filter")}{activeCount > 0 && <span className="rounded-full bg-tint px-2 text-[12px] text-tint-ink lg:hidden">{activeCount}</span>}
+              <LuChevronDown className={cn("size-4 transition-transform lg:hidden", filtersOpen && "rotate-180")} />
+            </button>
             {activeCount > 0 && <button onClick={reset} className="text-[13px] font-semibold text-link hover:underline">{t("list.reset")} ({activeCount})</button>}
           </div>
           <label className="relative mb-4 block">
@@ -279,6 +284,7 @@ export function Singles() {
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("singles.searchName")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10" />
             <LuSearch className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
           </label>
+          <div className={cn(!filtersOpen && "hidden lg:block")}>
           {langCounts.size > 0 && <FilterGroup title={t("singles.language")}><CheckList options={[...langCounts].map(([v, n]) => ({ value: v, label: `${langCode(v)} – ${langLabel(langKey(v), lang)}`, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} /></FilterGroup>}
           {condCounts.size > 0 && <FilterGroup title={t("singles.condition")}><Link to="/zustaende" className="mb-2 block text-[12.5px] font-semibold text-link hover:underline">{t("cond.howWeGrade")}</Link><CheckList options={[...condCounts].sort(condOrder).map(([v, n]) => ({ value: v, label: t(`condName.${v}`) !== `condName.${v}` ? `${v} – ${t(`condName.${v}`)}` : v, count: n }))} selected={conds} onToggle={toggle(conds, setConds)} /></FilterGroup>}
           <FilterGroup title={t("list.set")}>
@@ -299,6 +305,7 @@ export function Singles() {
               </span>
             </label>
           )}
+                  </div>
         </aside>
 
         <div className="min-w-0">
