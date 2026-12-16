@@ -99,6 +99,14 @@ create policy "admin catalog_candidates" on public.catalog_candidates for all us
 drop policy if exists "admin catalog_sources" on public.catalog_sources;
 create policy "admin catalog_sources" on public.catalog_sources for all using (is_admin()) with check (is_admin());
 
+grant select, insert, update, delete on public.card_xref to authenticated;
+grant select, insert, update, delete on public.set_xref to authenticated;
+grant select, insert, update, delete on public.source_conflicts to authenticated;
+grant select, insert, update, delete on public.catalog_candidates to authenticated;
+grant select, update on public.catalog_sources to authenticated;
+grant all on public.card_xref, public.set_xref, public.source_conflicts, public.catalog_candidates, public.catalog_sources to service_role;
+grant execute on function public.card_number_key(text) to anon, authenticated, service_role;
+
 -- 6) Add missing cards to one of our sets. Only numbers the set does not have yet; nothing existing is replaced.
 --    p_cards: [{external_id, number, number_sort, name, names, rarity, category, image_small, image_large, details}]
 create or replace function public.catalog_add_cards(p_set bigint, p_provider text, p_cards jsonb)
