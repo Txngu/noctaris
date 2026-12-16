@@ -222,3 +222,17 @@ Run **shop21.sql** once if Admin → PokéWallet API shows "canceling statement 
 - The SKU in the Excel is built from set code + number + language …; correcting a set or number gives a new SKU. Such rows are no longer created as new products blindly: old products whose SKU is no longer in the file (same name, language, condition, variant) are offered under “Choose” – pick the old product to update it, or “New product”.
 - Duplicates already created by an earlier import are listed above the preview table (“N duplicates from an earlier import”): Merge = the old product (orders, photos, links) takes SKU, set, number, stock and price of the copy; the copy is archived with stock 0 (nothing deleted).
 - Mode B can now also add new rows (“Also add products that are not in the shop yet”).
+
+## Chinese sets from PokéWallet, Classic Collections (Dec 2026)
+- Chinese PokéWallet sets are now matched only with our Chinese sets (before: compared with English sets).
+- PokéWallet sets our database lacks but your products use (same code + language, e.g. 151C "Pokemon 151 (Chinese)", CBB2C, CBB3C) are created automatically on the next "list of sets" run; the hourly job then adds their cards and pictures.
+- Classic Collections: products keep the original print number ("UF 108/115"); import and card linking now match by the exact name inside the Classic Collection (one card per name).
+- Card language "CH"/"CHN"/"Chinesisch" counts as Chinese.
+
+## Dec 15 review
+- Admin sidebar grouped: Shop & orders · Cards & pictures · Customers · Events & content (groups fold; the current page's group is always open).
+- shop22.sql: Card Sets page loaded ~3 s (counted every card row) – now sums the set totals.
+- Singles page on phones: filters fold away (button “Filters”), cards are visible at once.
+- Home hero: text and card pictures overlapped on tablets/small laptops – pictures now from 1024 px.
+- Card linking also lists graded slabs (they need set + number in the Slabs sheet, columns C–E).
+- Singles table (admin): pencil next to the camera opens the product's photo editor (order, own thumbnail, remove).

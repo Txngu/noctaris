@@ -29,7 +29,7 @@ export function pwDate(s) {
   const mo = m && MONTHS[m[2].toLowerCase()];
   return mo ? `${m[3]}-${String(mo).padStart(2, "0")}-${m[1].padStart(2, "0")}` : null;
 }
-const LANG = { eng: "en", en: "en", jap: "ja", jpn: "ja", ja: "ja", kor: "ko", ko: "ko", chi: "zh", zh: "zh" };
+const LANG = { eng: "en", en: "en", jap: "ja", jpn: "ja", ja: "ja", kor: "ko", ko: "ko", chi: "zh", chn: "zh", zh: "zh" };
 
 /** Normalised set row from any game's /sets list (shape documented as the same for all games). */
 export function parseSet(game, s) {
@@ -58,7 +58,10 @@ export function parseCard(game, pwSetId, c) {
 /** Our set ↔ PokéWallet set: same code (or our alias) and compatible language; else exact name. Unsure → ambiguous. */
 export function matchSet(pw, ours, aliases) {
   const lang = LANG[String(pw.language ?? "eng").toLowerCase()] ?? "en";
-  const pool = ours.filter((s) => (pw.game !== "pokemon") || (lang === "ja" ? s.lang === "ja" : s.region === "eu"));
+  // Language-strict: Japanese ↔ Japanese, Chinese ↔ Chinese, Korean ↔ Korean, English ↔ our EU sets.
+  // (Before: Chinese PokéWallet sets were compared with our English sets.)
+  const pool = ours.filter((s) => (pw.game !== "pokemon") ||
+    (lang === "ja" ? s.lang === "ja" : lang === "zh" ? s.region === "as" && String(s.lang).startsWith("zh") : lang === "ko" ? s.lang === "ko" : s.region === "eu"));
   const code = norm(pw.set_code);
   let c = code ? pool.filter((s) => [s.code, s.external_id].some((x) => x && norm(x) === code)) : [];
   if (!c.length && code) { const ids = new Set(aliases.filter((a) => a.alias_norm === code).map((a) => a.set_id)); c = pool.filter((s) => ids.has(s.id)); }
@@ -136,11 +139,31 @@ async function runSets(t, key) {
     const m = prev?.match_status === "manual" ? { set_id: prev.set_id, match_status: "manual" } : matchSet(s, ours, aliases);
     return { ...s, ...m, checked_at: new Date().toISOString() };
   });
+  // Pokémon sets our card database does not have (e.g. Chinese "Pokemon 151" 151C, Gem Pack CBB2C/CBB3C) but our
+  // products use – same set code AND same language group: create the set, the set_cards job then adds its cards + pictures.
+  let created = 0;
+  if (t.game === "pokemon") {
+    const prods = await all("products", "set_code,card_language", (q) => q.eq("game", "pokemon").in("kind", ["single", "graded"]).neq("status", "archived"));
+    const grp = (l) => { const v = String(l ?? "").toUpperCase(); return v === "JP" || v === "JA" ? "ja" : v.startsWith("ZH") ? "zh" : v === "KO" ? "ko" : "en"; };
+    const used = new Set(prods.filter((p) => p.set_code).map((p) => `${grp(p.card_language)}|${norm(p.set_code)}`));
+    for (const r of rows) {
+      const lang = LANG[String(r.language ?? "eng").toLowerCase()] ?? "en";
+      if (r.set_id || r.match_status === "ambiguous" || !r.set_code || !used.has(`${lang}|${norm(r.set_code)}`)) continue;
+      const set = {
+        game: "pokemon", region: lang === "en" ? "eu" : "as", lang: lang === "zh" ? "zh-cn" : lang,
+        external_id: lang === "en" ? `pw-${r.pw_set_id}` : r.set_code, code: lang === "en" ? r.set_code : null,
+        name: r.name || r.set_code, card_count_total: r.card_count ?? null, release_date: r.release_date ?? null,
+      };
+      const { data: made, error } = await db.from("tcg_sets").upsert(set, { onConflict: "game,region,lang,external_id" }).select("id").single();
+      if (error) { console.log(`  could not create set ${r.set_code}: ${error.message}`); continue; }
+      r.set_id = made.id; r.match_status = "matched"; created++;
+    }
+  }
   for (let i = 0; i < rows.length; i += 500) {
     const { error } = await db.from("pw_sets").upsert(rows.slice(i, i + 500), { onConflict: "game,pw_set_id" });
     if (error) throw new Error(`pw_sets: ${error.message}`);
   }
-  return { done: true, note: `${rows.length} sets, ${rows.filter((r) => r.set_id).length} matched` };
+  return { done: true, note: `${rows.length} sets, ${rows.filter((r) => r.set_id).length} matched${created ? `, ${created} new sets created for your products` : ""}` };
 }
 
 async function runSetCards(t, key) {
