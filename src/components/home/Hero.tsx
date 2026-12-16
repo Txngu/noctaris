@@ -32,7 +32,7 @@ function Scene({ cards, active }: { cards: Card[]; active: boolean }) {
       <LogoMark className="absolute -right-[6%] top-1/2 size-[560px] -translate-y-1/2 text-link opacity-[0.06] dark:opacity-[0.12]" />
 
       {/* card fan */}
-      <div className="absolute right-[4%] top-1/2 hidden h-[78%] w-[46%] -translate-y-1/2 md:block lg:right-[7%]">
+      <div className="absolute right-[4%] top-1/2 hidden h-[78%] w-[46%] -translate-y-1/2 lg:block xl:right-[7%]">
         {cards.slice(0, 3).map((c, k) => {
           const i = slots[k];
           const img = <CardImage src={c.src} alt={c.alt} eager className="size-full rounded-[inherit] bg-transparent" fit="cover" />;
@@ -103,9 +103,9 @@ export function Hero() {
       ))}
 
       <div className="container-x relative flex h-full items-center">
-        <div key={i} className="max-w-[560px] animate-[heroIn_.6s_ease-out] md:pl-[3.5%]" aria-live="polite">
+        <div key={i} className="max-w-[560px] animate-[heroIn_.6s_ease-out] md:pl-[3.5%] lg:max-w-[47%]" aria-live="polite">
           <p className="kicker">{k("kicker")}</p>
-          <h1 className="display mt-3 text-[42px] text-ink sm:text-[54px] lg:text-[64px]">
+          <h1 className="display mt-3 text-[42px] text-ink sm:text-[54px] lg:text-[56px] xl:text-[64px]">
             {k("title1")}
             <br />
             {k("title2a")}

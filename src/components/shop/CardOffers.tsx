@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { LuCamera, LuCheck, LuShoppingCart, LuX, LuCameraOff, LuCircleDashed, LuImagePlus } from "react-icons/lu";
+import { LuCamera, LuCheck, LuShoppingCart, LuX, LuCameraOff, LuCircleDashed, LuImagePlus, LuPencil } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
 import { useStore } from "../../lib/store";
@@ -13,6 +13,7 @@ import { FinishBadge, FinishSheen, finishOf } from "../ui/Finish";
 import { LangFlag, langKey } from "../ui/LangFlag";
 import { useMyCards } from "../db/useMyCards";
 import { useIsAdmin } from "../../lib/useIsAdmin";
+import { navigate } from "../../lib/router";
 import { supabase } from "../../lib/supabase";
 import { imageFiles, mainOf, thumbOf, uploadProductPhoto } from "../../lib/productImages";
 
@@ -85,6 +86,11 @@ function PhotoButton({ offer, label }: { offer: Product; label: string }) {
         <LuCamera className="size-[18px]" />
       </button>
       {admin && <AdminPhotoUpload offer={{ ...offer, images }} onDone={setImages} />}
+      {admin && (
+        <button onClick={() => navigate(`/admin?tab=products&open=${offer.id}`)} title="Admin: change order, thumbnail or remove photos" className="grid size-9 place-items-center rounded-[8px] text-muted hover:bg-tint hover:text-link">
+          <LuPencil className="size-[16px]" />
+        </button>
+      )}
       {/* Hover preview (pointer devices only) – the small picture, so it appears at once */}
       <span className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden w-40 -translate-x-1/2 overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 opacity-0 shadow-pop transition-opacity [@media(hover:hover)]:block group-hover/photo:opacity-100">
         <span className="relative block overflow-hidden rounded-[6px]">
