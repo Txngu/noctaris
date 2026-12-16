@@ -12,7 +12,7 @@ import { loadSets, setLabel, suggestSet, type SetRow } from "./SealedSets";
 import { diagnose, PRODUCT_FIELDS, type Diagnosis, type LinkProduct } from "../../../data/cardLink";
 import { StateBadge, useLinkContext } from "./LinkPanel";
 import { RecheckSummary } from "./RecheckSummary";
-import { loadRecheckProducts, recheckProducts, type RecheckReport } from "../../../data/recheck";
+import { loadRecheckProducts, recheckAfterNewCards, recheckProducts, type RecheckReport } from "../../../data/recheck";
 
 /** Unlinked card: the real reason on demand, and the way to the linking tool. */
 function WhyUnlinked({ productId }: { productId: string }) {
@@ -159,6 +159,23 @@ export function Attention() {
       load();
     } catch (e) { setAll({ error: e instanceof Error ? e.message : String(e) }); }
   };
+
+  // New cards arrived (CardCorpus / PokéWallet)? Recheck the unlinked products by itself – no click needed.
+  useEffect(() => {
+    if (!linkCtx) return;
+    let busy = false;
+    const run = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const r = await recheckAfterNewCards(linkCtx, (a, b) => setAll({ progress: [a, b] }));
+        if (r) { setAll(r); load(); }
+      } catch { /* shown on the next manual recheck */ } finally { busy = false; }
+    };
+    void run();
+    window.addEventListener("catalog-cards-added", run);
+    return () => window.removeEventListener("catalog-cards-added", run);
+  }, [linkCtx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Set suggestions for sealed products without set (loaded once, only when such issues exist).
   const sealedIds = useMemo(() => (rows ?? []).filter((r) => r.issue === "missing_set").map((r) => r.item_id), [rows]);

@@ -1,3 +1,4 @@
+import { fillSet } from "../../../shared/cardcorpus.mjs";
 import { useEffect, useMemo, useState } from "react";
 import { LuCheck, LuLink, LuUnlink, LuLoaderCircle, LuRefreshCw, LuSearch, LuFlag, LuTriangleAlert, LuWand } from "react-icons/lu";
 import { supabase } from "../../../lib/supabase";
@@ -182,6 +183,22 @@ export function LinkPanel({ product, ctx, mode, onChanged, onFormSet }: {
     setBusy(true); setErr("");
     try { setRefResults(await searchCatalogue(ctx, product.game, { ...q, lang: "JP" })); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
+  // The set has fewer cards in our database than the number on the card (e.g. Shiny Star V: 190 vs #322):
+  // load the missing cards of exactly this set from CardCorpus (free, no limit) – nothing existing is replaced.
+  const fillable = product.game === "pokemon" && d?.state === "notfound" && !!d.sets[0] && !!d.sets[0].lang && ["ja", "zh-cn", "zh-tw", "ko", "th", "id", "en"].includes(d.sets[0].lang);
+  const fill = async () => {
+    if (!ctx || !d?.sets[0]) return;
+    setBusy(true); setErr(""); setMsg("Loading the missing cards of this set from CardCorpus …");
+    try {
+      const { data: src } = await ctx.db.from("catalog_sources").select("use_images").eq("id", "cardcorpus").maybeSingle();
+      const getJson = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`CardCorpus HTTP ${r.status}`); return r.json(); };
+      const r = await fillSet({ db: ctx.db, set: d.sets[0], getJson, useImages: !!(src as { use_images?: boolean } | null)?.use_images });
+      ctx.cache?.clear();
+      setMsg(r.note + (r.added ? " – checking the link again …" : ""));
+      setTick((t) => t + 1);
+      window.dispatchEvent(new Event("catalog-cards-added"));
+    } catch (e) { setErr((e as Error).message); setMsg(""); } finally { setBusy(false); }
+  };
   const report = async () => {
     setBusy(true); setErr("");
     try { await reportMissing(ctx!.db, product, d?.summary ?? "", note); setMsg("Reported. You find it under Card linking → Reported missing cards."); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
@@ -199,6 +216,9 @@ export function LinkPanel({ product, ctx, mode, onChanged, onFormSet }: {
       <p className="text-[13.5px]">{d.summary}</p>
       {d.reasons.length > 0 && <ul className="list-disc pl-5 text-[12.5px] text-muted">{d.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
       {d.fix && <p className="flex gap-1.5 text-[13px]"><LuWand className="mt-0.5 size-4 shrink-0 text-link" /><span><b>What to do:</b> {d.fix}</span></p>}
+      {fillable && mode === "live" && (
+        <button disabled={busy} onClick={fill} className={button({ variant: "outline", size: "sm" })}><LuRefreshCw className="size-4" /> Load missing cards of {d.sets[0].name_noctaris || d.sets[0].name} (CardCorpus)</button>
+      )}
 
       {d.state === "linked" && d.linked && (
         <div className="flex gap-3 text-[13px]">

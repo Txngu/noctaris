@@ -1,3 +1,4 @@
+import { sameNumberKey } from "../shared/cardNumber.mjs";
 // Card database linking for shop products (Admin → Card linking, product form, Needs attention).
 // One place decides why a product is (not) linked and what would fix it.
 // Rules: set + collector number first, the name only confirms. A product is linked automatically only when
@@ -100,6 +101,7 @@ export function numberVariants(v: string | null): string[] {
   return [...out];
 }
 const sameNumber = (a: string | null, b: string | null) => {
+  if (sameNumberKey(a, b)) return true; // the one shared rule; the variants below add promo prefixes (149 ↔ XY149)
   const x = numberVariants(a).map((v) => v.toLowerCase());
   return numberVariants(b).some((v) => x.includes(v.toLowerCase()));
 };
@@ -487,9 +489,11 @@ export async function diagnose(p: LinkProduct, ctx: LinkContext): Promise<Diagno
   const num = parseNumber(p.card_number);
   return {
     ...base, state: "notfound", sets: own, suggestions: sug, corrections: byName.length === 1 ? correctionsFor(p, byName[0], setOf(byName[0])) : [],
-    summary: `${setLabel(s0)} has ${count} cards in the card database, but none with number ${num?.num ?? p.card_number}.` + (biggerOther.length ? ` The ${biggerOther.map((s) => langName(s.lang)).join("/")} version has ${biggerOther[0].card_count_total} cards – the ${langs} list is probably incomplete (e.g. secret rares missing).` : ""),
+    summary: (Number(num?.num) > count && count > 0 && !byName.length
+      ? `Our card database only has ${count} cards of ${setLabel(s0)}, card ${num?.num ?? p.card_number} is not there yet (secret/shiny cards are often missing in our main source). It is loaded from CardCorpus or PokéWallet – then it links automatically.`
+      : `${setLabel(s0)} has ${count} cards in the card database, but none with number ${num?.num ?? p.card_number}.`) + (biggerOther.length ? ` The ${biggerOther.map((s) => langName(s.lang)).join("/")} version has ${biggerOther[0].card_count_total} cards – the ${langs} list is probably incomplete (e.g. secret rares missing).` : ""),
     reasons: byName.length ? ["The collector number is probably wrong (a card with this name exists in the set)."] : ["The card is missing from the card database (the data source has not delivered it yet), or the number is wrong."],
-    fix: byName.length ? "Check the suggested card and correct the number." : "Check the number on the card. If it is correct, report the missing card – it will link once the data source adds it.",
+    fix: byName.length ? "Check the suggested card and correct the number." : Number(num?.num) > count && count > 0 ? "Click “Load missing cards” (CardCorpus, free) – or wait for the hourly PokéWallet job." : "Check the number on the card. If it is correct, report the missing card – it will link once the data source adds it.",
   };
 }
 

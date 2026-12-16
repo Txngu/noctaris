@@ -1,0 +1,153 @@
+// CardCorpus (cardcorpus.com, data CC BY 4.0, free, no key, static JSON files – no request limit to respect beyond
+// being polite). Shared by the admin page (button "Load missing cards") and the weekly sync – same rules everywhere.
+//
+// How it fits in: CardCorpus never talks to PokéWallet or TCGdex. It only talks to OUR card database:
+//   set:  their set ↔ our set by printed set code (+ language), stored in set_xref
+//   card: their card ↔ our card by the one number rule (cardNumber.mjs), stored in card_xref
+//   check: their Pokédex number(s) ↔ ours; different Pokémon → nothing is changed, "Sources disagree" for the admin
+import { numberKey } from "./cardNumber.mjs";
+
+export const CC_API = "https://pokemon.cardcorpus.com/v1";
+export const ccImage = (id, w) => (id ? `https://img.cardcorpus.com/s1/${w}/${id}.avif` : null);
+/** our language → CardCorpus catalogue (each one is its own physical release; translations are not separate sets) */
+export const CATALOG = { ja: "japanese", "zh-cn": "zh-hans", "zh-tw": "zh-hant", ko: "korean", th: "thai", id: "indonesian", en: "english" };
+export const LANG_OF = Object.fromEntries(Object.entries(CATALOG).map(([l, c]) => [c, l]));
+export const REGION_OF = (lang) => (lang === "en" ? "eu" : "as");
+const norm = (v) => String(v ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const fold = (v) => String(v ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9぀-ヿ一-鿿가-힯]+/g, " ").trim();
+/** Pokémon TCG Pocket is never imported. */
+/** Product language codes (Excel) that belong to one of our card languages. */
+const PRODUCT_LANGS = { ja: ["jp", "ja"], "zh-cn": ["zh", "ch", "cn", "sc", "zh-cn", "zh-hans"], "zh-tw": ["zh", "ch", "tw", "tc", "zh-tw", "zh-hant"], ko: ["ko", "kr"], th: ["th"], id: ["id", "in"], en: ["en", "de", "fr", "it", "es", "pt", "nl", "pl"] };
+export const productFits = (lang, productLang) => (PRODUCT_LANGS[lang] ?? [lang]).includes(String(productLang ?? "").toLowerCase());
+export const isPocket = (s) => /pocket/i.test(`${s.name ?? ""} ${s.englishName ?? ""} ${s.type ?? ""}`);
+
+const listCache = new Map();
+/** All sets of one CardCorpus catalogue (one request, cached). */
+export async function ccSets(catalog, getJson) {
+  if (!listCache.has(catalog)) listCache.set(catalog, getJson(`${CC_API}/sets/${catalog}.json`).then((d) => d?.sets ?? []));
+  return listCache.get(catalog);
+}
+
+/** Their set for our set: same language, same printed code; else same English name + same release date. */
+export function matchSet(our, list) {
+  const codes = new Set([norm(our.external_id), norm(our.code)].filter(Boolean));
+  let hit = list.filter((s) => !isPocket(s) && [s.code, s.printedCode].some((c) => c && codes.has(norm(c))));
+  if (hit.length > 1 && our.release_date) hit = hit.filter((s) => s.released?.date === our.release_date).concat(hit).slice(0, 1);
+  if (hit.length) return hit[0];
+  const names = [our.name, our.name_noctaris, our.names?.en].filter(Boolean).map(fold);
+  return list.find((s) => !isPocket(s) && our.release_date && s.released?.date === our.release_date && names.includes(fold(s.englishName ?? s.name))) ?? null;
+}
+
+/** One CardCorpus card → a row for catalog_add_cards (pictures only if you allowed them). */
+export function cardRow(set, c, useImages) {
+  const img = c.picture?.front?.image ?? null;
+  const number = c.number?.short ?? c.id;
+  const lang = LANG_OF[set.catalog] ?? set.language;
+  return {
+    external_id: `${set.id}/${c.id}`,
+    number,
+    number_sort: Number((String(number).match(/\d+/) ?? ["0"])[0]) || null,
+    name: c.name ?? c.englishName,
+    names: { en: c.englishName ?? c.name, ...(lang && lang !== "en" ? { [lang]: c.name } : {}) },
+    rarity: c.rarity ?? null,
+    category: c.cardType ?? null,
+    image_small: useImages ? ccImage(img, 480) : null,
+    image_large: useImages ? ccImage(img, 960) : null,
+    details: { dex_id: (c.species ?? []).map((s) => s.id).filter(Boolean), printed_number: c.number?.printed ?? null, cardcorpus_picture: img },
+  };
+}
+
+/**
+ * Fill one of our sets with the cards CardCorpus has and we don't (e.g. Shiny Star V #191–330).
+ * Never replaces a card, never adds a second card with the same number. Different Pokémon on the same number → conflict.
+ * @returns {{ ccSet: any, added: number, missing: number, conflicts: number, note: string }}
+ */
+export async function fillSet({ db, set, getJson, useImages }) {
+  const catalog = CATALOG[set.lang];
+  if (set.game !== "pokemon" || !catalog) return { ccSet: null, added: 0, missing: 0, conflicts: 0, note: "CardCorpus has no catalogue for this language" };
+  const list = await ccSets(catalog, getJson);
+  const { data: fixed } = await db.from("set_xref").select("external_id").eq("provider", "cardcorpus").eq("set_id", set.id).limit(1);
+  const meta = fixed?.[0] ? list.find((s) => s.id === fixed[0].external_id) : matchSet(set, list);
+  if (!meta) return { ccSet: null, added: 0, missing: 0, conflicts: 0, note: `CardCorpus has no ${catalog} set with code ${set.external_id}` };
+  const full = await getJson(`${CC_API}/sets/${meta.id}.json`);
+  const theirs = (full?.cards ?? []).filter((c) => numberKey(c.number?.short ?? c.id));
+  const ours = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("tcg_cards").select("id,number,name,names,details").eq("set_id", set.id).range(from, from + 999);
+    if (error) throw new Error(error.message);
+    ours.push(...(data ?? []));
+    if ((data ?? []).length < 1000) break;
+  }
+  const byKey = new Map(ours.map((c) => [numberKey(c.number), c]));
+  const missing = [], conflicts = [];
+  for (const c of theirs) {
+    const mine = byKey.get(numberKey(c.number?.short ?? c.id));
+    if (!mine) { missing.push(c); continue; }
+    const a = new Set((mine.details?.dex_id ?? []).map(Number)), b = (c.species ?? []).map((s) => Number(s.id));
+    if (a.size && b.length && !b.some((x) => a.has(x)))
+      conflicts.push({ provider: "cardcorpus", set_id: set.id, number_key: numberKey(mine.number), card_id: mine.id, our_name: mine.names?.en ?? mine.name, provider_name: c.englishName ?? c.name, external_id: `${meta.id}/${c.id}` });
+  }
+  await db.from("set_xref").upsert({ provider: "cardcorpus", external_id: meta.id, set_id: set.id }, { onConflict: "provider,external_id", ignoreDuplicates: true });
+  if (conflicts.length) await db.from("source_conflicts").upsert(conflicts, { onConflict: "provider,set_id,number_key", ignoreDuplicates: true });
+  // the cards with a conflicting number are never touched; everything else: add what is missing, map what exists
+  const skip = new Set(conflicts.map((x) => x.external_id));
+  const rows = theirs.filter((c) => !skip.has(`${meta.id}/${c.id}`)).map((c) => cardRow({ ...meta, catalog }, c, useImages));
+  let added = 0;
+  for (let i = 0; i < rows.length; i += 200) {
+    const { data, error } = await db.rpc("catalog_add_cards", { p_set: set.id, p_provider: "cardcorpus", p_cards: rows.slice(i, i + 200) });
+    if (error) throw new Error(/function|does not exist/i.test(error.message) ? "Run shop27.sql first" : error.message);
+    added += Number(data ?? 0);
+  }
+  return { ccSet: meta, added, missing: missing.length, conflicts: conflicts.length,
+    note: `${meta.englishName ?? meta.name}: CardCorpus ${theirs.length} cards, ours ${ours.length} → ${added} added${conflicts.length ? `, ${conflicts.length} disagree (not changed)` : ""}` };
+}
+
+/** Payload for a new-set candidate (shown in the admin for preview + approval). */
+export function setPayload(s, catalog, usedBy = 0) {
+  const lang = LANG_OF[catalog];
+  return {
+    name: s.englishName ?? s.name, local_name: s.name, code: s.code ?? s.printedCode ?? null, language: catalog, lang, region: REGION_OF(lang),
+    cards: s.cardCount ?? s.actualTotal ?? null, printed_total: s.printedTotal ?? null, type: s.type ?? null, release_date: s.released?.date ?? null,
+    series: s.era?.englishName ?? s.era?.name ?? null, logo: s.logo ?? null, symbol: s.symbol ?? null, used_by_products: usedBy,
+  };
+}
+
+/**
+ * Compare CardCorpus with our database (no changes to cards): new sets → candidates (need approval),
+ * our sets with fewer cards → candidates "cards" (added automatically only if you allowed it).
+ */
+export async function discover({ db, getJson, ourSets, products = [], log = () => {} }) {
+  const out = { newSets: 0, gapSets: 0, gapCards: 0, byCatalog: {} };
+  const { data: fixed } = await db.from("set_xref").select("external_id,set_id").eq("provider", "cardcorpus");
+  const fixedIds = new Set((fixed ?? []).map((x) => x.external_id));
+  for (const [lang, catalog] of Object.entries(CATALOG)) {
+    const list = (await ccSets(catalog, getJson)).filter((s) => !isPocket(s));
+    const mine = ourSets.filter((s) => s.game === "pokemon" && s.lang === lang);
+    const matched = new Map();
+    for (const o of mine) { const m = matchSet(o, list); if (m && !matched.has(m.id)) matched.set(m.id, o); }
+    for (const x of fixed ?? []) { const o = mine.find((s) => s.id === x.set_id); if (o) matched.set(x.external_id, o); }
+    const cands = [];
+    let gapSets = 0, gapCards = 0, newSets = 0;
+    for (const s of list) {
+      const o = matched.get(s.id);
+      if (!o && !fixedIds.has(s.id)) {
+        const keys = new Set([norm(s.code), norm(s.printedCode), norm(s.englishName)].filter(Boolean));
+        const used = products.filter((p) => productFits(lang, p.card_language) && (keys.has(norm(p.set_code)) || keys.has(norm(p.set_name)))).length;
+        cands.push({ provider: "cardcorpus", kind: "set", external_id: s.id, payload: setPayload(s, catalog, used) });
+        newSets++;
+        continue;
+      }
+      const gap = (s.cardCount ?? 0) - (o?.cards_available || o?.card_count_total || 0);
+      if (o && gap > 0) {
+        cands.push({ provider: "cardcorpus", kind: "cards", external_id: s.id, set_id: o.id, payload: { name: s.englishName ?? s.name, code: s.code, language: catalog, ours: o.cards_available || o.card_count_total || 0, theirs: s.cardCount, missing: gap } });
+        gapSets++; gapCards += gap;
+      }
+    }
+    // keep your decisions: only new rows are inserted, existing ones keep their status
+    for (let i = 0; i < cands.length; i += 300) await db.from("catalog_candidates").upsert(cands.slice(i, i + 300), { onConflict: "provider,kind,external_id", ignoreDuplicates: true });
+    out.byCatalog[catalog] = { theirs: list.length, ours: mine.length, matched: matched.size, newSets, gapSets, gapCards };
+    out.newSets += newSets; out.gapSets += gapSets; out.gapCards += gapCards;
+    log(`cardcorpus ${catalog}: ${list.length} sets, ${matched.size} matched, ${newSets} new, ${gapSets} sets missing ${gapCards} cards`);
+  }
+  return out;
+}

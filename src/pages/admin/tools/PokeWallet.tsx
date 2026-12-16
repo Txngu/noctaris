@@ -6,6 +6,7 @@ import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
 import { MissingImages } from "./MissingImages";
 import { CardLinking } from "./CardLinking";
+import { CardSources } from "./CardSources";
 import { importMapping, langGroup, setGroup, type MappingFile } from "../../../data/setMaster";
 import { useLinkContext } from "./LinkPanel";
 import { RecheckSummary } from "./RecheckSummary";
@@ -18,9 +19,9 @@ import { loadRecheckProducts, recheckProducts, type RecheckReport } from "../../
 const GAMES = ["pokemon", "onepiece", "yugioh", "magic", "lorcana", "digimon", "riftbound"] as const;
 const GAME_LABEL: Record<string, string> = { pokemon: "Pokémon", onepiece: "One Piece", yugioh: "Yu-Gi-Oh!", magic: "Magic", lorcana: "Lorcana", digimon: "Digimon", riftbound: "Riftbound" };
 const FREE = { hour: 100, day: 1000 };
-const TABS = ["overview", "usage", "sync", "coverage", "images", "unmatched", "sets", "cache", "settings"] as const;
+const TABS = ["overview", "sources", "usage", "sync", "coverage", "images", "unmatched", "sets", "cache", "settings"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABEL: Record<Tab, string> = { overview: "Overview", usage: "API usage", sync: "Synchronization", coverage: "Database coverage", images: "Missing images", unmatched: "Unmatched inventory", sets: "Set mapping (Cardmarket ↔ PokéWallet)", cache: "Cache & storage", settings: "Settings" };
+const TAB_LABEL: Record<Tab, string> = { overview: "Overview", sources: "All card sources (PokéWallet · CardCorpus · TCGdex)", usage: "API usage", sync: "Synchronization", coverage: "Database coverage", images: "Missing images", unmatched: "Unmatched inventory", sets: "Set mapping (Cardmarket ↔ PokéWallet)", cache: "Cache & storage", settings: "Settings" };
 
 type Overview = {
   hour_used: number; day_used: number; hour_sync: number; day_sync: number; avg_ms: number | null; oldest_in_hour: string | null; oldest_in_day: string | null;
@@ -70,6 +71,7 @@ export function PokeWallet() {
         ))}
       </nav>
       {tab === "overview" && <OverviewTab go={go} />}
+      {tab === "sources" && <CardSources />}
       {tab === "usage" && <UsageTab />}
       {tab === "sync" && <SyncTab />}
       {tab === "coverage" && <CoverageTab />}

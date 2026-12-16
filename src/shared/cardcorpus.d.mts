@@ -1,0 +1,14 @@
+type Db = any;
+export declare const CC_API: string;
+export declare const CATALOG: Record<string, string>;
+export declare const LANG_OF: Record<string, string>;
+export declare function ccImage(id: string | null, w: number): string | null;
+export declare function REGION_OF(lang: string): string;
+export declare function isPocket(s: any): boolean;
+export declare function ccSets(catalog: string, getJson: (url: string) => Promise<any>): Promise<any[]>;
+export declare function matchSet(our: any, list: any[]): any | null;
+export declare function cardRow(set: any, c: any, useImages: boolean): Record<string, unknown>;
+export declare function fillSet(o: { db: Db; set: any; getJson: (url: string) => Promise<any>; useImages: boolean }): Promise<{ ccSet: any; added: number; missing: number; conflicts: number; note: string }>;
+export declare function setPayload(s: any, catalog: string, usedBy?: number): Record<string, any>;
+export declare function discover(o: { db: Db; getJson: (url: string) => Promise<any>; ourSets: any[]; products?: any[]; log?: (m: string) => void }): Promise<{ newSets: number; gapSets: number; gapCards: number; byCatalog: Record<string, { theirs: number; ours: number; matched: number; newSets: number; gapSets: number; gapCards: number }> }>;
+export declare function productFits(lang: string, productLang: string | null | undefined): boolean;

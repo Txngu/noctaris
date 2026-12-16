@@ -140,3 +140,25 @@ export const RECHECK_LABEL: Record<RecheckAction, string> = {
   ok: "Correct", linked: "Linked to the card database", reference: "Japanese reference picture added", relinked: "Wrong card replaced by the correct card",
   unlinked: "Wrong picture removed (card had another name)", attention: "Still needs attention", failed: "Check failed",
 };
+
+
+/**
+ * New cards arrived in the card database (CardCorpus / PokéWallet filled a set) since the last recheck?
+ * → recheck only the products that are still not linked, so they link without a click.
+ * Returns null when nothing new arrived.
+ */
+export async function recheckAfterNewCards(ctx: LinkContext, onProgress?: (a: number, b: number) => void): Promise<RecheckReport | null> {
+  const { data: last } = await ctx.db.from("recheck_runs").select("started_at").order("started_at", { ascending: false }).limit(1);
+  const since = (last as { started_at: string }[] | null)?.[0]?.started_at ?? "2000-01-01";
+  const { count } = await ctx.db.from("tcg_cards").select("id", { count: "exact", head: true })
+    .gt("synced_at", since).or("external_id.like.cardcorpus:*,external_id.like.pw:*");
+  if (!count) return null;
+  const ids: string[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data } = await ctx.db.from("products").select("id").in("kind", ["single", "graded"]).is("card_id", null).neq("status", "draft").range(from, from + 999);
+    ids.push(...((data ?? []) as { id: string }[]).map((x) => x.id));
+    if ((data ?? []).length < 1000) break;
+  }
+  if (!ids.length) return null;
+  return recheckProducts({ ...ctx, cache: new Map() }, await loadRecheckProducts(ctx.db, ids), { source: "manual", onProgress });
+}

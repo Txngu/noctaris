@@ -1,3 +1,4 @@
+import { numberKey } from "../../../shared/cardNumber.mjs";
 /**
  * Excel import – turning sheet rows into products, and matching them against the shop.
  * Pure functions (no React, no database) so they are easy to test.
@@ -188,7 +189,7 @@ export function normKind(category: Category, v: string | null): string | null | 
 }
 
 /** "149/128" → "149", "007" → "7", "GG10/GG70" → "gg10". */
-export const normNumber = (v: string | null) => (v ? v.split("/")[0].trim().toLowerCase().replace(/^0+(?=\w)/, "") : null);
+export const normNumber = (v: string | null) => numberKey(v); // the one shared rule (src/shared/cardNumber.mjs)
 /** "30th Celebration · 30th" → "30th Celebration". */
 const cleanSetName = (v: string | null) => (v ? v.split(" · ")[0].trim() : null);
 /** "Pokémon GO · S10b" → "S10b" (when the Set-Code column is a formula without a saved value). */
