@@ -63,7 +63,7 @@ Weekly price history is kept for 1 year for cards that are in someone's collecti
 - Admin → **Excel import**: upload .xlsx/.csv → choose sheets and columns → mode (A add / B update / C stock only / D sync) → Set or Add stock → preview → confirm.
 - Matching: SKU first, then card database link + language + condition + variant. Duplicate SKUs in the file are skipped, never guessed.
 - Bulk files (one row per copy) are counted per card key; prices come from the bulk price list (rarity, then variant).
-- Rows with a note (except "Will be sold …") and rows without a price are saved as admin-only.
+- Notes from the Excel are saved as internal admin notes (table product_private, admins only – customers never see them). A note no longer hides the product; only rows without a price are saved as admin-only.
 - Purchase price, storage place, owner and notes are kept in `product_private` (admins only).
 
 ## Restock e-mails
@@ -245,3 +245,8 @@ Run **shop21.sql** once if Admin → PokéWallet API shows "canceling statement 
 - Needs Attention counts **issues** – one product can have two issues (e.g. unlinked + no picture). The page also shows the number of different products.
 - Admin → PokéWallet → **Set mapping (Cardmarket ↔ PokéWallet)**: status (verified / needs review / ambiguous / unmapped), our products per set, filters (promo, in stock, unlinked), save = locked as verified, and the products of that set are rechecked right away. Automatic runs never change verified mappings.
 - Excel: a corrected set code makes a new SKU. Import mode B then offers the old product under "Choose" (cards and now also sealed products) – pick it so the product is updated, not duplicated.
+
+## Import: keep what you edited (shop25)
+
+- Card links you set by hand (Card linking / product editor) are locked. The recheck after an import does not touch them and the import does not overwrite them – unless the Excel changes the card itself (set, number, name or language); then the lock is removed and the card is checked again.
+- Import mode B, preview filter **Shop ≠ Excel**: for every field that differs (SKU, name, set, number, language, condition, variant, price, card link) choose "Shop" (keep my value) or "Excel". Per-product choices are remembered for the next imports (product_private.keep_fields, admins only). Above the list you can keep a field for all products at once.
