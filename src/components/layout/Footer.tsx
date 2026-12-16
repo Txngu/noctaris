@@ -192,6 +192,8 @@ function ImageCredits() {
   }, []);
   return (
     <>
+      {/* required by the data licences (CardCorpus CC BY 4.0, TCGdex MIT) – always shown */}
+      <span className="inline-block">{" · "}Card data from <a href="https://www.cardcorpus.com" target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-ink hover:underline">CardCorpus</a> (CC BY 4.0) and <a href="https://tcgdex.dev" target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-ink hover:underline">TCGdex</a> (MIT)</span>
       {list.map((c) => (
         <span key={c.id} className="inline-block">
           {" · "}
