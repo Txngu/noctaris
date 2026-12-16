@@ -182,7 +182,9 @@ export async function sync(log) {
     for (const c of cards) {
       if (pw.http.state.stop || pw.http.state.used >= BUDGET || !room()) break;
       const needOwn = phase === "own" && !c.image_admin && ((!c.image_small && !c.image_large) || String(c.image_note ?? "").startsWith("lang:"));
-      const langs = phase === "local" ? [...(wantLang.get(c.id) ?? [])] : [];
+      // Picture language rules (Dec 2026): European cards always show the English picture, so localized
+      // DE/FR/IT/ES/PT pictures are no longer fetched – saves PokéWallet requests and storage.
+      const langs = phase === "local" && process.env.PW_LOCALIZED === "1" ? [...(wantLang.get(c.id) ?? [])] : [];
       const base = cmap.get(`${c.id}|`);
       const pendingLangs = langs.filter((l) => { const m = cmap.get(`${c.id}|${l}`); return !m || (["no_localized", "error"].includes(m.match_status) && old(m.checked_at)); });
       if (!needOwn && !pendingLangs.length) continue;

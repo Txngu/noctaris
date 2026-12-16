@@ -236,3 +236,12 @@ Run **shop21.sql** once if Admin → PokéWallet API shows "canceling statement 
 - Home hero: text and card pictures overlapped on tablets/small laptops – pictures now from 1024 px.
 - Card linking also lists graded slabs (they need set + number in the Slabs sheet, columns C–E).
 - Singles table (admin): pencil next to the camera opens the product's photo editor (order, own thumbnail, remove).
+
+## Picture languages & set mapping (shop23)
+
+- The card language of a product never changes – only the picture shown can come from another language.
+- EU languages (DE, FR, IT, ES, PT, NL, PL …) → English picture. JP → Japanese. KO / TH / ID → Japanese reference picture. ZH → Chinese, else Japanese reference.
+- A reference picture is stored in `products.ref_card_id` (picture only). `card_id` stays the real printing. Admin: Card linking → "Reference picture (Japanese)" to set, change or remove it. The product page says which language the picture is.
+- Needs Attention counts **issues** – one product can have two issues (e.g. unlinked + no picture). The page also shows the number of different products.
+- Admin → PokéWallet → **Set mapping (Cardmarket ↔ PokéWallet)**: status (verified / needs review / ambiguous / unmapped), our products per set, filters (promo, in stock, unlinked), save = locked as verified, and the products of that set are rechecked right away. Automatic runs never change verified mappings.
+- Excel: a corrected set code makes a new SKU. Import mode B then offers the old product under "Choose" (cards and now also sealed products) – pick it so the product is updated, not duplicated.
