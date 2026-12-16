@@ -15,10 +15,11 @@ async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: unkno
   return out;
 }
 
-export const loadShopProducts = (db: SupabaseClient) =>
-  all<ShopProduct>((a, b) =>
+export const loadShopProducts = async (db: SupabaseClient) =>
+  // merged copies ("…~dup-…", hidden, stock 0) are history only – never matched again
+  (await all<ShopProduct>((a, b) =>
     db.from("products").select("id,sku,name_de,stock,price_cents,status,kind,game,card_id,card_language,condition,variant,grader,set_code,set_name,card_number,created_at,product_language").order("id").range(a, b),
-  );
+  )).filter((p) => !p.sku?.includes("~dup-"));
 
 export const loadSets = async (db: SupabaseClient, games: string[]) => {
   await loadAliases(db).catch(() => []); // saved set aliases ("SV10" → Destined Rivals) count in the import too

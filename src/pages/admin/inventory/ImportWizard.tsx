@@ -618,7 +618,7 @@ export function ImportWizard() {
             {(mode === "sync" || mode === "update") && (
               <label className="flex items-center gap-2"><input type="checkbox" checked={addNew} onChange={(e) => setAddNew(e.target.checked)} className="size-4 accent-brand" /> Also add products that are not in the shop yet</label>
             )}
-            <p className="flex items-start gap-2 text-[12.5px] text-muted"><LuEyeOff className="mt-0.5 size-4 shrink-0" /> Rows with a <b>note</b> (except “Will be sold …”) and rows without a price are saved but only visible in admin.</p>
+            <p className="flex items-start gap-2 text-[12.5px] text-muted"><LuEyeOff className="mt-0.5 size-4 shrink-0" /> Rows without a price are saved but only visible in admin. <b>Notes</b> are saved as internal admin notes – customers never see them, and the product stays visible.</p>
           </div>
 
           <button onClick={check} disabled={!!preparing || !items.length} className={cn(button({ size: "md" }), "mt-4")}>
@@ -870,7 +870,7 @@ function ActionPill({ d }: { d: Decision }) {
 
 /**
  * Merge duplicates made by an earlier import: the OLD product (orders, photos, binder links stay attached) takes over
- * SKU, set, number, stock and price of the new copy; the new copy is archived (stock 0, kept for history – nothing deleted).
+ * SKU, set, number, stock and price of the new copy; the new copy is hidden (admin only, stock 0, SKU …~dup-…, kept for history – nothing deleted).
  */
 function DuplicatePanel({ pairs, onDone }: { pairs: { keep: ShopProduct; dup: ShopProduct; item: Item }[]; onDone: () => void }) {
   const [sel, setSel] = useState<Set<string>>(() => new Set(pairs.map((p) => p.dup.id)));
@@ -885,7 +885,7 @@ function DuplicatePanel({ pairs, onDone }: { pairs: { keep: ShopProduct; dup: Sh
         const { data: full, error: e1 } = await supabase.from("products")
           .select("sku,name_de,name_en,set_code,set_name,card_number,rarity,variant,condition,card_language,price_cents,stock,card_id,status").eq("id", dup.id).single();
         if (e1 || !full) throw new Error(e1?.message ?? "not found");
-        const { error: e2 } = await supabase.from("products").update({ sku: `${full.sku}~dup-${dup.id.slice(0, 8)}`, status: "archived", stock: 0 }).eq("id", dup.id);
+        const { error: e2 } = await supabase.from("products").update({ sku: `${full.sku}~dup-${dup.id.slice(0, 8)}`, status: "draft", stock: 0 }).eq("id", dup.id); // hidden copy (the shop has no "archived" status)
         if (e2) throw new Error(e2.message);
         const { sku, name_de, name_en, set_code, set_name, card_number, rarity, variant, condition, card_language, price_cents, stock, card_id, status } = full;
         const { error: e3 } = await supabase.from("products").update({ sku, name_de, name_en, set_code, set_name, card_number, rarity, variant, condition, card_language, price_cents, stock, card_id, status }).eq("id", keep.id);
@@ -900,7 +900,7 @@ function DuplicatePanel({ pairs, onDone }: { pairs: { keep: ShopProduct; dup: Sh
   return (
     <section className="mt-4 rounded-[12px] border border-low/40 bg-low/5 p-4 text-[13px]">
       <h3 className="flex items-center gap-2 text-[14.5px] font-bold"><LuTriangleAlert className="size-4 text-low" /> {pairs.length} duplicate{pairs.length > 1 ? "s" : ""} from an earlier import</h3>
-      <p className="mt-1 text-muted">The SKU changed (set or number corrected), so an earlier import created a second product. Merge = the old product gets the new SKU, set, number, stock and price; the copy is archived (nothing is deleted, orders and photos stay on the old product).</p>
+      <p className="mt-1 text-muted">The SKU changed (set or number corrected), so an earlier import created a second product. Merge = the old product gets the new SKU, set, number, stock and price; the copy is hidden with stock 0 (nothing is deleted, orders and photos stay on the old product).</p>
       <ul className="mt-2 max-h-64 space-y-1 overflow-auto">
         {pairs.map(({ keep, dup }) => (
           <li key={dup.id} className="flex items-start gap-2">
