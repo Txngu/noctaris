@@ -257,3 +257,13 @@ Run **shop21.sql** once if Admin → PokéWallet API shows "canceling statement 
 - Needs Attention counts each problem once (includes shop24).
 - Merging duplicates never wipes values of the old product; merged copies (…~dup-…) are hidden in Products and Inventory.
 - Card linking no longer lists Korean/Chinese/Thai cards that already show a Japanese reference picture.
+
+## Card sources (shop27): PokéWallet · CardCorpus · TCGdex
+
+- One card database in the middle. Sources never talk to each other; each maps into it: `set_xref`, `card_xref`, `pw_cards.card_id`.
+- One collector-number rule: `src/shared/cardNumber.mjs` (JS) = `card_number_key()` (SQL). Tests: `node tests/cardNumber.test.mjs`.
+- Pokédex check: same set + number but another Pokémon → nothing changed, `source_conflicts` → Needs Attention "Sources disagree".
+- Cards are only added through `catalog_add_cards` (one number = one card, never replacing).
+- CardCorpus: `src/shared/cardcorpus.mjs` (admin page + weekly `sync/sources/cardcorpus.mjs`). New sets always need approval; missing cards of known sets need approval unless "Add missing cards automatically" is on; pictures/logos only with "Use CardCorpus pictures" (licence covers data only).
+- Admin → PokéWallet API → "All card sources"; Card linking: "Load missing cards of <set>" button.
+- Unlinked products are rechecked automatically when new cards arrive (Needs Attention).

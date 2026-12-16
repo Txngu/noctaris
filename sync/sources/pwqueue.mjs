@@ -17,10 +17,9 @@ const BUCKET = "card-images";
 
 export const norm = (s) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
 // Card number for comparing: "025/165" ≡ "25"; prefixes stay ("TG01" ≠ "01"); "OP01-001" keeps its set part as is.
-export const nnum = (s) => {
-  const v = String(s ?? "").split("/")[0].toLowerCase().replace(/[^a-z0-9-]/g, "");
-  return v.includes("-") ? v : v.replace(/^([a-z]*)0+(?=\d)/, "$1");
-};
+// the one shared number rule (same as the Excel import, card linking and SQL card_number_key)
+import { numberKey } from "../../src/shared/cardNumber.mjs";
+export const nnum = (s) => numberKey(s) ?? "";
 const MONTHS = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
 export function pwDate(s) {
   if (!s) return null;
@@ -112,6 +111,12 @@ export async function seed(settings, log) {
     await addTask({ type: "set_cards", game: s.game, ref: s.pw_set_id, label: `${s.game}: cards of ${s.set_code ?? s.pw_set_id}`, priority, est_requests: 2 });
     added++;
   }
+  // 2b. sets whose cards were loaded before the set was mapped to ours: complete from the stored rows (0 requests)
+  for (const s of sets) {
+    if (!games.includes(s.game) || !s.cards_synced_at || !s.set_id) continue;
+    const { count } = await db.from("pw_cards").select("pw_id", { count: "exact", head: true }).eq("game", s.game).eq("pw_set_id", s.pw_set_id).eq("product_type", "card").is("card_id", null).not("number", "is", null);
+    if (count) { const n = await completeFromStored(s).catch((e) => { log?.(`complete ${s.set_code}: ${e.message}`); return 0; }); if (n) log?.(`${s.set_code ?? s.pw_set_id}: ${n} cards added from stored PokéWallet data`); }
+  }
   // 3. sealed pictures for shop products linked to a PokéWallet sealed product, while the product has no picture
   if (settings.sync_sealed) {
     const sealed = await all("pw_cards", "game,pw_id,product_id,name", (q) => q.neq("product_type", "card").not("product_id", "is", null).neq("image_status", "stored"));
@@ -166,6 +171,72 @@ async function runSets(t, key) {
   return { done: true, note: `${rows.length} sets, ${rows.filter((r) => r.set_id).length} matched${created ? `, ${created} new sets created for your products` : ""}` };
 }
 
+// Pokémon of a card name (English names of the Pokédex) – only to CHECK a match, never to find one.
+let dexNames = null;
+async function speciesOf(name) {
+  if (!dexNames) {
+    const rows = await all("pokemon_names", "dex,en").catch(() => []);
+    dexNames = rows.filter((r) => r.en).map((r) => [` ${String(r.en).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `, Number(r.dex)]).sort((a, b) => b[0].length - a[0].length);
+  }
+  const t = ` ${String(name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+  const hit = dexNames.find(([n]) => t.includes(n));
+  return hit ? [hit[1]] : [];
+}
+/** PokéWallet card ↔ our card with the same number: different Pokémon → no link, "Sources disagree" for the admin. */
+async function checkAgree(set, rows, ourCards) {
+  const byId = new Map(ourCards.map((c) => [c.id, c]));
+  const conflicts = [];
+  for (const c of rows) {
+    if (!c.card_id || c.product_type !== "card") continue;
+    const mine = byId.get(c.card_id);
+    const a = new Set((mine?.details?.dex_id ?? []).map(Number));
+    const b = await speciesOf(c.name);
+    if (a.size && b.length && !b.some((x) => a.has(x))) {
+      conflicts.push({ provider: "pokewallet", set_id: set.set_id, number_key: nnum(c.number), card_id: c.card_id, our_name: mine.names?.en ?? mine.name, provider_name: c.name, external_id: c.pw_id });
+      c.card_id = null;
+    }
+  }
+  if (conflicts.length) await db.from("source_conflicts").upsert(conflicts, { onConflict: "provider,set_id,number_key", ignoreDuplicates: true }).then(() => null, () => null);
+}
+
+/** Cards loaded BEFORE the set was mapped: fill in from what we already stored – no PokéWallet request needed. */
+async function completeFromStored(set) {
+  const stored = await all("pw_cards", "*", (q) => q.eq("game", set.game).eq("pw_set_id", set.pw_set_id).eq("product_type", "card").is("card_id", null));
+  if (!stored.length) return 0;
+  return completeSet(set, stored);
+}
+
+/** Cards PokéWallet has but our database not: add them (never replacing anything), then link the stored rows. */
+async function completeSet(set, rows) {
+  const ourCards = await all("tcg_cards", "id,number,name,names,details", (q) => q.eq("set_id", set.set_id));
+  const byNum = new Map();
+  for (const c of ourCards) { const k = nnum(c.number); byNum.set(k, byNum.has(k) ? null : c.id); }
+  for (const c of rows) if (!c.card_id) c.card_id = byNum.get(nnum(c.number)) ?? null;
+  await checkAgree(set, rows, ourCards);
+  let created = 0;
+  if (set.game === "pokemon") {
+    const missing = rows.filter((c) => !c.card_id && c.number && !byNum.has(nnum(c.number)));
+    if (missing.length) {
+      const add = missing.map((c) => ({
+        external_id: c.pw_id, number: printedNumber(c.number), number_sort: Number((String(c.number).match(/\d+/) ?? ["0"])[0]) || null,
+        name: cleanCardName(c.name), names: { en: cleanCardName(c.name) }, rarity: c.rarity, details: { pokewallet_id: c.pw_id },
+      }));
+      // same function as the admin and CardCorpus use: one number = one card, nothing replaced
+      const { data: n, error } = await db.rpc("catalog_add_cards", { p_set: set.set_id, p_provider: "pw", p_cards: add });
+      if (error) throw new Error(`catalog_add_cards: ${error.message}`);
+      created = Number(n ?? 0);
+      const made = await all("tcg_cards", "id,number", (q) => q.eq("set_id", set.set_id));
+      for (const m of made) { const k = nnum(m.number); if (!byNum.has(k) || byNum.get(k) == null) byNum.set(k, m.id); }
+      for (const c of missing) c.card_id = byNum.get(nnum(c.number)) ?? null;
+      const maps = missing.filter((c) => c.card_id).map((c) => ({ card_id: c.card_id, provider: "pokewallet", image_lang: "", match_status: "matched", external_set_id: set.pw_set_id, external_id: c.pw_id, checked_at: new Date().toISOString() }));
+      if (maps.length) await db.from("card_image_map").upsert(maps, { onConflict: "card_id,provider,image_lang", ignoreDuplicates: true });
+    }
+  }
+  const linked = rows.filter((c) => c.card_id);
+  for (const c of linked) await db.from("pw_cards").update({ card_id: c.card_id }).eq("game", set.game).eq("pw_id", c.pw_id);
+  return created;
+}
+
 async function runSetCards(t, key) {
   const http = api(key, t.game);
   const { data: set } = await db.from("pw_sets").select("*").eq("game", t.game).eq("pw_set_id", t.ref).maybeSingle();
@@ -183,28 +254,10 @@ async function runSetCards(t, key) {
     const d = r.data ?? {};
     const list = d.cards ?? d.data?.cards ?? d.data ?? [];
     const rows = list.map((c) => parseCard(t.game, set.pw_set_id, c)).filter((c) => c.pw_id);
-    for (const c of rows) if (c.product_type === "card" && set.set_id) c.card_id = byNum.get(nnum(c.number)) ?? null;
-    // Catalogue completion: cards PokéWallet has but our database does not (e.g. Japanese S10b had 0 cards).
-    // Only for sets matched to ours, only when no card with this number exists, never replacing anything.
-    if (set.set_id && t.game === "pokemon") {
-      const missing = rows.filter((c) => c.product_type === "card" && !c.card_id && c.number && !byNum.has(nnum(c.number)));
-      if (missing.length) {
-        const add = missing.map((c) => ({
-          set_id: set.set_id, game: "pokemon", external_id: `pw:${c.pw_id}`,
-          number: printedNumber(c.number), number_sort: Number((String(c.number).match(/\d+/) ?? ["0"])[0]) || null,
-          name: cleanCardName(c.name), names: { en: cleanCardName(c.name) }, rarity: c.rarity,
-          details: { source: "pokewallet", pokewallet_id: c.pw_id },
-        }));
-        const { data: made, error } = await db.from("tcg_cards").upsert(add, { onConflict: "set_id,external_id", ignoreDuplicates: false }).select("id,number");
-        if (error) throw new Error(`tcg_cards: ${error.message}`);
-        for (const m of made ?? []) { const k = nnum(m.number); if (!byNum.has(k)) byNum.set(k, m.id); }
-        for (const c of missing) c.card_id = byNum.get(nnum(c.number)) ?? null;
-        t.created = (t.created ?? 0) + (made ?? []).length;
-        // tell the picture job which PokéWallet card it is (no matching needed, stocked cards get pictures first)
-        const maps = missing.filter((c) => c.card_id).map((c) => ({ card_id: c.card_id, provider: "pokewallet", image_lang: "", match_status: "matched", external_set_id: set.pw_set_id, external_id: c.pw_id, checked_at: new Date().toISOString() }));
-        if (maps.length) await db.from("card_image_map").upsert(maps, { onConflict: "card_id,provider,image_lang", ignoreDuplicates: true });
-      }
-    }
+    // the translation table first: a card we already know keeps its link (ids, not names or numbers, are compared)
+    const known = new Map((await all("pw_cards", "pw_id,card_id", (q) => q.eq("game", t.game).eq("pw_set_id", set.pw_set_id).not("card_id", "is", null))).map((x) => [x.pw_id, x.card_id]));
+    for (const c of rows) if (c.product_type === "card" && set.set_id) c.card_id = known.get(c.pw_id) ?? byNum.get(nnum(c.number)) ?? null;
+    if (set.set_id && t.game === "pokemon") t.created = (t.created ?? 0) + await completeSet(set, rows.filter((c) => c.product_type === "card"));
     if (rows.length) {
       const { error } = await db.from("pw_cards").upsert(rows.map((c) => ({ ...c, synced_at: new Date().toISOString() })), { onConflict: "game,pw_id", ignoreDuplicates: false });
       if (error) throw new Error(`pw_cards: ${error.message}`);

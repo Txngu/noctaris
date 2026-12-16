@@ -3,7 +3,7 @@
 import { db } from "./lib.mjs";
 
 const ALL = ["pokemon", "yugioh", "onepiece", "magic", "lorcana", "digimon", "riftbound"];
-const EXTRA = ["images", "names", "pokedex", "pictures", "pwqueue"];
+const EXTRA = ["images", "names", "pokedex", "pictures", "pwqueue", "cardcorpus"];
 // Sources that are not PokéWallet – they stop when "legacy sources" is switched off in Admin → PokéWallet API → Settings.
 const LEGACY = [...ALL, "images", "names", "pokedex"];
 const wanted = process.argv.slice(2).filter((s) => ALL.includes(s) || EXTRA.includes(s));
@@ -11,6 +11,8 @@ const wanted = process.argv.slice(2).filter((s) => ALL.includes(s) || EXTRA.incl
 const sources = wanted.length ? wanted : [...ALL, "pokedex"];
 // Second image sources for Pokémon cards without image – always right after a Pokémon sync.
 if (sources.includes("pokemon") && !sources.includes("images")) sources.push("images");
+// CardCorpus (2nd Pokémon source): compare + fill approved gaps – right after a Pokémon sync.
+if (sources.includes("pokemon") && !sources.includes("cardcorpus")) sources.push("cardcorpus");
 // Official English names for Japanese/Asian cards – also right after a Pokémon sync.
 if (sources.includes("pokemon") && !sources.includes("names")) sources.push("names");
 const { data: pws } = await db.from("pw_settings").select("legacy_sources").eq("id", 1).maybeSingle();
