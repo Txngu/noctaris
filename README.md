@@ -250,3 +250,10 @@ Run **shop21.sql** once if Admin → PokéWallet API shows "canceling statement 
 
 - Card links you set by hand (Card linking / product editor) are locked. The recheck after an import does not touch them and the import does not overwrite them – unless the Excel changes the card itself (set, number, name or language); then the lock is removed and the card is checked again.
 - Import mode B, preview filter **Shop ≠ Excel**: for every field that differs (SKU, name, set, number, language, condition, variant, price, card link) choose "Shop" (keep my value) or "Excel". Per-product choices are remembered for the next imports (product_private.keep_fields, admins only). Above the list you can keep a field for all products at once.
+
+## shop26 (admin check-up)
+
+- Sealed products with only a set code get the set name from the card database (import + one-time fill of empty set names).
+- Needs Attention counts each problem once (includes shop24).
+- Merging duplicates never wipes values of the old product; merged copies (…~dup-…) are hidden in Products and Inventory.
+- Card linking no longer lists Korean/Chinese/Thai cards that already show a Japanese reference picture.
