@@ -18,7 +18,8 @@ const LANG_LABEL: Record<string, string> = { japanese: "Japanese", "zh-hans": "C
 const getJson = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`); return r.json(); };
 const fmt = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("en-GB"));
 const when = (s: string | null) => (s ? new Date(s).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "never");
-const NEED_SQL = (m: string) => (/catalog_|card_xref|set_xref|source_conflicts|does not exist|PGRST20[25]/.test(m) ? "Run supabase/shop27.sql in Supabase first." : m);
+// show the real database message too, so a missing right is not mistaken for a missing table
+const NEED_SQL = (m: string) => (/permission denied/i.test(m) ? `Run supabase/shop27b.sql in Supabase (access rights). (${m})` : /does not exist|PGRST20[25]|schema cache/i.test(m) ? `Run supabase/shop27.sql in Supabase first. (${m})` : m);
 
 async function count(table: string, apply: (q: any) => any = (q) => q): Promise<number | null> {
   const { count: n, error } = await apply(supabase!.from(table).select("*", { count: "exact", head: true }));
