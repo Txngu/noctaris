@@ -88,13 +88,29 @@ function close(a: string, b: string, max: number) {
   return d[a.length][b.length] <= max;
 }
 
+// Same search on the same Pokédex → same answer. Rechecking 2,000 cards asks the same names again and again;
+// each fresh search walks ~1,000 Pokémon × 10 languages (and typo checks), which made the admin page lag.
+const foldMemo = new Map<string, string>();
+const foldTrim = (n: string) => { let f = foldMemo.get(n); if (f == null) { f = fold(n).trim(); foldMemo.set(n, f); } return f; };
+const matchCache = new WeakMap<DexEntry[], Map<string, DexEntry[]>>();
 /** Pokédex entries meant by a search, in any language ("Glurak", "Dracaufeu", "リザードン", "Lizardon" → Charizard). */
 export function dexMatches(term: string, dex: DexEntry[] | null): DexEntry[] {
+  if (!dex) return [];
+  let cache = matchCache.get(dex);
+  if (!cache) { cache = new Map(); matchCache.set(dex, cache); }
+  const hit = cache.get(term);
+  if (hit) return hit;
+  const res = dexMatchesRaw(term, dex);
+  if (cache.size > 5000) cache.clear();
+  cache.set(term, res);
+  return res;
+}
+function dexMatchesRaw(term: string, dex: DexEntry[] | null): DexEntry[] {
   const t = fold(term).trim();
   if (!dex || t.length < 2) return [];
   const nonLatin = /[^\u0000-\u024f\s]/.test(term);
   if (!nonLatin && t.length < 3) return [];
-  const words = (n: string) => fold(n).trim();
+  const words = foldTrim;
   // 0. an exact name wins: "Mew" means Mew, not Mewtwo
   const exact = dex.filter((e) => namesOf(e).some((n) => words(n) === t));
   if (exact.length) return exact;

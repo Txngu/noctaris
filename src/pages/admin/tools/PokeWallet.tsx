@@ -364,13 +364,22 @@ function SetsTab() {
     })();
   }, []);
   const nz = (x: string | null | undefined) => String(x ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const productsOf = useCallback((setId: number | null) => {
-    const o = setId ? ours.get(setId) : null;
-    if (!o) return [];
-    const keys = new Set([nz(o.code), nz(o.external_id), nz(o.name), nz(o.name_noctaris), ...aliases.filter((a) => a.set_id === o.id).map((a) => nz(a.alias))].filter(Boolean));
-    const g = setGroup(o as never);
-    return prods.filter((p) => p.game === o.game && langGroup(p.card_language) === g && (keys.has(nz(p.set_code)) || keys.has(nz(p.set_name))));
+  // Built once (set → our products), so filtering, sorting and the list stay fast with thousands of products.
+  const bySet = useMemo(() => {
+    const out = new Map<number, typeof prods>();
+    if (!prods.length || !ours.size) return out;
+    const idx = new Map<string, typeof prods>();
+    for (const p of prods) for (const k of new Set([nz(p.set_code), nz(p.set_name)])) if (k) { const key = `${p.game}|${langGroup(p.card_language)}|${k}`; idx.set(key, [...(idx.get(key) ?? []), p]); }
+    for (const o of ours.values()) {
+      const keys = new Set([nz(o.code), nz(o.external_id), nz(o.name), nz(o.name_noctaris), ...aliases.filter((a) => a.set_id === o.id).map((a) => nz(a.alias))].filter(Boolean));
+      const g = setGroup(o as never);
+      const found = new Map<string, (typeof prods)[number]>();
+      for (const k of keys) for (const p of idx.get(`${o.game}|${g}|${k}`) ?? []) found.set(p.id, p);
+      if (found.size) out.set(o.id, [...found.values()]);
+    }
+    return out;
   }, [ours, prods, aliases]); // eslint-disable-line react-hooks/exhaustive-deps
+  const productsOf = useCallback((setId: number | null) => (setId ? bySet.get(setId) ?? [] : []), [bySet]);
   const linkCtx = useLinkContext();
   const [rc, setRc] = useState<RecheckReport | { error: string } | { progress: [number, number] } | null>(null);
   // After a mapping change: recheck the products of that set right away (no new Excel upload needed).

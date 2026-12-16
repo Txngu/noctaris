@@ -227,6 +227,8 @@ export function AdminTable({ res }: { res: Resource }) {
     if (res.server) {
       const srv = res.server;
       let query = supabase.from(res.table).select(res.select ?? "*", { count: "exact" });
+      // products: merged copies ("…~dup-…", hidden, stock 0) are history only – not listed
+      if (res.table === "products") query = query.or("sku.is.null,sku.not.like.*~dup-*"); // keeps products without SKU
       for (const f of srv.filters) {
         const v = filters[f.key];
         if (!v) continue;

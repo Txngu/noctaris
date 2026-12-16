@@ -6,7 +6,7 @@ import { button } from "../../../components/ui/Button";
 import { CardImage } from "../../../components/ui/CardImage";
 import { cn } from "../../../lib/cn";
 import { formatPrice } from "../../../lib/format";
-import { diagnose, linkProduct, PRODUCT_FIELDS, productName, STATE_LABEL, type Diagnosis, type LinkProduct, type State } from "../../../data/cardLink";
+import { diagnose, linkProduct, PRODUCT_FIELDS, productName, STATE_LABEL, type Diagnosis, type LinkProduct, type State, loadReferences, usesJapaneseReference } from "../../../data/cardLink";
 import { LinkPanel, StateBadge, useLinkContext } from "./LinkPanel";
 
 type Report = { id: number; game: string; set_text: string | null; number: string | null; name: string | null; lang: string | null; reason: string | null; note: string | null; status: string; created_at: string; product_id: string | null };
@@ -23,7 +23,10 @@ async function loadProducts(all: boolean, linked = false): Promise<LinkProduct[]
     out.push(...(data as LinkProduct[]));
     if ((data ?? []).length < 1000) break;
   }
-  return out;
+  // Korean/Chinese/Thai cards with a Japanese reference picture are solved (their own printing is not in the card database).
+  if (linked) return out;
+  const refs = await loadReferences(supabase, out.filter((p) => usesJapaneseReference(p.card_language)).map((p) => p.id));
+  return out.filter((p) => !refs.get(p.id));
 }
 
 const MISSING: Record<string, (p: LinkProduct) => boolean> = {

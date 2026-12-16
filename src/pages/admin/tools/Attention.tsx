@@ -75,7 +75,16 @@ const ISSUES: Record<string, string> = {
 };
 const CATEGORIES: Record<string, string> = { single: "Single cards", sealed: "Sealed products", graded: "Graded cards", set: "Sets", accessory: "Accessories" };
 
-async function fetchIssues(): Promise<Issue[]> {
+// One shared request: the admin menu badge, the start-page banner and the list don't each run the (heavy) check.
+let shared: { at: number; p: Promise<Issue[]> } | null = null;
+function fetchIssues(fresh = false): Promise<Issue[]> {
+  if (!fresh && shared && Date.now() - shared.at < 60_000) return shared.p;
+  const p = fetchIssuesRaw();
+  shared = { at: Date.now(), p };
+  p.catch(() => { shared = null; });
+  return p;
+}
+async function fetchIssuesRaw(): Promise<Issue[]> {
   if (!supabase) return [];
   const { data, error } = await supabase.rpc("admin_issues");
   if (error) {
@@ -95,10 +104,12 @@ export function useAttentionCount() {
   const [n, setN] = useState(0);
   useEffect(() => {
     // count products/sets, not issues; refresh whenever the Needs Attention list reloads (after a recheck, a fix …)
-    const get = () => fetchIssues().then((x) => setN(new Set(x.map((r) => `${r.category}:${r.item_id}`)).size)).catch(() => setN(0));
-    void get();
-    window.addEventListener("attention-changed", get);
-    return () => window.removeEventListener("attention-changed", get);
+    const count = (x: Issue[]) => setN(new Set(x.map((r) => `${r.category}:${r.item_id}`)).size);
+    fetchIssues().then(count).catch(() => setN(0));
+    // the list just reloaded → reuse its result, no second request
+    const on = () => { shared?.p.then(count).catch(() => undefined); };
+    window.addEventListener("attention-changed", on);
+    return () => window.removeEventListener("attention-changed", on);
   }, []);
   return n;
 }
@@ -127,13 +138,13 @@ export function Attention() {
   const [sets, setSets] = useState<SetRow[]>([]);
   const [products, setProducts] = useState<Record<string, { name_en: string | null; name_de: string; game: string; set_code: string | null }>>({});
 
-  const load = useCallback(() => {
+  const load = useCallback((fresh = true) => {
     setErr("");
-    fetchIssues().then((x) => { setRows(x); window.dispatchEvent(new Event("attention-changed")); }).catch((e: Error) => setErr(e.message));
+    fetchIssues(fresh).then((x) => { setRows(x); window.dispatchEvent(new Event("attention-changed")); }).catch((e: Error) => setErr(e.message));
     supabase?.from("recheck_runs").select("source,checked,linked,relinked,unlinked,attention,failed,finished_at").order("id", { ascending: false }).limit(1)
       .then(({ data }) => setLastRun(((data ?? []) as LastRun[])[0] ?? null));
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(false); }, [load]);
 
   // Recheck all: every card product of the games with a card database (only one run at a time).
   const linkCtx = useLinkContext();

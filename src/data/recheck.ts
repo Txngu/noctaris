@@ -66,13 +66,22 @@ export async function recheckProducts(
   // Links you set by hand stay as they are (no warning) while the product still points to that card.
   const locks = await loadLinkLocks(ctx.db, products.map((p) => p.id));
 
+  // Progress at most ~6× a second and a short pause between cards, so the page stays smooth during a long recheck.
+  let lastTick = 0;
+  const progress = (force = false) => {
+    const now = Date.now();
+    if (force || now - lastTick > 150) { lastTick = now; opts.onProgress?.(r.checked, products.length); }
+  };
+  let lastYield = Date.now();
+  const breathe = async () => { if (Date.now() - lastYield > 30) { await new Promise((res) => setTimeout(res, 0)); lastYield = Date.now(); } };
   let next = 0;
   const worker = async () => {
     while (next < products.length) {
       const p = products[next++];
       let item: RecheckItem;
       let cardAfter = p.card_id;
-      if (p.card_id && locks.get(p.id) === p.card_id) { r.ok++; r.checked++; opts.onProgress?.(r.checked, products.length); continue; }
+      if (p.card_id && locks.get(p.id) === p.card_id) { r.ok++; r.checked++; progress(); continue; }
+      await breathe();
       try {
         const d = await diagnose(p, ctx);
         let action: RecheckAction = d.state === "linked" ? "ok" : "attention";
@@ -104,10 +113,11 @@ export async function recheckProducts(
       // What is still open after the fixes (a relinked or newly linked product is fine now).
       const state = item.action === "linked" || item.action === "relinked" ? "linked" : item.action === "unlinked" ? "unlinked" : item.state;
       rows.push({ product_id: p.id, card_id: cardAfter, state, action: item.action, summary: item.summary.slice(0, 500), source: opts.source, checked_at: new Date().toISOString() });
-      opts.onProgress?.(r.checked, products.length);
+      progress();
     }
   };
   await Promise.all(Array.from({ length: Math.min(6, products.length) }, worker));
+  progress(true);
 
   // Remember each result (date + reason in Needs attention). Before shop20.sql the table does not exist – then only the report is shown.
   let saved = true;

@@ -77,6 +77,8 @@ type Prep = {
   keep: Map<string, Set<string>>;
   /** Card links you set by hand (product id → card id). */
   locks: Map<string, number>;
+  /** "game|set code" → set name, so sealed rows with only a set code still get their set name. */
+  setNames: Map<string, string>;
 };
 
 export function ImportWizard() {
@@ -184,7 +186,15 @@ export function ImportWizard() {
         for (const x of (data ?? []) as { product_id: string; keep_fields: string[] | null }[]) if (x.keep_fields?.length) keep.set(x.product_id, new Set(x.keep_fields));
       }
       const locks = await loadLinkLocks(supabase, pids);
-      setPrep({ products, sets, cardsBySet, sold, soldSince: since, rules: r, keep, locks });
+      const setNames = new Map<string, string>();
+      const sealedGames = [...new Set(items.filter((i) => i.category === "sealed" && i.setCode && !i.setName).map((i) => i.game).filter(Boolean) as string[])];
+      if (sealedGames.length) {
+        const { data } = await supabase.from("tcg_sets").select("game,code,external_id,name,name_noctaris,lang").in("game", sealedGames).limit(10000);
+        // English/international name first
+        for (const x of ((data ?? []) as { game: string; code: string | null; external_id: string; name: string; name_noctaris: string | null; lang: string }[]).sort((a, b) => Number(b.lang === "en") - Number(a.lang === "en")))
+          for (const c of [x.code, x.external_id]) if (c) { const k = `${x.game}|${c.toLowerCase().replace(/[^a-z0-9]/g, "")}`; if (!setNames.has(k)) setNames.set(k, x.name_noctaris || x.name); }
+      }
+      setPrep({ products, sets, cardsBySet, sold, soldSince: since, rules: r, keep, locks, setNames });
       setPage(0);
       setFilter("changes");
     } catch (err) {
@@ -365,7 +375,7 @@ export function ImportWizard() {
         kind: it.kind,
         status: d.status,
         name_de: productName(it),
-        set_name: it.setName,
+        set_name: it.setName ?? (!isCard && it.setCode ? prep?.setNames.get(`${it.game}|${it.setCode.toLowerCase().replace(/[^a-z0-9]/g, "")}`) ?? null : null),
         set_code: it.setCode,
         card_language: isCard ? it.language : null,
         product_language: isCard ? null : it.language,
@@ -888,7 +898,9 @@ function DuplicatePanel({ pairs, onDone }: { pairs: { keep: ShopProduct; dup: Sh
         const { error: e2 } = await supabase.from("products").update({ sku: `${full.sku}~dup-${dup.id.slice(0, 8)}`, status: "draft", stock: 0 }).eq("id", dup.id); // hidden copy (the shop has no "archived" status)
         if (e2) throw new Error(e2.message);
         const { sku, name_de, name_en, set_code, set_name, card_number, rarity, variant, condition, card_language, price_cents, stock, card_id, status } = full;
-        const { error: e3 } = await supabase.from("products").update({ sku, name_de, name_en, set_code, set_name, card_number, rarity, variant, condition, card_language, price_cents, stock, card_id, status }).eq("id", keep.id);
+        // Empty values of the copy never wipe what the old product has (e.g. its set name).
+        const patch = Object.fromEntries(Object.entries({ sku, name_de, name_en, set_code, set_name, card_number, rarity, variant, condition, card_language, price_cents, stock, card_id, status }).filter(([k, v]) => v != null && v !== "" || k === "stock"));
+        const { error: e3 } = await supabase.from("products").update(patch).eq("id", keep.id);
         if (e3) throw new Error(e3.message);
         ok++;
       } catch (e) { errs.push(`${dup.name_de}: ${e instanceof Error ? e.message : String(e)}`); }

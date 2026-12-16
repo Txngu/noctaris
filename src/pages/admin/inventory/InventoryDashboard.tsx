@@ -46,7 +46,7 @@ export function InventoryDashboard() {
       out.push(...(data as P[]));
       if (data.length < 1000) break;
     }
-    setProducts(out);
+    setProducts(out.filter((p) => !p.sku?.includes("~dup-"))); // merged copies (stock 0, history only)
   };
   const loadMoves = async (reset = false) => {
     if (!supabase) return;
