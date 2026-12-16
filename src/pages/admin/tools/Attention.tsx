@@ -65,6 +65,7 @@ const ISSUES: Record<string, string> = {
   missing_product_image: "Missing product image",
   unlinked_card: "Card not linked to the card database",
   wrong_card_link: "Linked to the wrong card (wrong picture)",
+  reference_picture_only: "Own printing not in card database – Japanese picture shown",
   missing_set: "Sealed product without set",
   missing_info: "Missing product information",
   missing_set_logo: "Missing set logo",
@@ -187,6 +188,8 @@ export function Attention() {
             {busy === k ? <LuLoaderCircle className="size-4 animate-spin" /> : "Save"}</button>
         </>);
       }
+      case "reference_picture_only":
+        return <button onClick={() => navigate(`/admin?tab=linking&product=${r.item_id}`)} className={button({ variant: "outline", size: "sm" })}>Check picture</button>;
       case "wrong_card_link":
         return (<>
           <button onClick={() => navigate(`/admin?tab=linking&product=${r.item_id}`)} className={button({ size: "sm" })}>Fix card link</button>
@@ -243,6 +246,12 @@ export function Attention() {
         {sel("Issue", type, setType, Object.entries(ISSUES), "issue")}
       </div>
       {err && <p className="rounded-[8px] bg-sale/10 px-3 py-2 text-[13.5px] text-sale">{err}</p>}
+      {rows && shown.length > 0 && (
+        <p className="text-[13px] text-muted">
+          {shown.length} issue{shown.length === 1 ? "" : "s"} on <b className="text-ink">{new Set(shown.map((r) => r.item_id)).size}</b> different products/sets
+          {" "}– one product can have two issues (e.g. “not linked” and “no picture”, which a link usually fixes together).
+        </p>
+      )}
       {!rows ? <div className="h-40 animate-pulse rounded-tile bg-sunken" /> : !shown.length ? (
         <p className="flex items-center gap-2 rounded-tile border border-line bg-surface p-5 text-[15px] font-semibold text-ok shadow-tile"><LuCheck className="size-5" /> Nothing to do{game || cat || type ? " for these filters" : ""}.</p>
       ) : (

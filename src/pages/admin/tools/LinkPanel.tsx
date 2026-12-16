@@ -7,7 +7,7 @@ import { cn } from "../../../lib/cn";
 import { usePokedex } from "../../../data/pokedex";
 import { displaySetName } from "../../../lib/displayName";
 import {
-  applyCorrections, cardEnglishName, correctSetEverywhere, saveAlias, diagnose, langName, LEVEL_LABEL, linkProduct, loadLinkSets, reportMissing, searchCatalogue, STATE_LABEL, unlinkProduct,
+  applyCorrections, cardEnglishName, correctSetEverywhere, saveAlias, diagnose, findReference, langName, loadReferences, setReference, usesJapaneseReference, LEVEL_LABEL, linkProduct, loadLinkSets, reportMissing, searchCatalogue, STATE_LABEL, unlinkProduct,
   type Correction, type Diagnosis, type FieldCheck, type LinkCard, type LinkContext, type LinkProduct, type LinkSet, type State, type Suggestion,
 } from "../../../data/cardLink";
 
@@ -159,6 +159,29 @@ export function LinkPanel({ product, ctx, mode, onChanged, onFormSet }: {
     setBusy(true); setErr("");
     try { setResults(await searchCatalogue(ctx, product.game, { ...q, lang: product.card_language })); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
+  // Reference picture (Korean/Chinese/Thai … cards whose own printing is not in the card database)
+  const refAllowed = product.game === "pokemon" && usesJapaneseReference(product.card_language);
+  const [refId, setRefId] = useState<number | null | undefined>(undefined);
+  const [refSug, setRefSug] = useState<{ card: LinkCard; set: LinkSet } | null | undefined>(undefined);
+  const [refResults, setRefResults] = useState<{ card: LinkCard; set: LinkSet }[] | null>(null);
+  useEffect(() => {
+    if (!refAllowed || !ctx || mode !== "live") return;
+    loadReferences(ctx.db, [product.id]).then((m) => setRefId(m.has(product.id) ? m.get(product.id)! : undefined));
+    findReference(product, { ...ctx, cache: new Map() }).then((x) => setRefSug(x ? { card: x.card, set: x.set } : null)).catch(() => setRefSug(null));
+  }, [key, ctx, refAllowed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const useRef_ = async (c: LinkCard | null) => {
+    setBusy(true); setErr(""); setMsg("");
+    try {
+      await setReference(ctx!.db, product.id, c ? c.id : null);
+      setRefId(c ? c.id : null);
+      setMsg(c ? `Japanese picture ${cardEnglishName(c)} #${c.number} is now shown. The card stays ${product.card_language}.` : "Reference picture removed.");
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const searchRef = async () => {
+    if (!ctx) return;
+    setBusy(true); setErr("");
+    try { setRefResults(await searchCatalogue(ctx, product.game, { ...q, lang: "JP" })); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
   const report = async () => {
     setBusy(true); setErr("");
     try { await reportMissing(ctx!.db, product, d?.summary ?? "", note); setMsg("Reported. You find it under Card linking → Reported missing cards."); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
@@ -241,6 +264,34 @@ export function LinkPanel({ product, ctx, mode, onChanged, onFormSet }: {
               <SuggestionCard key={r.card.id} busy={busy} onLink={link} s={{ card: r.card, set: r.set, level: "number", matching: [], conflicting: [], fields: [] }} />
             ))}</div>)}
       </details>
+
+      {mode === "live" && refAllowed && d.state !== "linked" && (
+        <details open={refSug != null || !!refId} className="rounded-[10px] border border-brand/30 bg-surface p-2.5">
+          <summary className="cursor-pointer text-[13px] font-semibold">Reference picture (Japanese) – card stays {product.card_language}</summary>
+          <p className="mt-1 text-[12px] text-muted">Rule: Korean, Thai, Indonesian and Chinese cards may show the Japanese picture of the SAME card (same set code, number and name) when their own printing is missing. The product page says “Picture shown in Japanese”.</p>
+          {refId === undefined && refSug === undefined && <p className="mt-1 text-[12.5px] text-muted">Looking for the Japanese card…</p>}
+          {refId ? <p className="mt-1 text-[12.5px]">A reference picture is set (card {refId}). <button disabled={busy} onClick={() => useRef_(null)} className="font-semibold text-sale hover:underline">Remove</button></p> : null}
+          {refSug && refSug.card.id !== refId && (
+            <div className="mt-2 flex items-center gap-3 text-[13px]">
+              <CardImage src={refSug.card.image_small} alt="" className="aspect-[63/88] w-[64px] rounded-[6px]" />
+              <span className="flex-1"><b className="block">{cardEnglishName(refSug.card)} #{refSug.card.number}</b>{refSug.set.external_id} (Japanese) – same set code, number and name</span>
+              <button disabled={busy} onClick={() => useRef_(refSug.card)} className={button({ size: "sm" })}><LuCheck className="size-4" /> Use this picture</button>
+            </div>
+          )}
+          {refSug === null && !refId && <p className="mt-1 text-[12.5px] text-muted">No sure Japanese card found automatically. Search below and choose it yourself (check the artwork).</p>}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button disabled={busy} onClick={searchRef} className={button({ variant: "outline", size: "sm" })}><LuSearch className="size-4" /> Search Japanese cards (name / set / number above)</button>
+          </div>
+          {refResults && (refResults.length === 0 ? <p className="mt-2 text-[13px] text-muted">No Japanese card found.</p> : (
+            <ul className="mt-2 grid gap-2 lg:grid-cols-2">{refResults.map((r) => (
+              <li key={r.card.id} className="flex items-center gap-2 rounded-[8px] border border-line p-2 text-[12.5px]">
+                <CardImage src={r.card.image_small} alt="" className="aspect-[63/88] w-[52px] rounded-[5px]" />
+                <span className="flex-1"><b className="block">{cardEnglishName(r.card)}</b>#{r.card.number} · {r.set.external_id}</span>
+                <button disabled={busy} onClick={() => useRef_(r.card)} className={button({ variant: "outline", size: "sm" })}>Use picture</button>
+              </li>))}
+            </ul>))}
+        </details>
+      )}
 
       {mode === "live" && ["notfound", "noset"].includes(d.state) && (
         <details className="rounded-[10px] border border-line bg-surface p-2.5">

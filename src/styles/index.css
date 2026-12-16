@@ -290,3 +290,6 @@
 /* Some fonts draw "fi"/"fl" as one glyph that loses the dot of the i (e.g. "Häufige") – keep letters separate. */
 html { font-variant-ligatures: no-common-ligatures; }
 html { scroll-padding-top: 140px; }
+
+/* Thin loading bar while a page's code is fetched (lazy pages) */
+@keyframes loadbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }

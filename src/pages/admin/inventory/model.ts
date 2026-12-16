@@ -349,7 +349,7 @@ export function markDuplicateSkus(items: Item[]) {
 export type ShopProduct = {
   id: string; sku: string | null; name_de: string; stock: number; price_cents: number; status: string; kind: string;
   game: string; card_id: number | null; card_language: string | null; condition: string | null; variant: string | null; grader: string | null;
-  set_code?: string | null; set_name?: string | null; card_number?: string | null; created_at?: string | null;
+  set_code?: string | null; set_name?: string | null; card_number?: string | null; created_at?: string | null; product_language?: string | null;
 };
 export type DbSet = { id: number; game: string; region: string; lang: string; external_id: string; code: string | null; name: string; names: Record<string, string> };
 export type DbCard = { id: number; set_id: number; number: string | null; name: string; names: Record<string, string>; rarity: string | null; image_small: string | null };
@@ -503,7 +503,18 @@ export function matchByIdentity(item: Item, products: ShopProduct[], fileSkus?: 
  * variant (and grading), are probably that product. Never chosen automatically – the admin picks one or "new product".
  */
 export function orphanCandidates(item: Item, products: ShopProduct[], fileSkus: Set<string>): ShopProduct[] {
-  if (!item.sku || !item.name || !["single", "graded", "bulk"].includes(item.category)) return [];
+  if (!item.sku || !item.name) return [];
+  // Sealed products: the name may change completely ("Fatale Flammen" → "Phantasmal Flames" when the set code
+  // FF became PFL) – same game, type and language, and the old product's set or name equals the new name/set.
+  if (!["single", "graded", "bulk"].includes(item.category)) {
+    const want = new Set([norm(item.name), norm(item.setName ?? null)].filter(Boolean));
+    return products.filter(
+      (p) =>
+        p.status !== "archived" && !!p.sku && !fileSkus.has(p.sku) && p.game === item.game && p.kind === item.kind &&
+        (p.card_language ?? p.product_language ?? "").toUpperCase() === (item.language ?? "") &&
+        (want.has(norm(p.set_name ?? null)) || want.has(norm(p.name_de))),
+    ).slice(0, 8);
+  }
   const words = nameWords(item.name);
   if (!words.size) return [];
   return products.filter(

@@ -12,7 +12,7 @@ export function RecheckSummary({ r }: Props) {
   if ("progress" in r)
     return <p className="mt-2 flex items-center gap-2 text-[13px] text-muted"><LuLoaderCircle className="size-4 animate-spin" /> Rechecking card links … {r.progress[1] ? `${r.progress[0]}/${r.progress[1]}` : ""}</p>;
   if ("error" in r) return <p className="mt-2 text-[13px] text-sale">Card recheck failed: {r.error}</p>;
-  const parts: [RecheckAction, number][] = [["linked", r.linked], ["relinked", r.relinked], ["unlinked", r.unlinked], ["attention", r.attention], ["failed", r.failed]];
+  const parts: [RecheckAction, number][] = [["linked", r.linked], ["relinked", r.relinked], ["unlinked", r.unlinked], ["reference", r.reference], ["attention", r.attention], ["failed", r.failed]];
   const list = open ? r.items.filter((i) => i.action === open) : [];
   return (
     <div className="mt-2 text-[13px]">

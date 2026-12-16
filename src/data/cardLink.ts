@@ -514,6 +514,46 @@ export async function searchCatalogue(ctx: LinkContext, game: string, q: { name:
   return ((data ?? []) as LinkCard[]).map((c) => ({ card: c, set: sets.find((s) => s.id === c.set_id)! })).filter((x) => x.set);
 }
 
+// ─── Picture language rules ─────────────────────────────────────────────────────────────────────────────
+// The physical card language never changes; only the PICTURE may come from another language:
+//   EN/DE/FR/IT/ES/PT …  → English picture (our European catalogue is English – nothing to do)
+//   JP                   → Japanese picture
+//   KO, TH, ID …         → Japanese picture of the same card (reference)
+//   ZH (simpl./trad.)    → Chinese picture, else the Japanese picture of the same card (reference)
+// A reference is only taken when the Japanese card is SURE: same set code, collector number and name.
+export const PICTURE_RULES: { languages: string; picture: string; fallback: string }[] = [
+  { languages: "English, German, French, Italian, Spanish, Portuguese …", picture: "English", fallback: "–" },
+  { languages: "Japanese", picture: "Japanese", fallback: "–" },
+  { languages: "Korean, Thai, Indonesian …", picture: "Japanese", fallback: "–" },
+  { languages: "Chinese (simplified / traditional)", picture: "Chinese", fallback: "Japanese" },
+];
+/** Card languages whose picture may come from the Japanese card when their own printing is missing. */
+export function usesJapaneseReference(cardLanguage: string | null | undefined) {
+  const g = langGroup(cardLanguage);
+  return g === "kor" || g === "tha" || g === "ind" || g === "chn";
+}
+/** The sure Japanese card with the same artwork (same set code + number + name), or null. Never a guess. */
+export async function findReference(p: LinkProduct, ctx: LinkContext): Promise<Suggestion | null> {
+  if (p.game !== "pokemon" || !usesJapaneseReference(p.card_language)) return null;
+  const d = await diagnose({ ...p, card_id: null, card_language: "JP" }, ctx);
+  return d.state === "auto" ? d.suggestions[0] ?? null : null;
+}
+/** Set or clear the reference picture (needs shop23.sql). Price, stock and language stay. */
+export async function setReference(db: SupabaseClient, productId: string, cardId: number | null) {
+  const { error } = await db.from("products").update({ ref_card_id: cardId }).eq("id", productId);
+  if (error) throw new Error(/ref_card_id/.test(error.message) ? "Run shop23.sql in Supabase first." : error.message);
+}
+/** Current reference pictures of some products (empty before shop23.sql). */
+export async function loadReferences(db: SupabaseClient, ids: string[]): Promise<Map<string, number | null>> {
+  const out = new Map<string, number | null>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db.from("products").select("id,ref_card_id").in("id", ids.slice(i, i + 200));
+    if (error) return out;
+    for (const r of (data ?? []) as { id: string; ref_card_id: number | null }[]) out.set(r.id, r.ref_card_id);
+  }
+  return out;
+}
+
 export async function linkProduct(db: SupabaseClient, productId: string, cardId: number, auto = false, expect?: { price_cents: number; stock: number }) {
   const { data, error } = await db.rpc("admin_link_product", { p_product: productId, p_card: cardId, p_auto: auto });
   if (error) throw new Error(/function .* does not exist|PGRST202/.test(error.message) ? "Run shop18.sql in Supabase first." : error.message);

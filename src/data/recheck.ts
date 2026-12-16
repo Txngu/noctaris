@@ -10,12 +10,12 @@
  * The result of every product is saved in link_checks, so Needs attention shows the date and reason of the last check.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CATALOGUE_GAMES, PRODUCT_FIELDS, diagnose, linkProduct, prefetchCards, unlinkProduct, type LinkContext, type LinkProduct, type State } from "./cardLink";
+import { CATALOGUE_GAMES, PRODUCT_FIELDS, diagnose, findReference, linkProduct, loadReferences, prefetchCards, setReference, unlinkProduct, usesJapaneseReference, type LinkContext, type LinkProduct, type State } from "./cardLink";
 
-export type RecheckAction = "ok" | "linked" | "relinked" | "unlinked" | "attention" | "failed";
+export type RecheckAction = "ok" | "linked" | "relinked" | "unlinked" | "reference" | "attention" | "failed";
 export type RecheckItem = { id: string; name: string; state: State | "error"; action: RecheckAction; summary: string };
 export type RecheckReport = {
-  checked: number; ok: number; linked: number; relinked: number; unlinked: number; attention: number; failed: number;
+  checked: number; ok: number; linked: number; relinked: number; unlinked: number; reference: number; attention: number; failed: number;
   items: RecheckItem[]; saved: boolean; finishedAt: string;
 };
 
@@ -58,8 +58,10 @@ export async function recheckProducts(
   opts: { source: "import" | "manual"; fix?: boolean; onProgress?: (done: number, total: number) => void },
 ): Promise<RecheckReport> {
   const fix = opts.fix ?? true;
-  const r: RecheckReport = { checked: 0, ok: 0, linked: 0, relinked: 0, unlinked: 0, attention: 0, failed: 0, items: [], saved: false, finishedAt: "" };
+  const r: RecheckReport = { checked: 0, ok: 0, linked: 0, relinked: 0, unlinked: 0, reference: 0, attention: 0, failed: 0, items: [], saved: false, finishedAt: "" };
   await prefetchCards(ctx, products.map((p) => p.card_id).filter((x): x is number => x != null));
+  // Korean/Chinese/Thai … products without their own printing get the sure Japanese card as picture.
+  const refs = await loadReferences(ctx.db, products.filter((p) => usesJapaneseReference(p.card_language)).map((p) => p.id));
   const rows: { product_id: string; card_id: number | null; state: string; action: string; summary: string; source: string; checked_at: string }[] = [];
 
   let next = 0;
@@ -80,6 +82,14 @@ export async function recheckProducts(
           await unlinkProduct(ctx.db, p.id);
           action = "unlinked";
           cardAfter = null;
+        }
+        if (fix && action === "attention" && refs.has(p.id)) {
+          const ref = await findReference(p, ctx);
+          if (ref && refs.get(p.id) !== ref.card.id) {
+            await setReference(ctx.db, p.id, ref.card.id);
+            action = "reference";
+            d.summary = `Own ${p.card_language} printing not in the card database – Japanese picture ${ref.card.number} (${ref.set.external_id}) is shown. ${d.summary}`;
+          } else if (refs.get(p.id)) action = "ok";
         }
         item = { id: p.id, name: p.name_en || p.name_de, state: d.state, action, summary: d.summary };
       } catch (e) {
@@ -114,6 +124,6 @@ export async function recheckProducts(
 }
 
 export const RECHECK_LABEL: Record<RecheckAction, string> = {
-  ok: "Correct", linked: "Linked to the card database", relinked: "Wrong card replaced by the correct card",
+  ok: "Correct", linked: "Linked to the card database", reference: "Japanese reference picture added", relinked: "Wrong card replaced by the correct card",
   unlinked: "Wrong picture removed (card had another name)", attention: "Still needs attention", failed: "Check failed",
 };

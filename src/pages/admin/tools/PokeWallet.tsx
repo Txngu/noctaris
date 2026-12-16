@@ -6,7 +6,10 @@ import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
 import { MissingImages } from "./MissingImages";
 import { CardLinking } from "./CardLinking";
-import { importMapping, type MappingFile } from "../../../data/setMaster";
+import { importMapping, langGroup, setGroup, type MappingFile } from "../../../data/setMaster";
+import { useLinkContext } from "./LinkPanel";
+import { RecheckSummary } from "./RecheckSummary";
+import { loadRecheckProducts, recheckProducts, type RecheckReport } from "../../../data/recheck";
 
 // Admin → PokéWallet API: free plan only. The browser never calls PokéWallet – it reads what the hourly
 // GitHub job stored and changes settings / the queue. All PokéWallet requests run server-side with the key
@@ -17,7 +20,7 @@ const GAME_LABEL: Record<string, string> = { pokemon: "Pokémon", onepiece: "One
 const FREE = { hour: 100, day: 1000 };
 const TABS = ["overview", "usage", "sync", "coverage", "images", "unmatched", "sets", "cache", "settings"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABEL: Record<Tab, string> = { overview: "Overview", usage: "API usage", sync: "Synchronization", coverage: "Database coverage", images: "Missing images", unmatched: "Unmatched inventory", sets: "Set management", cache: "Cache & storage", settings: "Settings" };
+const TAB_LABEL: Record<Tab, string> = { overview: "Overview", usage: "API usage", sync: "Synchronization", coverage: "Database coverage", images: "Missing images", unmatched: "Unmatched inventory", sets: "Set mapping (Cardmarket ↔ PokéWallet)", cache: "Cache & storage", settings: "Settings" };
 
 type Overview = {
   hour_used: number; day_used: number; hour_sync: number; day_sync: number; avg_ms: number | null; oldest_in_hour: string | null; oldest_in_day: string | null;
@@ -347,6 +350,37 @@ function SetsTab() {
   const [open, setOpen] = useState<string | null>(null);
   const [aliasIn, setAliasIn] = useState("");
   const [allOurs, setAllOurs] = useState<OurSet[]>([]);
+  // Our products per set (set code/name + language group, as the import reads them) → "affected products".
+  const [prods, setProds] = useState<{ id: string; game: string; set_code: string | null; set_name: string | null; card_language: string | null; stock: number; card_id: number | null }[]>([]);
+  useEffect(() => {
+    if (!supabase) return;
+    (async () => {
+      const out: typeof prods = [];
+      for (let from = 0; ; from += 1000) {
+        const { data } = await supabase!.from("products").select("id,game,set_code,set_name,card_language,stock,card_id").in("kind", ["single", "graded"]).neq("status", "archived").range(from, from + 999);
+        out.push(...((data ?? []) as typeof prods)); if ((data ?? []).length < 1000) break;
+      }
+      setProds(out);
+    })();
+  }, []);
+  const nz = (x: string | null | undefined) => String(x ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const productsOf = useCallback((setId: number | null) => {
+    const o = setId ? ours.get(setId) : null;
+    if (!o) return [];
+    const keys = new Set([nz(o.code), nz(o.external_id), nz(o.name), nz(o.name_noctaris), ...aliases.filter((a) => a.set_id === o.id).map((a) => nz(a.alias))].filter(Boolean));
+    const g = setGroup(o as never);
+    return prods.filter((p) => p.game === o.game && langGroup(p.card_language) === g && (keys.has(nz(p.set_code)) || keys.has(nz(p.set_name))));
+  }, [ours, prods, aliases]); // eslint-disable-line react-hooks/exhaustive-deps
+  const linkCtx = useLinkContext();
+  const [rc, setRc] = useState<RecheckReport | { error: string } | { progress: [number, number] } | null>(null);
+  // After a mapping change: recheck the products of that set right away (no new Excel upload needed).
+  const recheckSet = async (setId: number | null) => {
+    const ids = productsOf(setId).map((p) => p.id);
+    if (!linkCtx || !supabase || !ids.length) return;
+    setRc({ progress: [0, ids.length] });
+    try { setRc(await recheckProducts({ ...linkCtx, cache: new Map() }, await loadRecheckProducts(supabase, ids), { source: "manual", onProgress: (a, b) => setRc({ progress: [a, b] }) })); }
+    catch (e) { setRc({ error: e instanceof Error ? e.message : String(e) }); }
+  };
   const load = useCallback(async () => {
     if (!supabase) return;
     const { data, error } = await supabase.from("pw_sets").select("*").limit(5000);
@@ -370,12 +404,20 @@ function SetsTab() {
     if (f.game && r.game !== f.game) return false;
     if (f.lang && (r.language ?? "") !== f.lang) return false;
     if (f.year && !(r.release_date ?? "").startsWith(f.year)) return false;
-    if (f.match && (f.match === "yes" ? !r.set_id : !!r.set_id)) return false;
+    if (f.match === "yes" && !r.set_id) return false;
+    if (f.match === "no" && r.set_id) return false;
+    if (f.match === "manual" && r.match_status !== "manual") return false;
+    if (f.match === "ambiguous" && r.match_status !== "ambiguous") return false;
+    if (f.match === "promo" && !/promo|black star|-p$|^svp|^swshp|^smp|^xyp/i.test(`${r.name} ${r.set_code ?? ""}`)) return false;
+    if (f.match === "stock" && !productsOf(r.set_id).some((p) => p.stock > 0)) return false;
+    if (f.match === "unlinked" && !productsOf(r.set_id).some((p) => !p.card_id)) return false;
     return true;
-  }).sort((a, b) => (f.sort === "new" ? -1 : 1) * String(a.release_date ?? "").localeCompare(String(b.release_date ?? ""))), [rows, f, aliases]);
+  }).sort((a, b) => f.sort === "products" ? productsOf(b.set_id).length - productsOf(a.set_id).length
+    : (f.sort === "new" ? -1 : 1) * String(a.release_date ?? "").localeCompare(String(b.release_date ?? ""))), [rows, f, aliases, productsOf]);
   const setMap = async (r: PwSet, setId: number | null) => {
+    if (setId && !confirm("Save this mapping as checked? Automatic runs will never change it. The products of this set are rechecked right after.")) return;
     const { error } = await supabase!.from("pw_sets").update({ set_id: setId, match_status: setId ? "manual" : "none" }).eq("game", r.game).eq("pw_set_id", r.pw_set_id);
-    if (error) setErr(error.message); else void load();
+    if (error) setErr(error.message); else { void load(); void recheckSet(setId ?? r.set_id); }
   };
   const addAlias = async (r: PwSet) => {
     if (!aliasIn.trim() || !r.set_id) return;
@@ -420,8 +462,8 @@ function SetsTab() {
         <select value={f.game} onChange={(e) => setF({ ...f, game: e.target.value })} aria-label="Game" className="h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px]"><option value="">All games</option>{GAMES.map((g) => <option key={g} value={g}>{GAME_LABEL[g]}</option>)}</select>
         <select value={f.lang} onChange={(e) => setF({ ...f, lang: e.target.value })} aria-label="Language" className="h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px]"><option value="">All languages</option>{langs.map((l) => <option key={l}>{l}</option>)}</select>
         <select value={f.year} onChange={(e) => setF({ ...f, year: e.target.value })} aria-label="Release year" className="h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px]"><option value="">All years</option>{years.map((y) => <option key={y}>{y}</option>)}</select>
-        <select value={f.match} onChange={(e) => setF({ ...f, match: e.target.value })} aria-label="Matched" className="h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px]"><option value="">Matched or not</option><option value="yes">Matched to our set</option><option value="no">Not matched</option></select>
-        <select value={f.sort} onChange={(e) => setF({ ...f, sort: e.target.value })} aria-label="Sort" className="h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px]"><option value="new">Newest first</option><option value="old">Oldest first</option></select>
+        <select value={f.match} onChange={(e) => setF({ ...f, match: e.target.value })} aria-label="Matched" className="h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px]"><option value="">All mappings</option><option value="yes">Mapped</option><option value="manual">Checked by you (locked)</option><option value="no">Not mapped</option><option value="ambiguous">Several sets fit</option><option value="promo">Promo sets</option><option value="stock">With our products in stock</option><option value="unlinked">With unlinked products</option></select>
+        <select value={f.sort} onChange={(e) => setF({ ...f, sort: e.target.value })} aria-label="Sort" className="h-9 rounded-[8px] border border-line bg-surface px-2 text-[13px]"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="products">Most of our products first</option></select>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
         <span className="text-muted">{shown.length} of {rows.length} sets</span>
@@ -432,6 +474,7 @@ function SetsTab() {
         <button onClick={exportCsv} className={button({ variant: "outline", size: "sm" })}><LuDownload className="size-4" /> Export as CSV (opens in Excel)</button>
       </div>
       {imp && <p className="rounded-[10px] bg-sunken px-3 py-2 text-[13px]">{imp}</p>}
+      {rc && <RecheckSummary r={rc} />}
       <p className="text-[12px] text-muted">Matching is language-strict: Japanese PokéWallet sets only match our Japanese sets, English only English (international), Chinese only Chinese. Re-importing updates; sets you locked as checked are never changed.</p>
       {rows.length === 0 && <p className="rounded-[12px] border border-line bg-surface p-4 text-[13px] text-muted">No PokéWallet set lists yet – the hourly run loads them first (one request per game).</p>}
       <ul className="divide-y divide-line rounded-[12px] border border-line bg-surface">
@@ -443,7 +486,8 @@ function SetsTab() {
               <div className="flex flex-wrap items-center gap-2">
                 {o?.logo_url ? <img src={o.logo_url} alt="" loading="lazy" className="h-6 w-14 object-contain" /> : <span className="h-6 w-14 rounded bg-sunken" />}
                 <b>{r.name}</b><span className="text-muted">{GAME_LABEL[r.game]} · {r.set_code ?? "no code"} · {r.language ?? "?"} · {r.release_date ?? "no date"} · {r.card_count ?? "?"} cards · PokéWallet id {r.pw_set_id}</span>
-                <span className={cn("rounded-full px-2 py-0.5 text-[11.5px] font-bold", r.set_id ? "bg-ok/15 text-ok" : r.match_status === "ambiguous" ? "bg-brand/10 text-link" : "bg-sunken text-muted")}>{r.set_id ? `→ ${o ? o.name_noctaris || o.name : r.set_id}${r.match_status === "manual" ? " (manual)" : ""}` : r.match_status === "ambiguous" ? "several of our sets fit" : "not matched"}</span>
+                <span className={cn("rounded-full px-2 py-0.5 text-[11.5px] font-bold", r.match_status === "manual" ? "bg-ok/15 text-ok" : r.set_id ? "bg-low/15 text-low" : r.match_status === "ambiguous" ? "bg-brand/10 text-link" : "bg-sunken text-muted")}>{r.set_id ? `→ ${o ? o.name_noctaris || o.name : r.set_id} · ${r.match_status === "manual" ? "verified" : "needs review"}` : r.match_status === "ambiguous" ? "ambiguous – several of our sets fit" : "unmapped"}</span>
+                {(() => { const ps = productsOf(r.set_id); return ps.length ? <span className="text-[12px] text-muted">{ps.length} of our products · {ps.filter((p) => !p.card_id).length} unlinked</span> : null; })()}
                 <button onClick={() => setOpen(open === k ? null : k)} className={cn(button({ variant: "ghost", size: "sm" }), "ml-auto")}>{open === k ? "Close" : "Details"}</button>
               </div>
               {open === k && (
@@ -460,6 +504,7 @@ function SetsTab() {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {r.set_id && r.match_status !== "manual" && <button onClick={() => void lock(r)} className={button({ variant: "outline", size: "sm" })}>Lock as checked</button>}
+                    {r.set_id && productsOf(r.set_id).length > 0 && <button onClick={() => void recheckSet(r.set_id)} className={button({ variant: "outline", size: "sm" })}>Recheck {productsOf(r.set_id).length} products</button>}
                     <button onClick={() => void sync(r)} className={button({ size: "sm" })}><LuRefreshCw className="size-4" /> Synchronize this set</button>
                     {r.set_id && <button onClick={() => navigate(`/karten/set/${r.set_id}`)} className={button({ variant: "ghost", size: "sm" })}>View cards</button>}
                     <span className="text-muted">Cards stored: {r.cards_synced_at ? fmtDate(r.cards_synced_at) : "not yet"}</span>

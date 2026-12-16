@@ -24,33 +24,39 @@ function StickyTop() {
   );
 }
 import { Footer } from "./components/layout/Footer";
-import { Support } from "./pages/Support";
 import { Home } from "./pages/Home";
 import { Placeholder } from "./pages/Placeholder";
-import { Account } from "./pages/Account";
-import { DbHome } from "./pages/db/DbHome";
-import { SetBrowser } from "./pages/db/SetBrowser";
-import { SetPage } from "./pages/db/SetPage";
-import { CardPage } from "./pages/db/CardPage";
-import { Collection } from "./pages/db/Collection";
 import { useI18n } from "./lib/i18n";
 import { Listing } from "./pages/shop/Listing";
 import { listingFor } from "./pages/shop/listings";
 import { ProductPage } from "./pages/shop/ProductPage";
 import { Cart, OrderResult } from "./pages/shop/Cart";
-import { Wishlist } from "./pages/shop/Wishlist";
 import { Singles } from "./pages/shop/Singles";
-import { Events, EventPage } from "./pages/community/Events";
-import { Conventions } from "./pages/community/Conventions";
-import { InfoPage } from "./pages/InfoPage";
-import { Admin } from "./pages/admin/Admin";
-import { Binders } from "./pages/binder/Binders";
-import { ConditionGuide } from "./pages/ConditionGuide";
-import { Unsubscribe } from "./pages/Unsubscribe";
-import { BinderView } from "./pages/binder/BinderView";
-import { BinderPrint } from "./pages/binder/BinderPrint";
-import { SharedBinder } from "./pages/binder/SharedBinder";
 import { usePokedex } from "./data/pokedex";
+import { lazy, Suspense } from "react";
+// Pages most visitors never open (admin, binders, card database, account …) load only when needed,
+// so the shop's first page downloads far less JavaScript.
+const lz = <K extends string>(load: () => Promise<Record<K, any>>, k: K) => lazy(() => load().then((m) => ({ default: m[k] }))); // eslint-disable-line @typescript-eslint/no-explicit-any
+const Support = lz(() => import("./pages/Support"), "Support");
+const Account = lz(() => import("./pages/Account"), "Account");
+const DbHome = lz(() => import("./pages/db/DbHome"), "DbHome");
+const SetBrowser = lz(() => import("./pages/db/SetBrowser"), "SetBrowser");
+const SetPage = lz(() => import("./pages/db/SetPage"), "SetPage");
+const CardPage = lz(() => import("./pages/db/CardPage"), "CardPage");
+const Collection = lz(() => import("./pages/db/Collection"), "Collection");
+const Wishlist = lz(() => import("./pages/shop/Wishlist"), "Wishlist");
+const Conventions = lz(() => import("./pages/community/Conventions"), "Conventions");
+const InfoPage = lz(() => import("./pages/InfoPage"), "InfoPage");
+const Admin = lz(() => import("./pages/admin/Admin"), "Admin");
+const Binders = lz(() => import("./pages/binder/Binders"), "Binders");
+const ConditionGuide = lz(() => import("./pages/ConditionGuide"), "ConditionGuide");
+const Unsubscribe = lz(() => import("./pages/Unsubscribe"), "Unsubscribe");
+const BinderView = lz(() => import("./pages/binder/BinderView"), "BinderView");
+const BinderPrint = lz(() => import("./pages/binder/BinderPrint"), "BinderPrint");
+const SharedBinder = lz(() => import("./pages/binder/SharedBinder"), "SharedBinder");
+const Events = lz(() => import("./pages/community/Events"), "Events");
+const EventPage = lz(() => import("./pages/community/Events"), "EventPage");
+
 
 function Page() {
   const { path, query } = useLocation();
@@ -97,7 +103,7 @@ export function App() {
   usePokedex(); // loads the multilingual Pokémon names once (search + Latin names of Japanese cards)
   // Binder print / PDF view: only the binder pages, no shop header or footer.
   const print = /^\/binder\/([0-9a-f-]{36})\/print$/i.exec(path);
-  if (print) return <BinderPrint id={print[1]} />;
+  if (print) return <Suspense fallback={null}><BinderPrint id={print[1]} /></Suspense>;
   return (
     <div className="flex min-h-dvh flex-col">
       {/* Skip link: a button, because "#main" would be read as a route by the hash router. */}
@@ -110,7 +116,9 @@ export function App() {
       <TopBar />
       <StickyTop />
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
-        <Page />
+        <Suspense fallback={<div className="container-x py-16"><div className="mx-auto h-1 w-40 overflow-hidden rounded-full bg-sunken"><div className="h-full w-1/3 animate-[loadbar_1s_ease-in-out_infinite] rounded-full bg-brand" /></div></div>}>
+          <Page />
+        </Suspense>
       </main>
       <Footer />
     </div>
