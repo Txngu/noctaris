@@ -10,7 +10,7 @@ import { formatPrice } from "../../../lib/format";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
 import {
-  CATEGORY_LABEL, FIELDS, FIELD_LABEL, candidateCards, candidateSets, duplicatePairs, identityChanged, orphanCandidates, itemsFromSheet, markDuplicateSkus, matchProducts, namesAgree, noteHides, planSheet, productName,
+  CATEGORY_LABEL, FIELDS, FIELD_LABEL, candidateCards, candidateSets, duplicatePairs, identityChanged, orphanCandidates, itemsFromSheet, markDuplicateSkus, matchProducts, namesAgree, planSheet, productName,
   type Category, type DbCard, type DbSet, type Field, type Item, type SheetPlan, type ShopProduct,
 } from "./model";
 import { loadBulkRules, loadCards, loadSets, loadShopProducts, runImport, saveBulkRules, salesSinceLastImport, type ApplyRow } from "./data";
@@ -18,6 +18,21 @@ import { displayCardName } from "../../../lib/displayName";
 import { useLinkContext } from "../tools/LinkPanel";
 import { RecheckSummary } from "../tools/RecheckSummary";
 import { loadRecheckProducts, productIdsBySku, recheckProducts, type RecheckReport } from "../../../data/recheck";
+import { loadLinkLocks, setLinkLock } from "../../../data/cardLink";
+
+/** Fields you can keep from the shop instead of taking them from the Excel (key → product columns). */
+const KEEP_FIELDS: { key: string; label: string; cols: string[] }[] = [
+  { key: "sku", label: "SKU", cols: ["sku"] },
+  { key: "name", label: "Name", cols: ["name_de"] },
+  { key: "set", label: "Set", cols: ["set_code", "set_name"] },
+  { key: "number", label: "Number", cols: ["card_number"] },
+  { key: "language", label: "Language", cols: ["card_language", "product_language"] },
+  { key: "condition", label: "Condition", cols: ["condition"] },
+  { key: "variant", label: "Variant", cols: ["variant"] },
+  { key: "price", label: "Price", cols: ["price_cents"] },
+  { key: "card", label: "Card link", cols: ["card_id"] },
+];
+const same = (a: unknown, b: unknown) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
 
 type Mode = "add" | "update" | "stock" | "sync";
 type StockMode = "set" | "add";
@@ -58,6 +73,10 @@ type Prep = {
   sold: Map<string, number>;
   soldSince: string | null;
   rules: Map<string, string>;
+  /** Fields you chose to keep from the shop on earlier imports (product id → field keys). */
+  keep: Map<string, Set<string>>;
+  /** Card links you set by hand (product id → card id). */
+  locks: Map<string, number>;
 };
 
 export function ImportWizard() {
@@ -80,6 +99,9 @@ export function ImportWizard() {
   const [prepError, setPrepError] = useState("");
   const [cardChoice, setCardChoice] = useState<Record<string, number | null>>({});
   const [productChoice, setProductChoice] = useState<Record<string, string | null>>({});
+  // Shop vs Excel per product and field ("shop" = keep my value), and the default for all products.
+  const [fieldChoice, setFieldChoice] = useState<Record<string, Record<string, "shop" | "excel">>>({});
+  const [globalKeep, setGlobalKeep] = useState<Set<string>>(new Set());
   const [rules, setRules] = useState<Map<string, string>>(new Map());
   const [showRarity, setShowRarity] = useState(false);
 
@@ -153,7 +175,16 @@ export function ImportWizard() {
       const { since, sold } = await salesSinceLastImport(supabase);
       const r = await loadBulkRules(supabase);
       setRules(r);
-      setPrep({ products, sets, cardsBySet, sold, soldSince: since, rules: r });
+      setPreparing("Loading your kept fields and hand-made card links …");
+      const pids = products.map((p) => p.id);
+      const keep = new Map<string, Set<string>>();
+      for (let i = 0; i < pids.length; i += 300) {
+        const { data, error } = await supabase.from("product_private").select("product_id,keep_fields").in("product_id", pids.slice(i, i + 300));
+        if (error) break; // before shop25.sql
+        for (const x of (data ?? []) as { product_id: string; keep_fields: string[] | null }[]) if (x.keep_fields?.length) keep.set(x.product_id, new Set(x.keep_fields));
+      }
+      const locks = await loadLinkLocks(supabase, pids);
+      setPrep({ products, sets, cardsBySet, sold, soldSince: since, rules: r, keep, locks });
       setPage(0);
       setFilter("changes");
     } catch (err) {
@@ -198,7 +229,7 @@ export function ImportWizard() {
         const v = it.variant ? Number(rules.get(`variant:${it.variant}`) || 0) : 0;
         priceCents = r > 0 ? r : v > 0 ? v : null;
       }
-      const status: Decision["status"] = noteHides(it.notes) || priceCents == null ? "draft" : "active";
+      const status: Decision["status"] = priceCents == null ? "draft" : "active";
       const qty = it.qty;
       const base = product?.stock ?? 0;
       const newStock = qty == null ? null : stockMode === "add" ? Math.max(0, base + qty) : qty;
@@ -231,6 +262,44 @@ export function ImportWizard() {
     });
   }, [prep, items, cardChoice, productChoice, mode, stockMode, addNew, rules]);
 
+  /** Shop value vs Excel value for each field that differs (only fields the Excel fills). */
+  const diffs = (d: Decision) => {
+    const p = d.product, it = d.item;
+    if (!p || d.action !== "update") return [];
+    const cardName = (id: number | null | undefined) => {
+      if (!id) return "not linked";
+      const c = d.cards.find((x) => x.id === id) ?? (d.card?.id === id ? d.card : null);
+      return c ? `${displayCardName(c as never)} #${c.number ?? "?"}` : `card ${id}`;
+    };
+    const rows: { key: string; label: string; shop: string; excel: string }[] = [];
+    const add = (key: string, shop: unknown, excel: unknown, show?: (v: unknown) => string) => {
+      if (excel == null || excel === "" || same(shop, excel)) return;
+      const f = show ?? ((v: unknown) => (v == null || v === "" ? "—" : String(v)));
+      rows.push({ key, label: KEEP_FIELDS.find((k) => k.key === key)!.label, shop: f(shop), excel: f(excel) });
+    };
+    add("sku", p.sku, it.sku);
+    add("name", p.name_de, productName(it));
+    if (!(same(p.set_code, it.setCode) && (it.setName == null || same(p.set_name, it.setName)))) add("set", [p.set_code, p.set_name].filter(Boolean).join(" · "), [it.setCode, it.setName].filter(Boolean).join(" · "));
+    add("number", p.card_number, it.number);
+    add("language", p.card_language ?? p.product_language, it.language);
+    add("condition", p.condition, it.condition);
+    add("variant", p.variant, it.variant);
+    add("price", p.price_cents, d.priceCents, (v) => eur(v as number | null));
+    if (d.card && d.card.id !== p.card_id) rows.push({ key: "card", label: "Card link", shop: cardName(p.card_id), excel: cardName(d.card.id) });
+    return rows;
+  };
+  /** "shop" = keep my value. Your choice here › remembered from earlier imports › default for all › hand-made card link. */
+  const choiceOf = (d: Decision, key: string): "shop" | "excel" => {
+    const id = d.product?.id;
+    if (!id) return "excel";
+    const c = fieldChoice[id]?.[key];
+    if (c) return c;
+    if (prep?.keep.get(id)?.has(key) || globalKeep.has(key)) return "shop";
+    if (key === "card" && prep?.locks.get(id) === d.product?.card_id && !d.changed) return "shop";
+    return "excel";
+  };
+  const choose = (id: string, key: string, v: "shop" | "excel") => setFieldChoice((c) => ({ ...c, [id]: { ...c[id], [key]: v } }));
+
   // Duplicates an earlier import made because the SKU changed (old product's SKU is no longer in this file).
   const dupPairs = useMemo(() => {
     if (!prep) return [];
@@ -246,8 +315,9 @@ export function ImportWizard() {
   }, [prep, items, mode]);
 
   const counts = useMemo(() => {
-    const c = { create: 0, update: 0, stock: 0, skip: 0, error: 0, choose: 0, draft: 0, linkCheck: 0, sold: 0, noPrice: 0 };
+    const c = { create: 0, update: 0, stock: 0, skip: 0, error: 0, choose: 0, draft: 0, linkCheck: 0, sold: 0, noPrice: 0, differ: 0 };
     for (const d of decisions) {
+      if (diffs(d).length) c.differ++;
       c[d.action]++;
       if ((d.action === "create" || d.action === "update") && d.status === "draft") c.draft++;
       if (d.cardAmbiguous && !(d.item.key in cardChoice)) c.linkCheck++;
@@ -255,13 +325,14 @@ export function ImportWizard() {
       if ((d.action === "create" || d.action === "update") && d.priceCents == null) c.noPrice++;
     }
     return c;
-  }, [decisions, cardChoice]);
+  }, [decisions, cardChoice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shown = decisions.filter((d) =>
     filter === "all" ? true :
     filter === "changes" ? ["create", "update", "stock"].includes(d.action) :
     filter === "attention" ? d.action === "error" || d.action === "choose" || (d.cardAmbiguous && !(d.item.key in cardChoice)) || d.soldOnline > 0 || d.item.warnings.length > 0 :
     filter === "draft" ? (d.action === "create" || d.action === "update") && d.status === "draft" :
+    filter === "differ" ? diffs(d).length > 0 :
     d.action === filter,
   );
   const PER = 50;
@@ -319,6 +390,8 @@ export function ImportWizard() {
       // The card changed in the Excel but no card in the database fits yet: drop the old link instead of keeping
       // another card's picture (e.g. Wobbuffet showing Meowth). The recheck after the import looks for the right card.
       if (d.action === "update" && isCard && !d.card && d.changed && d.product?.card_id) product.card_id = null;
+      // Fields you chose to keep from the shop are not sent at all.
+      if (d.action === "update" && d.product) for (const f of KEEP_FIELDS) if (choiceOf(d, f.key) === "shop") for (const col of f.cols) delete product[col];
       const priv: Record<string, unknown> = { source_sheet: it.sheet };
       if (it.costCents != null || clearEmpty) priv.cost_cents = it.costCents;
       if (it.location != null || clearEmpty) priv.location = it.location;
@@ -365,6 +438,18 @@ export function ImportWizard() {
       if (hasBulk) await saveBulkRules(supabase, rules);
       const r = await runImport(supabase, { fileName, mode, stockMode }, rows, (done) => setRunning({ done, total: rows.length }));
       setResult(r);
+      // Remember your "keep my value" choices and lock kept card links, so the next import and the recheck respect them.
+      for (const d of decisions) {
+        const id = d.product?.id;
+        if (!id || d.action !== "update") continue;
+        const before = prep?.keep.get(id) ?? new Set<string>();
+        const after = new Set(KEEP_FIELDS.map((f) => f.key).filter((k) => k !== "card" && (fieldChoice[id]?.[k] ? fieldChoice[id][k] === "shop" : before.has(k))));
+        if ([...after].sort().join() !== [...before].sort().join()) await supabase.from("product_private").upsert({ product_id: id, keep_fields: [...after] }, { onConflict: "product_id" });
+        const locked = prep?.locks.get(id);
+        if (d.product!.card_id && choiceOf(d, "card") === "shop" && locked !== d.product!.card_id) await setLinkLock(supabase, id, d.product!.card_id);
+        // The Excel changed the card itself → your old lock no longer fits; the recheck looks at it again.
+        else if (locked && d.changed && choiceOf(d, "card") === "excel") await setLinkLock(supabase, id, null);
+      }
       // Recheck every card product the import created or changed: names, sets, numbers and languages may have been
       // corrected, so old card links (and their pictures) are checked again and fixed where the right card is sure.
       const changedIds = rows.filter((x) => x.action === "update" && x.product_id).map((x) => x.product_id!);
@@ -603,6 +688,7 @@ export function ImportWizard() {
               ["attention", `Needs attention`],
               ["error", `Errors (${counts.error})`],
               ["choose", `Choose (${counts.choose})`],
+              ["differ", `Shop ≠ Excel (${counts.differ})`],
               ["draft", `Admin only (${counts.draft})`],
               ["skip", `Skipped (${counts.skip})`],
               ["all", `All (${decisions.length})`],
@@ -610,6 +696,19 @@ export function ImportWizard() {
               <button key={k} onClick={() => { setFilter(k); setPage(0); }} className={cn("rounded-full border px-3 py-1.5 font-semibold", filter === k ? "border-brand bg-brand text-white" : "border-line hover:border-brand/40")}>{label}</button>
             ))}
           </div>
+          {mode === "update" && (
+            <div className="mt-3 rounded-[10px] bg-sunken px-3 py-2 text-[12.5px]">
+              <p className="font-semibold">When the shop and the Excel differ, keep my shop value for all products:</p>
+              <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                {KEEP_FIELDS.map((f) => (
+                  <label key={f.key} className="flex items-center gap-1.5">
+                    <input type="checkbox" checked={globalKeep.has(f.key)} onChange={(e) => setGlobalKeep((g) => { const n = new Set(g); if (e.target.checked) n.add(f.key); else n.delete(f.key); return n; })} />{f.label}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1 text-muted">Or choose per product under “Shop ≠ Excel”. A choice made per product is remembered for the next imports. Card links you set by hand are kept automatically, unless the Excel changes the card itself (set, number, name or language).</p>
+            </div>
+          )}
 
           <ul className="mt-3 space-y-1.5 text-[13px]">
             {counts.error > 0 && <li className="flex gap-2 text-sale"><LuCircleAlert className="mt-0.5 size-4 shrink-0" /> {counts.error} rows have errors and will be skipped (see “Errors”).</li>}
@@ -684,11 +783,33 @@ export function ImportWizard() {
                       </td>
                       <td className="border-b border-line py-2 text-[12px]">
                         {d.reason && <p className="text-muted">{d.reason}</p>}
-                        {d.bySkuChange && <p className="text-low">Found by name + number – the SKU changed from {d.product?.sku ?? "none"} (set corrected?). The product is updated, no duplicate is created.</p>}
+                        {d.bySkuChange && <p className="text-low">Found by name + number – the SKU changed from {d.product?.sku ?? "none"} (set corrected?). The product is updated, no duplicate is created – choose below which SKU stays.</p>}
                         {d.changed && d.action === "update" && !d.card && d.product?.card_id && <p className="text-low">Card details changed and no card fits yet – the old card link (and its picture) is removed.</p>}
                         {it.errors.map((e, i) => <p key={`e${i}`} className="text-sale">{e}</p>)}
                         {it.warnings.map((w, i) => <p key={`w${i}`} className="text-low dark:text-low">{w}</p>)}
-                        {it.notes && <p className="text-faint">Note: {it.notes}</p>}
+                        {it.notes && <p className="text-faint">Admin note (only admins see it): {it.notes}</p>}
+                        {(() => {
+                          const df = diffs(d);
+                          if (!df.length || !d.product) return null;
+                          const id = d.product.id;
+                          return (
+                            <details className="mt-1" open={filter === "differ"}>
+                              <summary className="cursor-pointer font-semibold text-link">{df.length} difference{df.length === 1 ? "" : "s"} – shop or Excel?</summary>
+                              <table className="mt-1 text-[12px]"><tbody>
+                                {df.map((x) => {
+                                  const c = choiceOf(d, x.key);
+                                  return (
+                                    <tr key={x.key}>
+                                      <td className="pr-2 text-muted">{x.label}</td>
+                                      <td className="pr-1"><button onClick={() => choose(id, x.key, "shop")} className={cn("rounded-[6px] border px-1.5 py-0.5 text-left", c === "shop" ? "border-brand bg-brand/10 font-semibold" : "border-line text-muted")}>Shop: {x.shop}</button></td>
+                                      <td><button onClick={() => choose(id, x.key, "excel")} className={cn("rounded-[6px] border px-1.5 py-0.5 text-left", c === "excel" ? "border-brand bg-brand/10 font-semibold" : "border-line text-muted")}>Excel: {x.excel}</button></td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody></table>
+                            </details>
+                          );
+                        })()}
                       </td>
                     </tr>
                   );

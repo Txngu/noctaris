@@ -10,7 +10,7 @@
  * The result of every product is saved in link_checks, so Needs attention shows the date and reason of the last check.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CATALOGUE_GAMES, PRODUCT_FIELDS, diagnose, findReference, linkProduct, loadReferences, prefetchCards, setReference, unlinkProduct, usesJapaneseReference, type LinkContext, type LinkProduct, type State } from "./cardLink";
+import { CATALOGUE_GAMES, PRODUCT_FIELDS, diagnose, findReference, linkProduct, loadLinkLocks, loadReferences, prefetchCards, setReference, unlinkProduct, usesJapaneseReference, type LinkContext, type LinkProduct, type State } from "./cardLink";
 
 export type RecheckAction = "ok" | "linked" | "relinked" | "unlinked" | "reference" | "attention" | "failed";
 export type RecheckItem = { id: string; name: string; state: State | "error"; action: RecheckAction; summary: string };
@@ -63,6 +63,8 @@ export async function recheckProducts(
   // Korean/Chinese/Thai … products without their own printing get the sure Japanese card as picture.
   const refs = await loadReferences(ctx.db, products.filter((p) => usesJapaneseReference(p.card_language)).map((p) => p.id));
   const rows: { product_id: string; card_id: number | null; state: string; action: string; summary: string; source: string; checked_at: string }[] = [];
+  // Links you set by hand stay as they are (no warning) while the product still points to that card.
+  const locks = await loadLinkLocks(ctx.db, products.map((p) => p.id));
 
   let next = 0;
   const worker = async () => {
@@ -70,6 +72,7 @@ export async function recheckProducts(
       const p = products[next++];
       let item: RecheckItem;
       let cardAfter = p.card_id;
+      if (p.card_id && locks.get(p.id) === p.card_id) { r.ok++; r.checked++; opts.onProgress?.(r.checked, products.length); continue; }
       try {
         const d = await diagnose(p, ctx);
         let action: RecheckAction = d.state === "linked" ? "ok" : "attention";

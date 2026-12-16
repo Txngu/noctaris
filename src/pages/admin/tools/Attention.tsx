@@ -93,7 +93,13 @@ async function fetchIssues(): Promise<Issue[]> {
 /** Number of open issues (badge in the admin menu). */
 export function useAttentionCount() {
   const [n, setN] = useState(0);
-  useEffect(() => { fetchIssues().then((x) => setN(x.length)).catch(() => setN(0)); }, []);
+  useEffect(() => {
+    // count products/sets, not issues; refresh whenever the Needs Attention list reloads (after a recheck, a fix …)
+    const get = () => fetchIssues().then((x) => setN(new Set(x.map((r) => `${r.category}:${r.item_id}`)).size)).catch(() => setN(0));
+    void get();
+    window.addEventListener("attention-changed", get);
+    return () => window.removeEventListener("attention-changed", get);
+  }, []);
   return n;
 }
 
@@ -123,7 +129,7 @@ export function Attention() {
 
   const load = useCallback(() => {
     setErr("");
-    fetchIssues().then(setRows).catch((e: Error) => setErr(e.message));
+    fetchIssues().then((x) => { setRows(x); window.dispatchEvent(new Event("attention-changed")); }).catch((e: Error) => setErr(e.message));
     supabase?.from("recheck_runs").select("source,checked,linked,relinked,unlinked,attention,failed,finished_at").order("id", { ascending: false }).limit(1)
       .then(({ data }) => setLastRun(((data ?? []) as LastRun[])[0] ?? null));
   }, []);

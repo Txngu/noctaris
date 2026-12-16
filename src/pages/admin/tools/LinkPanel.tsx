@@ -130,7 +130,7 @@ export function LinkPanel({ product, ctx, mode, onChanged, onFormSet }: {
     setBusy(true); setErr("");
     try {
       if (mode === "form") onFormSet?.({ card_id: null });
-      else { await unlinkProduct(ctx!.db, product.id); onChanged?.({ ...product, card_id: null }); }
+      else { await unlinkProduct(ctx!.db, product.id, true); onChanged?.({ ...product, card_id: null }); }
       setMsg("Link removed.");
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };

@@ -559,10 +559,27 @@ export async function linkProduct(db: SupabaseClient, productId: string, cardId:
   if (error) throw new Error(/function .* does not exist|PGRST202/.test(error.message) ? "Run shop18.sql in Supabase first." : error.message);
   const row = (data as { price_cents: number; stock: number }[] | null)?.[0];
   if (expect && row && (row.price_cents !== expect.price_cents || row.stock !== expect.stock)) throw new Error("Price or stock changed during linking – please reload.");
+  // Linked by hand → locked: imports and rechecks keep it (needs shop25.sql; without it nothing is locked).
+  if (!auto) await setLinkLock(db, productId, cardId);
 }
-export async function unlinkProduct(db: SupabaseClient, productId: string) {
+/** Lock (cardId) or unlock (null) a hand-made card link. Silently does nothing before shop25.sql. */
+export async function setLinkLock(db: SupabaseClient, productId: string, cardId: number | null) {
+  await db.from("link_checks").upsert({ product_id: productId, card_id: cardId, state: cardId ? "linked" : "unlinked", action: "ok", summary: cardId ? "Linked by hand – locked" : "Unlocked", source: "manual", checked_at: new Date().toISOString(), locked: !!cardId }, { onConflict: "product_id" });
+}
+/** Hand-made (locked) card links of these products: product id → card id. Empty before shop25.sql. */
+export async function loadLinkLocks(db: SupabaseClient, ids: string[]) {
+  const out = new Map<string, number>();
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data, error } = await db.from("link_checks").select("product_id,card_id").eq("locked", true).in("product_id", ids.slice(i, i + 300));
+    if (error) return out;
+    for (const r of (data ?? []) as { product_id: string; card_id: number | null }[]) if (r.card_id) out.set(r.product_id, r.card_id);
+  }
+  return out;
+}
+export async function unlinkProduct(db: SupabaseClient, productId: string, byHand = false) {
   const { error } = await db.rpc("admin_unlink_product", { p_product: productId });
   if (error) throw new Error(error.message);
+  if (byHand) await setLinkLock(db, productId, null);
 }
 export async function applyCorrections(db: SupabaseClient, productId: string, changes: Correction[]) {
   if (!changes.length) return;
