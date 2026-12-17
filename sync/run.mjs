@@ -2,7 +2,7 @@
 // No arguments = all sources. One failing source never stops the others.
 import { db } from "./lib.mjs";
 
-const ALL = ["pokemon", "yugioh", "onepiece", "magic", "lorcana", "digimon", "riftbound"];
+const ALL = ["pokemon", "yugioh", "onepiece", "magic", "riftbound"]; // Lorcana and Digimon removed (Dec 2026)
 const EXTRA = ["images", "names", "pokedex", "pictures", "pwqueue", "cardcorpus"];
 // Sources that are not PokéWallet – they stop when "legacy sources" is switched off in Admin → PokéWallet API → Settings.
 const LEGACY = [...ALL, "images", "names", "pokedex"];

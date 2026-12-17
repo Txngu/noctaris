@@ -26,7 +26,13 @@ export function mapCard(c) {
 }
 
 export async function sync(log) {
-  const sets = (await getJson(`${API}/sets?size=100`, { delay: 200 }))?.items ?? [];
+  // Riftcodex refuses GitHub's computers (HTTP 403) → not an error: Admin → All card sources → "Load Riftbound".
+  let sets;
+  try { sets = (await getJson(`${API}/sets?size=100`, { delay: 200 }))?.items ?? []; }
+  catch (e) {
+    if (/HTTP 403/.test(String(e))) { log("riftbound: blocked for GitHub (403) – load it in the admin: All card sources → Load Riftbound"); return { sets: 0, cards: 0, prices: 0 }; }
+    throw e;
+  }
   log(`riftbound: ${sets.length} sets`);
   let cards = 0;
   for (const s of sets) {

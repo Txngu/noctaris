@@ -7,7 +7,7 @@ import { db, getJson, pool, numberSort, upsertSet, upsertCards, upsertPrices, nu
 const API = "https://db.ygoprodeck.com/api/v7";
 const BUCKET = "card-images";
 
-export function mapSet(s) {
+export function mapSet(s, logoUrl = null) {
   return {
     game: "yugioh",
     region: "global",
@@ -18,7 +18,7 @@ export function mapSet(s) {
     release_date: s.tcg_date ?? null,
     card_count_official: s.num_of_cards ?? null,
     card_count_total: s.num_of_cards ?? null,
-    logo_url: null, // set_image is hosted by YGOPRODeck – not hotlinked
+    logo_url: logoUrl, // set_image of YGOPRODeck, downloaded once into our storage (never hotlinked)
   };
 }
 
@@ -85,11 +85,40 @@ async function rehostImages(cards, log) {
   return urls;
 }
 
+/** Set pictures (booster/box art) – also downloaded once into our storage. Returns set_code → public URL. */
+async function rehostSetImages(sets, log) {
+  const existing = new Set();
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await db.storage.from(BUCKET).list("yugioh/sets", { limit: 1000, offset });
+    if (error) break;
+    data.forEach((f) => existing.add(f.name));
+    if (data.length < 1000) break;
+  }
+  const file = (code) => `${String(code).replace(/[^A-Za-z0-9-]/g, "_")}.jpg`;
+  const withImage = sets.filter((s) => s.set_image && s.set_code);
+  const missing = withImage.filter((s) => !existing.has(file(s.set_code)));
+  log(`yugioh: ${existing.size} set pictures stored, ${missing.length} to download`);
+  await pool(missing, 3, async (s) => {
+    try {
+      await sleep(120);
+      const res = await fetch(s.set_image);
+      if (!res.ok) return;
+      const body = new Uint8Array(await res.arrayBuffer());
+      const { error } = await db.storage.from(BUCKET).upload(`yugioh/sets/${file(s.set_code)}`, body, { contentType: "image/jpeg", upsert: true, cacheControl: "31536000" });
+      if (!error) existing.add(file(s.set_code));
+    } catch { /* stays without logo */ }
+  });
+  const urls = new Map();
+  for (const s of withImage) if (existing.has(file(s.set_code))) urls.set(s.set_code, db.storage.from(BUCKET).getPublicUrl(`yugioh/sets/${file(s.set_code)}`).data.publicUrl);
+  return urls;
+}
+
 export async function sync(log) {
   const sets = (await getJson(`${API}/cardsets.php`)) ?? [];
   const all = (await getJson(`${API}/cardinfo.php`, { delay: 200 }))?.data ?? [];
   log(`yugioh: ${sets.length} sets, ${all.length} cards`);
   const images = await rehostImages(all, log);
+  const setImages = await rehostSetImages(sets, log);
 
   // Group printings by set name.
   const bySet = new Map();
@@ -105,7 +134,7 @@ export async function sync(log) {
   for (const s of sets) {
     const printings = bySet.get(s.set_name);
     if (!printings?.length) continue;
-    const setId = await upsertSet(mapSet(s));
+    const setId = await upsertSet(mapSet(s, setImages.get(s.set_code) ?? null));
     const ids = await upsertCards(setId, printings.map(({ card, p }) => mapCard(card, p, images.get(card.id) ?? null)));
     cards += printings.length;
     prices += await upsertPrices(
