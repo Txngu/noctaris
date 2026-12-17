@@ -1,37 +1,121 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { LuSearch, LuUser, LuHeart, LuShoppingCart, LuMenu } from "react-icons/lu";
-import { useI18n } from "../../lib/i18n";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { LuSearch, LuUser, LuHeart, LuShoppingCart, LuMenu, LuLoaderCircle } from "react-icons/lu";
+import { pick, useI18n } from "../../lib/i18n";
+import { supabase } from "../../lib/supabase";
+import { fetchSuggestions, type Suggestion } from "../../data/shop";
+import { thumbOf } from "../../lib/productImages";
+import { formatPrice } from "../../lib/format";
+import { cn } from "../../lib/cn";
 import { Link, navigate } from "../../lib/router";
 import { useStore } from "../../lib/store";
 import { Logo } from "./Logo";
 import { MobileMenu } from "./MobileMenu";
 
 function SearchBox({ className, autoFocus }: { className?: string; autoFocus?: boolean }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [res, setRes] = useState<{ term: string; items: Suggestion[]; meant: string | null } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const boxRef = useRef<HTMLFormElement>(null);
+  // ask the shop while typing (short pause first, so not every key press is a request)
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2 || !supabase) { setRes(null); return; }
+    let alive = true;
+    setLoading(true);
+    const id = window.setTimeout(() => {
+      fetchSuggestions(supabase!, term).then((r) => { if (alive) { setRes({ term, ...r }); setActive(-1); } }).catch(() => undefined).finally(() => alive && setLoading(false));
+    }, 180);
+    return () => { alive = false; window.clearTimeout(id); };
+  }, [q]);
+  useEffect(() => {
+    const close = (e: MouseEvent) => { if (!boxRef.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+  const go = (to: string) => { setOpen(false); setQ(""); navigate(to); };
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const pickItem = active >= 0 ? res?.items[active] : null;
+    if (pickItem) return go(`/produkt/${pickItem.slug}`);
     const v = q.trim();
-    if (v) navigate(`/suche?q=${encodeURIComponent(v)}`);
+    if (v) go(`/suche?q=${encodeURIComponent(v)}`);
   };
+  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    const n = res?.items.length ?? 0;
+    if (e.key === "ArrowDown" && n) { e.preventDefault(); setOpen(true); setActive((a) => (a + 1) % n); }
+    else if (e.key === "ArrowUp" && n) { e.preventDefault(); setActive((a) => (a <= 0 ? n - 1 : a - 1)); }
+    else if (e.key === "Escape") setOpen(false);
+  };
+  const show = open && q.trim().length >= 2;
   return (
-    <form role="search" onSubmit={submit} className={className}>
+    <form ref={boxRef} role="search" onSubmit={submit} className={cn("relative", className)}>
       <label className="group flex h-12 items-center rounded-[10px] border border-line bg-sunken pl-4 pr-1.5 transition focus-within:border-brand/50 focus-within:bg-surface focus-within:ring-4 focus-within:ring-brand/10">
         <span className="sr-only">{t("header.search")}</span>
         <input
           type="search"
           value={q}
           autoFocus={autoFocus}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={onKey}
           placeholder={t("header.search")}
+          role="combobox"
+          aria-expanded={show}
+          aria-autocomplete="list"
           className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:hidden"
         />
+        {loading && show && <LuLoaderCircle className="mr-1 size-4 animate-spin text-faint" />}
         <button type="submit" aria-label={t("header.search")} className="grid size-9 place-items-center rounded-lg text-ink hover:bg-line/60">
           <LuSearch className="size-5" />
         </button>
       </label>
+      {show && res && (
+        <div role="listbox" className="absolute inset-x-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-[12px] border border-line bg-surface shadow-pop">
+          {res.meant && <p className="border-b border-line px-4 py-2 text-[12.5px] text-muted">{t("search.meant")} <b className="text-ink">{res.meant}</b></p>}
+          {res.items.length === 0 ? (
+            <p className="px-4 py-3 text-[13.5px] text-muted">{t("search.noneYet", { q: res.term })}</p>
+          ) : (
+            <ul className="max-h-[60vh] overflow-auto py-1">
+              {res.items.map((p, i) => {
+                const img = thumbOf(p.images?.[0]) ?? p.images?.[0] ?? p.card_image;
+                return (
+                  <li key={p.slug} role="option" aria-selected={i === active}>
+                    <button type="button" onMouseEnter={() => setActive(i)} onClick={() => go(`/produkt/${p.slug}`)}
+                      className={cn("flex w-full items-center gap-3 px-3 py-2 text-left", i === active ? "bg-sunken" : "hover:bg-sunken")}>
+                      <span className="grid h-12 w-9 shrink-0 place-items-center overflow-hidden rounded-[4px] bg-sunken">
+                        {img ? <img src={img} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13.5px] font-semibold"><Highlight text={pick(p, "name", lang)} part={res.term} /></span>
+                        <span className="block truncate text-[12px] text-muted">{[p.set_name, p.card_number && `#${p.card_number}`].filter(Boolean).join(" · ")}</span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="block text-[13.5px] font-bold">{formatPrice(p.price_cents, lang)}</span>
+                        <span className={cn("block text-[11px] font-semibold", p.stock > 0 ? "text-ok" : "text-faint")}>{p.stock > 0 ? t("search.inStock") : t("search.soldOut")}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <button type="submit" className="block w-full border-t border-line px-4 py-2.5 text-left text-[13px] font-semibold text-link hover:bg-sunken">
+            {t("search.all", { q: res.term })} ↵
+          </button>
+        </div>
+      )}
     </form>
   );
+}
+
+/** The typed letters in bold inside a name ("Vi" → **Vi**ctini). */
+function Highlight({ text, part }: { text: string; part: string }) {
+  const i = text.toLowerCase().indexOf(part.toLowerCase());
+  if (i < 0 || !part) return <>{text}</>;
+  return <>{text.slice(0, i)}<b className="text-link">{text.slice(i, i + part.length)}</b>{text.slice(i + part.length)}</>;
 }
 
 function HeaderAction({ to, icon, label, badge }: { to: string; icon: ReactNode; label: string; badge?: number }) {

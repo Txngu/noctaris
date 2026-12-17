@@ -86,9 +86,52 @@ export async function fetchProduct(db: SupabaseClient, slug: string) {
   const p = data as ProductFull;
   const [reviews, related] = await Promise.all([
     db.from("reviews").select("id,author_name,rating,title,body,created_at").eq("product_id", p.id).eq("approved", true).order("created_at", { ascending: false }).limit(20),
-    withPictureFallback<Product[]>((f) => db.from("product_cards").select(f).eq("game", p.game).eq("kind", p.kind).neq("id", p.id).neq("status", "draft").order("sold_count", { ascending: false }).limit(10) as unknown as PromiseLike<{ data: Product[] | null; error: { message: string } | null }>),
+    fetchRecommendations(db, p),
   ]);
-  return { product: p, reviews: (reviews.data ?? []) as Review[], related: (related.data ?? []) as Product[] };
+  return { product: p, reviews: (reviews.data ?? []) as Review[], related };
+}
+
+/**
+ * "You might also like": same set → same era → similar price; for logged-in buyers also their usual price range
+ * and favourite rarities (database function recommend_products, shop32.sql). Before shop32: best sellers of the game.
+ */
+async function fetchRecommendations(db: SupabaseClient, p: Product): Promise<Product[]> {
+  const { data, error } = await db.rpc("recommend_products", { p_product: p.id, p_limit: 10 });
+  if (!error && Array.isArray(data)) {
+    const ids = (data as { product_id: string }[]).map((r) => r.product_id);
+    const list = await fetchProductsByIds(db, ids);
+    const pos = new Map(ids.map((id, i) => [id, i]));
+    return list.sort((a, b) => (pos.get(a.id) ?? 99) - (pos.get(b.id) ?? 99));
+  }
+  const old = await withPictureFallback<Product[]>((f) => db.from("product_cards").select(f).eq("game", p.game).eq("kind", p.kind).neq("id", p.id).neq("status", "draft").order("sold_count", { ascending: false }).limit(10) as unknown as PromiseLike<{ data: Product[] | null; error: { message: string } | null }>);
+  return (old.data ?? []) as Product[];
+}
+
+export type Suggestion = { slug: string; name_de: string; name_en: string | null; name_fr: string | null; set_name: string | null; card_number: string | null; price_cents: number; stock: number; kind: string; images: string[] | null; card_image: string | null };
+/**
+ * Live search while typing: up to 8 products, in stock first, names starting with the text first.
+ * Pokémon names in every language and small typos ("Victni" → Victini, "Glurak" → Charizard) via the Pokédex.
+ * `meant` = the corrected name when the typed text itself is not a name.
+ */
+export async function fetchSuggestions(db: SupabaseClient, term: string): Promise<{ items: Suggestion[]; meant: string | null }> {
+  const raw = term.replace(/[%,()*]/g, " ").trim();
+  if (raw.length < 2) return { items: [], meant: null };
+  const dex = await loadPokedex().catch(() => null);
+  const aliasTerms = serverTerms(raw, dex);
+  const alias = aliasTerms.flatMap((a) => [`name_en.ilike.%${a}%`, `name_de.ilike.%${a}%`, `name_fr.ilike.%${a}%`]).join(",");
+  const { data, error } = await db.from("product_cards")
+    .select("slug,name_de,name_en,name_fr,set_name,card_number,price_cents,stock,kind,images,card_image")
+    .neq("status", "draft").not("sku", "like", "%~dup-%")
+    .or(`name_de.ilike.%${raw}%,name_en.ilike.%${raw}%,name_fr.ilike.%${raw}%,set_name.ilike.%${raw}%${alias ? `,${alias}` : ""}`)
+    .order("stock", { ascending: false }).limit(40);
+  if (error) throw error;
+  const low = raw.toLowerCase();
+  const starts = (p: Suggestion) => [p.name_de, p.name_en, p.name_fr].some((n) => n?.toLowerCase().startsWith(low)) ? 0 : 1;
+  const items = ((data ?? []) as Suggestion[])
+    .sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0) || starts(a) - starts(b) || b.price_cents - a.price_cents)
+    .slice(0, 8);
+  const meant = aliasTerms.find((a) => !a.toLowerCase().includes(low)) ?? null;
+  return { items, meant };
 }
 
 export async function fetchProductsByIds(db: SupabaseClient, ids: string[]): Promise<Product[]> {

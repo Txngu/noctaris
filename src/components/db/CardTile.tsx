@@ -62,7 +62,8 @@ export function CardTile({
             {printings.map((f) => <FinishBadge key={f} finish={f} />)}
           </p>
         )}
-        <div className="mt-auto flex items-end justify-between gap-1.5 pt-2">
+        {/* Shop row – the same height with or without stock, so the grid stays even */}
+        <div className="mt-auto flex min-h-[44px] items-end justify-between gap-1.5 pt-2">
           <span className="min-w-0">
             {!stockReady ? (
               <span className="block h-4 w-14 animate-pulse rounded bg-sunken" />
@@ -75,37 +76,35 @@ export function CardTile({
               <span className="text-[12px] font-semibold text-faint">{t("db.notInStock")}</span>
             )}
           </span>
-          {(signedIn || (stockReady && shop)) && (
-            <span className="flex shrink-0 gap-1">
-              {/* In stock with us: orange cart = "you can buy this" (opens the card page with our offers). */}
-              {stockReady && shop && (
-                <Link to={`/karten/karte/${card.id}`} aria-label={`${t("db.buyHere")}: ${name}`} title={t("db.buyHere")}
-                  className="grid size-8 place-items-center rounded-[7px] bg-accent text-on-accent transition hover:bg-accent-hover">
-                  <LuShoppingCart className="size-[17px]" />
-                </Link>
-              )}
-              {signedIn && <>
-              <button
-                onClick={onWant}
-                aria-pressed={wanted}
-                aria-label={wanted ? t("db.unmarkWanted") : t("db.markWanted")}
-                title={wanted ? t("db.unmarkWanted") : t("db.markWanted")}
-                className="grid size-8 place-items-center rounded-[7px] text-ink transition hover:bg-sunken"
-              >
-                <LuHeart className={cn("size-[17px]", wanted && "fill-brand text-link")} />
-              </button>
-              <button
-                onClick={onAdd}
-                aria-label={`${t("db.add")}: ${name}`}
-                title={t("db.add")}
-                className="grid size-8 place-items-center rounded-[7px] bg-accent text-on-accent transition hover:bg-accent-hover active:translate-y-px"
-              >
-                <LuPlus className="size-[18px]" />
-              </button>
-              </>}
-            </span>
+          {/* In stock with us: orange cart = "you can buy this" (opens the card page with our offers). */}
+          {stockReady && shop && (
+            <Link to={`/karten/karte/${card.id}`} aria-label={`${t("db.buyHere")}: ${name}`} title={t("db.buyHere")}
+              className="grid size-9 shrink-0 place-items-center rounded-[8px] bg-accent text-on-accent transition hover:bg-accent-hover">
+              <LuShoppingCart className="size-[18px]" />
+            </Link>
           )}
         </div>
+        {/* Collection row (signed in) – clearly "my collection", never confused with buying */}
+        {signedIn && (
+          <div className="mt-2 flex gap-1 border-t border-line pt-2">
+            <button
+              onClick={onAdd}
+              aria-label={`${t("db.addToCollection")}: ${name}`}
+              className="flex h-8 min-w-0 flex-1 items-center justify-center gap-1 rounded-[7px] border border-line text-[12px] font-semibold text-ink transition hover:border-brand/50 hover:text-link active:translate-y-px"
+            >
+              <LuPlus className="size-[15px] shrink-0" /> <span className="truncate">{t("db.addToCollection")}</span>
+            </button>
+            <button
+              onClick={onWant}
+              aria-pressed={wanted}
+              aria-label={wanted ? t("db.unmarkWanted") : t("db.markWanted")}
+              title={wanted ? t("db.unmarkWanted") : t("db.markWanted")}
+              className="grid size-8 shrink-0 place-items-center rounded-[7px] border border-line text-ink transition hover:bg-sunken"
+            >
+              <LuHeart className={cn("size-[16px]", wanted && "fill-brand text-link")} />
+            </button>
+          </div>
+        )}
       </div>
     </article>
   );

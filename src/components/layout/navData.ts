@@ -10,11 +10,17 @@ export type NavItem =
 
 export const NAV: NavItem[] = [
   { label: "nav.new", to: "/neuheiten" },
-  // Games: only the game titles. Sealed products, single cards and card sets are reached from each game's page.
+  // Games: only the game titles. Each game's page leads to its sealed products, single cards and card sets.
   {
     label: "nav.games",
     to: "/spiele",
     columns: [{ title: "nav.games", to: "/spiele", links: GAMES.map((g) => ({ label: `games.${g}`, to: `/spiel/${g}` })) }],
+  },
+  // Sealed products directly in the main bar – visitors looking for boosters / boxes must see it at once.
+  {
+    label: "nav.sealed",
+    to: "/sealed",
+    columns: [{ title: "nav.sealed", to: "/sealed", links: [{ label: "nav.sealedAll", to: "/sealed" }, ...GAMES.map((g) => ({ label: `games.${g}`, to: `/spiel/${g}/sealed` }))] }],
   },
   // Plain links: the pages have their own game / language / condition filters.
   { label: "nav.singles", to: "/einzelkarten" },

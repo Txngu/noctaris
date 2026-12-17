@@ -122,11 +122,12 @@ export function GameHero({ game, productCount }: { game: TcgGame; productCount?:
               {data?.stats && data.stats.set_count > 0 && <span>{t("gameHero.inDb", { sets: data.stats.set_count.toLocaleString(lang), cards: data.stats.card_count.toLocaleString(lang) })}</span>}
             </p>
           )}
-          <ul className="mt-5 flex flex-wrap gap-2">
-            {links.map(({ to, label, icon: Icon }) => (
-              <li key={to}>
-                <Link to={to} className={cn("inline-flex h-10 items-center gap-2 rounded-[9px] px-3.5 text-[13.5px] font-semibold ring-1 transition", light ? "bg-[#2a1700]/10 ring-[#2a1700]/15 hover:bg-[#2a1700] hover:text-[#ffd75e]" : "bg-white/15 ring-white/20 backdrop-blur-sm hover:bg-white hover:text-[#14122b]")}>
-                  <Icon className="size-4" /> {label}
+          {/* The ways into this game – big and solid so nobody misses them (sealed, singles, card sets, new, pre-orders) */}
+          <ul className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {links.map(({ to, label, icon: Icon }, i) => (
+              <li key={to} className={i === 0 ? "col-span-2 sm:col-span-1" : undefined}>
+                <Link to={to} className={cn("flex h-14 items-center gap-2.5 rounded-[10px] px-4 text-[15px] font-bold shadow-[0_8px_20px_-12px_rgba(0,0,0,0.55)] transition active:scale-[0.98]", light ? "bg-[#2a1700] text-[#ffd75e] hover:bg-[#3d2300]" : "bg-white text-[#14122b] hover:bg-white/90")}>
+                  <Icon className="size-5 shrink-0" /> <span className="leading-tight">{label}</span>
                 </Link>
               </li>
             ))}
@@ -141,7 +142,7 @@ export function GameHero({ game, productCount }: { game: TcgGame; productCount?:
               const tilt = all.length === 3 ? [-10, 2, 11] : all.length === 2 ? [-6, 7] : [3];
               return (
                 <Link key={c.slug} to={`/produkt/${c.slug}`} title={c.name}
-                  className="group absolute top-1/2 aspect-[63/88] h-[86%] rounded-[4.5%/3.2%] shadow-[0_28px_50px_-16px_rgba(0,0,0,0.6)] transition-transform duration-300 hover:-translate-y-[54%] hover:rotate-0 focus-visible:outline-2"
+                  className="group absolute top-1/2 aspect-[63/88] h-[86%] rounded-[4.5%/3.2%] shadow-[0_28px_50px_-16px_rgba(0,0,0,0.6)] transition-[filter] duration-200 hover:brightness-110 focus-visible:outline-2"
                   style={{ right: `${spots[i]}%`, transform: `translateY(-50%) rotate(${tilt[i]}deg)`, zIndex: i === 1 ? 2 : 1 }}>
                   <CardImage src={c.image} alt={c.name} fit="cover" className="size-full rounded-[inherit] bg-transparent" />
                   <span className="absolute -bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-accent px-2.5 py-1 text-[12.5px] font-extrabold text-on-accent shadow-lg">
@@ -160,7 +161,7 @@ export function GameHero({ game, productCount }: { game: TcgGame; productCount?:
               to={`/karten/karte/${c.id}`}
               aria-label={localName(c, lang)}
               title={localName(c, lang)}
-              className="absolute top-1/2 aspect-[63/88] h-[92%] rounded-[4.5%/3.2%] shadow-[0_28px_50px_-16px_rgba(0,0,0,0.6)] transition-transform duration-300 hover:-translate-y-[54%] hover:rotate-0"
+              className="absolute top-1/2 aspect-[63/88] h-[92%] rounded-[4.5%/3.2%] shadow-[0_28px_50px_-16px_rgba(0,0,0,0.6)] transition-[filter] duration-200 hover:brightness-110"
               style={{ right: `${[44, 22, 0][i]}%`, transform: `translateY(-50%) rotate(${[-10, 2, 11][i]}deg)`, zIndex: i === 1 ? 2 : 1 }}
             >
               <CardImage src={c.image_large ?? c.image_small} alt="" fit="cover" className="size-full rounded-[inherit] bg-transparent" />

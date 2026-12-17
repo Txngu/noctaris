@@ -12,10 +12,20 @@ const ERAS: Record<string, string> = {
   "剣と盾": "Sword & Shield",
   "ポケモンカードゲーム スカーレット&バイオレット": "Scarlet & Violet",
   "スカーレット&バイオレット": "Scarlet & Violet",
-  "ポケモンカードゲーム MEGA": "MEGA",
+  "ポケモンカードゲーム MEGA": "Mega Evolution",
+  "MEGA": "Mega Evolution",
+  "BW": "Black & White",
+  "Original Era": "Original",
+  // Korean, Chinese, Thai, Indonesian series names → the same English era names (one entry per era in the filter)
+  "검과 방패": "Sword & Shield", "스칼렛・바이올렛": "Scarlet & Violet", "썬&문": "Sun & Moon",
+  "剑&盾": "Sword & Shield", "太阳&月亮": "Sun & Moon", "朱&紫": "Scarlet & Violet",
+  "劍＆盾": "Sword & Shield", "朱&紫系列": "Scarlet & Violet",
+  "ซอร์ด แอนด์ ชีลด์": "Sword & Shield", "สการ์เล็ต&ไวโอเล็ต": "Scarlet & Violet",
+  "Pedang & Perisai": "Sword & Shield",
 };
 
-const hasJapanese = (s: string) => /[぀-ヿ㐀-鿿＀-￯]/.test(s);
+// Japanese, Chinese, Korean or Thai letters
+const hasJapanese = (s: string) => /[぀-ヿ㐀-鿿＀-￯가-힯ᄀ-ᇿ฀-๿]/.test(s);
 
 /** "剣と盾" → "Sword & Shield"; "BW" → "BW". The Japanese original stays in the database (search, matching). */
 export function eraLabel(series: string | null | undefined): string {

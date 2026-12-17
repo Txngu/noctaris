@@ -279,7 +279,14 @@ export const isGold = (rarity: string | null | undefined) => /hyper|gold/i.test(
  * our own most expensive single cards in stock from €75 – no bulk, no gold cards.
  */
 export async function fetchHeroCards(db: SupabaseClient): Promise<{ id: number | null; to: string; src: string; alt: string }[]> {
-  const picked = (await fetchFeatured(db).catch(() => [])).filter((f) => !isGold(f.card.rarity) && (f.card.image_large || f.card.image_small));
+  // Automatic (shop32.sql): the best card we have in stock from each of the 3 newest Pokémon sets.
+  // Clicking a card opens its product page (where it can be bought). Hidden cards (admin) are skipped.
+  const auto = await db.rpc("featured_auto", { p_limit: 3 });
+  if (!auto.error && Array.isArray(auto.data) && auto.data.length) {
+    type A = { card_id: number; slug: string; name: string; image: string };
+    return (auto.data as A[]).map((a) => ({ id: a.card_id, to: `/produkt/${a.slug}`, src: a.image, alt: a.name }));
+  }
+  const picked = (await fetchFeatured(db).catch(() => [])).filter((f) => f.visible && !isGold(f.card.rarity) && (f.card.image_large || f.card.image_small));
   if (picked.length) {
     return picked.slice(0, 3).map((f) => ({ id: f.card.id, to: `/karten/karte/${f.card.id}`, src: (f.card.image_large ?? f.card.image_small)!, alt: f.card.name }));
   }
