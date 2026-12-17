@@ -1201,6 +1201,7 @@ const fr: Dict = {
     other: "Autre",
   },
   list: {
+    productsCount: "{n} produits",
     grader: "Société de gradation",
     grade: "Note",
     activeFilters: "Filtres actifs",

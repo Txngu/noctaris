@@ -12,7 +12,7 @@ import { Link, useLocation } from "../../lib/router";
 import { useStore } from "../../lib/store";
 import { formatPrice } from "../../lib/format";
 import { useQuery } from "../../data/useQuery";
-import { fetchScope } from "../../data/shop";
+import { fetchSinglesAll } from "../../data/shop";
 import { productImage, GAMES, CONDITIONS, canBuy, type Game, type Product } from "../../data/types";
 import { GAME_ART } from "../../data/art";
 import { PageHero } from "../../components/layout/PageHero";
@@ -128,8 +128,9 @@ export function Singles() {
   const { query } = useLocation();
   const spiel = query.get("spiel");
   const game = spiel && (GAMES as string[]).includes(spiel) ? (spiel as Game) : null;
-  const q = useQuery("singles-all", (db) => fetchScope(db, { kinds: ["single", "graded"] }));
-  const loaded = q.status === "ok" ? q.data : [];
+  const q = useQuery("singles-all", fetchSinglesAll);
+  // sold out = gone from the list (it stays reachable by its own link and in the search)
+  const loaded = useMemo(() => (q.status === "ok" ? q.data.filter((p) => p.stock > 0 || p.status === "preorder") : []), [q]);
   const settings = useSettings();
   const minCents = settings.singles_min_cents ?? 100;
   const [init] = useState(() => readState(query));

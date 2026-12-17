@@ -224,6 +224,7 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "code", label: "Code" },
         { key: "name_de", label: "Name" },
         { key: "confirmed", label: "Shown to customers", render: (r) => pill(r.confirmed ? "confirmed" : "draft – hidden", r.confirmed ? "ok" : "warn") },
+        { key: "images", label: "Photos", render: (r) => pill(`${(r.images as string[] | null)?.length ?? 0} photo(s)`, (r.images as string[] | null)?.length ? "ok" : "warn") },
       ],
       fields: [
         { key: "confirmed", label: "Confirmed – show on the website", type: "checkbox" },
@@ -239,7 +240,7 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "defects_de", label: "Defects that lower the grade (DE)", type: "textarea" },
         { key: "defects_fr", label: "Defects that lower the grade (FR)", type: "textarea" },
         { key: "defects_en", label: "Defects that lower the grade (EN)", type: "textarea" },
-        { key: "images", label: "Example photos", type: "images" },
+        { key: "images", label: "Example photos (your own scans/photos of a real card in this condition: 1 = front, 2 = back, 3 = corner close-up – they replace the drawn example on the website)", type: "images" },
       ],
     },
     customers: {

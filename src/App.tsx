@@ -1,3 +1,5 @@
+import { prefetch } from "./data/useQuery";
+import { fetchSinglesAll } from "./data/shop";
 import { useLocation, matchPath } from "./lib/router";
 import { TopBar } from "./components/layout/TopBar";
 import { Header } from "./components/layout/Header";
@@ -108,6 +110,14 @@ function Page() {
   const listing = listingFor(path, query, t);
   if (listing) return <Listing key={path + query.toString()} config={listing} />;
   return <Placeholder notFound />;
+}
+
+// After the first page is shown, quietly load the Single cards list in the background – opening
+// "Single cards" is then instant (also on the first visit).
+if (typeof window !== "undefined") {
+  const go = () => void prefetch("singles-all", fetchSinglesAll);
+  const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+  window.addEventListener("load", () => (idle ? idle(go, { timeout: 4000 }) : window.setTimeout(go, 2500)), { once: true });
 }
 
 export function App() {

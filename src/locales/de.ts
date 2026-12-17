@@ -1204,6 +1204,7 @@ const de = {
     other: "Sonstiges",
   },
   list: {
+    productsCount: "{n} Produkte",
     grader: "Grading-Firma",
     grade: "Note",
     activeFilters: "Aktive Filter",

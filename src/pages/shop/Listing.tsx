@@ -1,3 +1,5 @@
+import type { Game } from "../../data/types";
+import { GameTabs } from "../../components/shop/GameTabs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuArrowRight, LuSlidersHorizontal, LuX, LuFilter, LuSearch } from "react-icons/lu";
 import { useI18n, pick } from "../../lib/i18n";
@@ -37,6 +39,8 @@ export type ListingConfig = {
   sealedTypes?: boolean;
   /** Same chips for another set of product types (e.g. the Accessories page), in this order. */
   typeChips?: string[];
+  /** Game tabs under the banner (e.g. "/sealed" → /sealed?spiel=pokemon); replaces the game filter. */
+  gameTabs?: string;
 };
 
 const PER_PAGE = 24;
@@ -222,7 +226,7 @@ export function Listing({ config }: { config: ListingConfig }) {
           />
         </FilterGroup>
       )}
-      {multiGame && (
+      {multiGame && !config.gameTabs && (
         <FilterGroup title={t("list.game")}>
           <CheckList options={[...gameCounts].map(([v, n]) => ({ value: v, label: t(`games.${v}`), count: n }))} selected={games} onToggle={toggle(games, setGames)} />
         </FilterGroup>
@@ -278,6 +282,7 @@ export function Listing({ config }: { config: ListingConfig }) {
         />
       )}
       {config.legendary && <SinglesTabs active="graded" />}
+      {config.gameTabs && <GameTabs base={config.gameTabs} active={(config.scope.game as Game | undefined) ?? null} counts={!config.scope.game && q.status === "ok" ? gameCounts : undefined} />}
 
       <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr] lg:py-8">
         <aside className="hidden self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px] lg:block">{panel}</aside>

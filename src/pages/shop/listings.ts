@@ -27,6 +27,7 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
       art: g ? GAME_ART[g] : GAME_ART.pokemon,
       initialKinds: typ && (KINDS as readonly string[]).includes(typ) ? [typ] : undefined,
       sealedTypes: true,
+      gameTabs: "/sealed",
     };
   }
   let m = matchPath("/spiel/:game/sealed", path);
@@ -42,6 +43,7 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
       art: GAME_ART[game],
       bannerTo: `/neuheiten?spiel=${game}`,
       sealedTypes: true,
+      gameTabs: "/sealed",
     };
   }
   m = matchPath("/spiel/:game", path);

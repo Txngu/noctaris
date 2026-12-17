@@ -58,6 +58,7 @@ function Compare({ rows }: { rows: Row[] }) {
   const [lv, setLv] = useState<WearLevel>("EX");
   const row = rows.find((r) => r.code === lv);
   const photos = row?.images ?? [];
+  const nmPhotos = rows.find((r) => r.code === "NM")?.images ?? [];
   return (
     <section aria-labelledby="cmp-title" className="mb-8 rounded-tile border border-line bg-surface p-5 shadow-tile md:p-6">
       <h2 id="cmp-title" className="text-[20px] font-extrabold tracking-tight">{t("cond.compareTitle")}</h2>
@@ -69,26 +70,27 @@ function Compare({ rows }: { rows: Row[] }) {
           </button>
         ))}
       </div>
+      {/* Real photos (admin uploads) come first; the drawing is only shown while there is no photo yet. */}
       <div className="mt-5 grid items-start gap-6 md:grid-cols-[1fr_1fr_1.1fr]">
         <figure className="text-center">
-          <WearCard level="NM" className="mx-auto w-full max-w-[210px] drop-shadow-[0_12px_20px_rgba(20,10,60,0.25)]" />
+          {nmPhotos[0] ? <Photo src={nmPhotos[0]} alt={`NM – ${t("cond.example")}`} /> : <WearCard level="NM" className="mx-auto w-full max-w-[210px] drop-shadow-[0_12px_20px_rgba(20,10,60,0.25)]" />}
           <figcaption className="mt-2 text-[13px] font-semibold text-muted">NM · {t("cond.reference")}</figcaption>
         </figure>
         <figure className="text-center">
-          <WearCard key={lv} level={lv} className="anim-pop mx-auto w-full max-w-[210px] drop-shadow-[0_12px_20px_rgba(20,10,60,0.25)]" />
+          {photos[0] ? <Photo key={lv} src={photos[0]} alt={`${lv} – ${t("cond.example")}`} /> : <WearCard key={lv} level={lv} className="anim-pop mx-auto w-full max-w-[210px] drop-shadow-[0_12px_20px_rgba(20,10,60,0.25)]" />}
           <figcaption className="mt-2 text-[13px] font-bold">{lv}{row ? ` · ${pick(row, "name", lang)}` : ""}</figcaption>
         </figure>
         <div>
           <p className="text-[13px] font-bold">{t("cond.cornerZoom")}</p>
           <div className="mt-2 grid grid-cols-2 gap-3">
-            <figure><WearCard level="NM" zoom="corner" className="w-full rounded-[10px] border border-line" /><figcaption className="mt-1 text-center text-[12px] text-muted">NM</figcaption></figure>
-            <figure><WearCard key={lv} level={lv} zoom="corner" className="w-full rounded-[10px] border border-line" /><figcaption className="mt-1 text-center text-[12px] font-bold">{lv}</figcaption></figure>
+            <figure>{nmPhotos[0] ? <Corner src={nmPhotos[2] ?? nmPhotos[0]} zoomed={!nmPhotos[2]} /> : <WearCard level="NM" zoom="corner" className="w-full rounded-[10px] border border-line" />}<figcaption className="mt-1 text-center text-[12px] text-muted">NM</figcaption></figure>
+            <figure>{photos[0] ? <Corner key={lv} src={photos[2] ?? photos[0]} zoomed={!photos[2]} /> : <WearCard key={lv} level={lv} zoom="corner" className="w-full rounded-[10px] border border-line" />}<figcaption className="mt-1 text-center text-[12px] font-bold">{lv}</figcaption></figure>
           </div>
           <p className="mt-3 rounded-[10px] bg-sunken/70 p-3 text-[13.5px] leading-snug">{t(`cond.visual_${lv}`)}</p>
           {row && pick(row, "summary", lang) && <p className="mt-2 text-[13.5px] text-muted">{pick(row, "summary", lang)}</p>}
         </div>
       </div>
-      {photos.length > 0 && (
+      {photos.length > 1 && (
         <div className="mt-5">
           <p className="text-[13px] font-bold">{t("cond.realPhotos", { c: lv })}</p>
           <ul className="mt-2 flex gap-3 overflow-x-auto no-scrollbar">
@@ -96,8 +98,25 @@ function Compare({ rows }: { rows: Row[] }) {
           </ul>
         </div>
       )}
-      <p className="mt-4 text-[12px] text-faint">{t("cond.illustrationNote")}</p>
+      {!photos.length && <p className="mt-4 text-[12px] text-faint">{t("cond.illustrationNote")}</p>}
     </section>
+  );
+}
+
+/** A real card photo, card-shaped, sharp, click = full size. */
+function Photo({ src, alt }: { src: string; alt: string }) {
+  return (
+    <a href={src} target="_blank" rel="noreferrer" className="mx-auto block w-full max-w-[210px]">
+      <CardImage src={src} alt={alt} fit="cover" className="aspect-[63/88] rounded-[4.5%/3.2%] shadow-[0_12px_20px_-8px_rgba(20,10,60,0.35)]" />
+    </a>
+  );
+}
+/** Corner close-up: the 3rd photo, or the top-left corner of the front photo enlarged. */
+function Corner({ src, zoomed }: { src: string; zoomed: boolean }) {
+  return (
+    <span className="block aspect-square w-full overflow-hidden rounded-[10px] border border-line bg-sunken">
+      <img src={src} alt="" loading="lazy" className={zoomed ? "h-[300%] w-[300%] max-w-none object-cover object-left-top" : "h-full w-full object-cover"} />
+    </span>
   );
 }
 
