@@ -6,7 +6,10 @@ import "@fontsource/plus-jakarta-sans/600.css";
 import "@fontsource/plus-jakarta-sans/700.css";
 import "@fontsource/plus-jakarta-sans/800.css";
 import "./styles/index.css";
-import { App } from "./App";
+import { App, reloadForNewVersion } from "./App";
+
+// a file of an older version is gone (new upload) → load the new version once
+window.addEventListener("vite:preloadError", (e) => { e.preventDefault(); reloadForNewVersion(); });
 import { RouterProvider } from "./lib/router";
 import { I18nProvider } from "./lib/i18n";
 import { ThemeProvider } from "./lib/theme";

@@ -36,7 +36,19 @@ import { usePokedex } from "./data/pokedex";
 import { lazy, Suspense } from "react";
 // Pages most visitors never open (admin, binders, card database, account …) load only when needed,
 // so the shop's first page downloads far less JavaScript.
-const lz = <K extends string>(load: () => Promise<Record<K, any>>, k: K) => lazy(() => load().then((m) => ({ default: m[k] }))); // eslint-disable-line @typescript-eslint/no-explicit-any
+// After a new version is uploaded, an open tab may ask for page files that no longer exist (404).
+// Then: try once more, and if it still fails load the new version of the site once (no endless reloading).
+const lz = <K extends string>(load: () => Promise<Record<K, any>>, k: K) => // eslint-disable-line @typescript-eslint/no-explicit-any
+  lazy(() => load().catch(() => new Promise((ok) => setTimeout(ok, 400)).then(load)).catch((e) => { reloadForNewVersion(); throw e; }).then((m) => ({ default: m[k] })));
+export function reloadForNewVersion() {
+  try {
+    const last = Number(sessionStorage.getItem("nx-reloaded") ?? 0);
+    if (Date.now() - last < 60_000) return; // reloaded a minute ago – don't loop
+    sessionStorage.setItem("nx-reloaded", String(Date.now()));
+  } catch { /* private mode */ }
+  // GitHub Pages may keep the old start page for ~10 minutes – a fresh address skips that copy
+  location.replace(`${location.pathname}?v=${Date.now()}${location.hash}`);
+}
 const Support = lz(() => import("./pages/Support"), "Support");
 const Account = lz(() => import("./pages/Account"), "Account");
 const DbHome = lz(() => import("./pages/db/DbHome"), "DbHome");

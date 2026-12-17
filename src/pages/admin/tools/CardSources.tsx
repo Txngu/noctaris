@@ -3,7 +3,7 @@ import { LuCheck, LuLoaderCircle, LuRefreshCw, LuX } from "react-icons/lu";
 import { supabase } from "../../../lib/supabase";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
-import { CC_API, ccImage, discover, fillMissingPictures, fillSet } from "../../../shared/cardcorpus.mjs";
+import { CC_API, ccImage, discover, fillMissingLogos, fillMissingPictures, fillSet } from "../../../shared/cardcorpus.mjs";
 
 // All Pokémon card sources on one page: PokéWallet (1st), CardCorpus (2nd), TCGdex (3rd).
 // None of them talks to another – each only maps into OUR card database (set_xref / card_xref / pw_cards),
@@ -66,7 +66,7 @@ export function CardSources() {
   useEffect(() => { void load(); getJson(`${CC_API}/index.json`).then(setManifest).catch(() => setManifest(null)); }, [load]);
 
   const cc = sources?.find((s) => s.id === "cardcorpus");
-  const newSets = useMemo(() => cands.filter((c) => c.kind === "set" && c.status === "pending" && (!lang || c.payload.language === lang) && (show !== "needed" || (c.payload.used_by_products ?? 0) > 0))
+  const newSets = useMemo(() => cands.filter((c) => c.kind === "set" && ["pending", "approved"].includes(c.status) && (!lang || c.payload.language === lang) && (show !== "needed" || (c.payload.used_by_products ?? 0) > 0))
     .sort((a, b) => (b.payload.used_by_products ?? 0) - (a.payload.used_by_products ?? 0) || String(b.payload.release_date ?? "").localeCompare(String(a.payload.release_date ?? ""))), [cands, lang, show]);
   const gaps = useMemo(() => cands.filter((c) => c.kind === "cards" && c.status === "pending" && (!lang || c.payload.language === lang)).sort((a, b) => (b.payload.missing ?? 0) - (a.payload.missing ?? 0)), [cands, lang]);
   const ccStats = (cat: string) => manifest?.catalogs.find((x) => x.id === cat);
@@ -122,11 +122,30 @@ export function CardSources() {
     } catch (e) { setErr(NEED_SQL((e as Error).message)); } finally { setBusy(""); void load(); }
   };
   const approveSet = async (c: Cand) => {
-    if (!supabase) return;
     const p = c.payload;
     if (!confirm(`Add the set “${p.name}” (${p.code ?? "no code"}, ${LANG_LABEL[p.language] ?? p.language}, ${p.cards ?? "?"} cards) to the card database?`)) return;
     setBusy(`set${c.id}`); setErr("");
-    try {
+    try { const note = await addSet(c); setMsg(`Set added: ${note}`); window.dispatchEvent(new Event("catalog-cards-added")); }
+    catch (e) { setErr(NEED_SQL((e as Error).message)); } finally { setBusy(""); void load(); }
+  };
+  // all new sets your products need, in one go
+  const approveNeeded = async () => {
+    const list = cands.filter((c) => c.kind === "set" && ["pending", "approved"].includes(c.status) && (c.payload.used_by_products ?? 0) > 0);
+    if (!list.length || !confirm(`Add the ${list.length} new sets your products need (with their cards and pictures)? Nothing existing is changed.`)) return;
+    setBusy("needed"); setErr("");
+    let ok = 0; const failed: string[] = [];
+    for (const [i, c] of list.entries()) {
+      setMsg(`Adding set ${i + 1} / ${list.length}: ${c.payload.name} …`);
+      try { await addSet(c); ok++; } catch (e) { failed.push(`${c.payload.name}: ${(e as Error).message}`); }
+    }
+    setMsg(`${ok} sets added.${failed.length ? ` Failed: ${failed.join("; ")}` : ""} Unlinked products are checked again automatically.`);
+    window.dispatchEvent(new Event("catalog-cards-added"));
+    setBusy(""); void load();
+  };
+  const addSet = async (c: Cand): Promise<string> => {
+    if (!supabase) return "";
+    const p = c.payload;
+    {
       const { data: sid, error } = await supabase.rpc("catalog_create_set", { p: {
         provider: "cardcorpus", external_id: c.external_id, code: p.code, lang: p.lang, region: p.region, name: p.lang === "en" ? p.name : p.local_name || p.name,
         names: { en: p.name }, series: p.series, release_date: p.release_date, printed_total: p.printed_total, cards: p.cards,
@@ -137,18 +156,18 @@ export function CardSources() {
       const { data: set } = await supabase.from("tcg_sets").select("id,game,lang,region,external_id,code,name,name_noctaris,names,release_date,card_count_total").eq("id", sid).maybeSingle();
       const r = await fillSet({ db: supabase, set, getJson, useImages: !!cc?.use_images });
       await supabase.from("catalog_candidates").update({ status: "done", note: r.note }).eq("id", c.id);
-      setMsg(`Set added: ${r.note}`);
-      window.dispatchEvent(new Event("catalog-cards-added"));
-    } catch (e) { setErr(NEED_SQL((e as Error).message)); } finally { setBusy(""); void load(); }
+      return r.note;
+    }
   };
   // Only cards WITHOUT a picture get the CardCorpus picture of exactly that card. Existing pictures are never changed.
   const fillPictures = async () => {
     if (!supabase) return;
-    if (!confirm(`Add CardCorpus pictures to the cards that have no picture (${fmt(stats.no_img)} cards)? Cards that already have a picture are not changed.`)) return;
+    if (!confirm(`Add CardCorpus pictures to the ${fmt(stats.no_img)} cards without picture and logos/symbols to the sets without one? Existing pictures and logos are not changed.`)) return;
     setBusy("pics"); setErr("");
     try {
       const r = await fillMissingPictures({ db: supabase, getJson, onProgress: (a, b, n) => setMsg(`Pictures: set ${a} / ${b} – ${n} …`) });
-      setMsg(`${r.filled} of ${r.cards} cards without picture now have one. Not possible: ${r.noSet} (set not in CardCorpus), ${r.noCard} (card not in CardCorpus), ${r.noPicture} (CardCorpus has no picture yet), ${r.disagree} (different Pokémon – not changed).`);
+      const l = await fillMissingLogos({ db: supabase, getJson, onProgress: (a, b, n) => setMsg(`Set logos: ${a} / ${b} – ${n} …`) });
+      setMsg(`${r.filled} of ${r.cards} cards without picture now have one (not possible: ${r.noSet} set not in CardCorpus, ${r.noCard} card not in CardCorpus, ${r.noPicture} no picture there yet, ${r.disagree} different Pokémon – not changed). Sets: ${l.logos} logos and ${l.symbols} symbols added.`);
       await supabase.from("catalog_sources").update({ last_run_at: new Date().toISOString(), last_note: `Pictures: ${r.filled} of ${r.cards} cards without picture filled` }).eq("id", "cardcorpus");
       void load();
     } catch (e) { setErr(NEED_SQL((e as Error).message)); } finally { setBusy(""); }
@@ -204,7 +223,7 @@ export function CardSources() {
         <label className="mt-2 flex items-start gap-2 text-[13px]"><input type="checkbox" checked={!!cc?.use_images} onChange={(e) => void setOpt("use_images", e.target.checked)} className="mt-0.5" /><span><b>Use CardCorpus card pictures and set logos in the shop.</b> Off = cards are added without picture (your own photos and other sources still work). The licence covers data only – picture rights are not verified.</span></label>
         <p className="mt-2 text-[12px] text-muted">Credit shown in the footer: “Card data from CardCorpus (cardcorpus.com), CC BY 4.0” and “TCGdex (MIT)”.</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button disabled={!!busy} onClick={() => void fillPictures()} className={button({ size: "sm" })}>{busy === "pics" ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuCheck className="size-4" />} Add pictures to cards without picture</button>
+          <button disabled={!!busy} onClick={() => void fillPictures()} className={button({ size: "sm" })}>{busy === "pics" ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuCheck className="size-4" />} Add missing pictures and set logos</button>
           <button disabled={!!busy} onClick={() => void runCompare()} className={button({ variant: "outline", size: "sm" })}>{busy === "compare" ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuRefreshCw className="size-4" />} Compare with CardCorpus now</button>
           <select value={lang} onChange={(e) => setLang(e.target.value)} className="rounded-[8px] border border-line bg-surface px-2 py-1 text-[13px]"><option value="">All languages</option>{Object.entries(LANG_LABEL).map(([k, v]) => <option key={k} value={k}>{v}{ccStats(k) ? ` (${ccStats(k)!.setCount} sets)` : ""}</option>)}</select>
         </div>
@@ -230,6 +249,9 @@ export function CardSources() {
       <section>
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-bold">New sets found ({newSets.length})</h3>
+          {cands.some((c) => c.kind === "set" && ["pending", "approved"].includes(c.status) && (c.payload.used_by_products ?? 0) > 0) && (
+            <button disabled={!!busy} onClick={() => void approveNeeded()} className={button({ size: "sm" })}>{busy === "needed" ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuCheck className="size-4" />} Add all sets my products need ({cands.filter((c) => c.kind === "set" && ["pending", "approved"].includes(c.status) && (c.payload.used_by_products ?? 0) > 0).length})</button>
+          )}
           <select value={show} onChange={(e) => setShow(e.target.value as typeof show)} className="rounded-[8px] border border-line bg-surface px-2 py-1 text-[13px]"><option value="needed">Only sets your products need</option><option value="all">All new sets</option></select>
         </div>
         <p className="text-[12px] text-muted">Each language is its own physical release. Translations and duplicates are not listed twice; Pokémon TCG Pocket is never listed. Nothing is added before you click “Add set”.</p>

@@ -22,6 +22,8 @@ export const productFits = (lang, productLang) => (PRODUCT_LANGS[lang] ?? [lang]
 export const isPocket = (s) => /pocket/i.test(`${s.name ?? ""} ${s.englishName ?? ""} ${s.type ?? ""}`);
 
 const listCache = new Map();
+// short pause between database batches so the shop stays fast for customers while the admin imports
+const breathe = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 /** All sets of one CardCorpus catalogue (one request, cached). */
 export async function ccSets(catalog, getJson) {
   if (!listCache.has(catalog)) listCache.set(catalog, getJson(`${CC_API}/sets/${catalog}.json`).then((d) => d?.sets ?? []));
@@ -30,8 +32,13 @@ export async function ccSets(catalog, getJson) {
 
 /** Their set for our set: same language, same printed code; else same English name + same release date. */
 export function matchSet(our, list) {
+  // exact code first ("M-P" is Mega Evolution Promos, "MP" is Miscellaneous Promos – never mix them up)
+  const exact = new Set([our.external_id, our.code].filter(Boolean).map((c) => String(c).trim().toLowerCase()));
+  const ex = list.filter((s) => !isPocket(s) && [s.code, s.printedCode].some((c) => c && exact.has(String(c).trim().toLowerCase())));
+  if (ex.length) return ex.length > 1 && our.release_date ? ex.find((s) => s.released?.date === our.release_date) ?? ex[0] : ex[0];
   const codes = new Set([norm(our.external_id), norm(our.code)].filter(Boolean));
   let hit = list.filter((s) => !isPocket(s) && [s.code, s.printedCode].some((c) => c && codes.has(norm(c))));
+  if (hit.length > 1) hit = []; // ambiguous without the exact code → not by code
   if (hit.length > 1 && our.release_date) hit = hit.filter((s) => s.released?.date === our.release_date).concat(hit).slice(0, 1);
   if (hit.length) return hit[0];
   const names = [our.name, our.name_noctaris, our.names?.en].filter(Boolean).map(fold);
@@ -41,7 +48,7 @@ export function matchSet(our, list) {
 /** One CardCorpus card → a row for catalog_add_cards (pictures only if you allowed them). */
 export function cardRow(set, c, useImages) {
   const img = c.picture?.front?.image ?? null;
-  const number = c.number?.short ?? c.id;
+  const number = c.number?.short;
   const lang = LANG_OF[set.catalog] ?? set.language;
   return {
     external_id: `${set.id}/${c.id}`,
@@ -66,11 +73,14 @@ export async function fillSet({ db, set, getJson, useImages }) {
   const catalog = CATALOG[set.lang];
   if (set.game !== "pokemon" || !catalog) return { ccSet: null, added: 0, missing: 0, conflicts: 0, note: "CardCorpus has no catalogue for this language" };
   const list = await ccSets(catalog, getJson);
-  const { data: fixed } = await db.from("set_xref").select("external_id").eq("provider", "cardcorpus").eq("set_id", set.id).limit(1);
-  const meta = fixed?.[0] ? list.find((s) => s.id === fixed[0].external_id) : matchSet(set, list);
+  const { data: fixed } = await db.from("set_xref").select("external_id").eq("provider", "cardcorpus").eq("set_id", set.id);
+  // several links for one set → the one whose code is exactly ours
+  const linked = (fixed ?? []).map((x) => list.find((s) => s.id === x.external_id)).filter(Boolean);
+  const meta = linked.length === 1 ? linked[0] : linked.length > 1 ? matchSet(set, linked) : matchSet(set, list);
   if (!meta) return { ccSet: null, added: 0, missing: 0, conflicts: 0, note: `CardCorpus has no ${catalog} set with code ${set.external_id}` };
   const full = await getJson(`${CC_API}/sets/${meta.id}.json`);
-  const theirs = (full?.cards ?? []).filter((c) => numberKey(c.number?.short ?? c.id));
+  // only cards with a printed collector number (cards without one cannot be matched safely)
+  const theirs = (full?.cards ?? []).filter((c) => numberKey(c.number?.short));
   const ours = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db.from("tcg_cards").select("id,number,name,names,details").eq("set_id", set.id).range(from, from + 999);
@@ -81,13 +91,13 @@ export async function fillSet({ db, set, getJson, useImages }) {
   const byKey = new Map(ours.map((c) => [numberKey(c.number), c]));
   const missing = [], conflicts = [];
   for (const c of theirs) {
-    const mine = byKey.get(numberKey(c.number?.short ?? c.id));
+    const mine = byKey.get(numberKey(c.number?.short));
     if (!mine) { missing.push(c); continue; }
     const a = new Set((mine.details?.dex_id ?? []).map(Number)), b = (c.species ?? []).map((s) => Number(s.id));
     if (a.size && b.length && !b.some((x) => a.has(x)))
       conflicts.push({ provider: "cardcorpus", set_id: set.id, number_key: numberKey(mine.number), card_id: mine.id, our_name: mine.names?.en ?? mine.name, provider_name: c.englishName ?? c.name, external_id: `${meta.id}/${c.id}` });
   }
-  await db.from("set_xref").upsert({ provider: "cardcorpus", external_id: meta.id, set_id: set.id }, { onConflict: "provider,external_id", ignoreDuplicates: true });
+  if (!linked.length) await db.from("set_xref").upsert({ provider: "cardcorpus", external_id: meta.id, set_id: set.id }, { onConflict: "provider,external_id", ignoreDuplicates: true });
   if (conflicts.length) await db.from("source_conflicts").upsert(conflicts, { onConflict: "provider,set_id,number_key", ignoreDuplicates: true });
   // the cards with a conflicting number are never touched; everything else: add what is missing, map what exists
   const skip = new Set(conflicts.map((x) => x.external_id));
@@ -97,6 +107,7 @@ export async function fillSet({ db, set, getJson, useImages }) {
     const { data, error } = await db.rpc("catalog_add_cards", { p_set: set.id, p_provider: "cardcorpus", p_cards: rows.slice(i, i + 200) });
     if (error) throw new Error(/function|does not exist/i.test(error.message) ? "Run shop27.sql first" : error.message);
     added += Number(data ?? 0);
+    await breathe();
   }
   return { ccSet: meta, added, missing: missing.length, conflicts: conflicts.length,
     note: `${meta.englishName ?? meta.name}: CardCorpus ${theirs.length} cards, ours ${ours.length} → ${added} added${conflicts.length ? `, ${conflicts.length} disagree (not changed)` : ""}` };
@@ -180,7 +191,8 @@ export async function fillMissingPictures({ db, getJson, dryRun = false, onProgr
     sets.push(...(data ?? []));
   }
   const { data: fixed } = await db.from("set_xref").select("external_id,set_id").eq("provider", "cardcorpus");
-  const fixedBy = new Map((fixed ?? []).map((x) => [x.set_id, x.external_id]));
+  const fixedBy = new Map();
+  for (const x of fixed ?? []) fixedBy.set(x.set_id, [...(fixedBy.get(x.set_id) ?? []), x.external_id]);
   let done = 0;
   for (const set of sets) {
     const mine = bySet.get(set.id) ?? [];
@@ -188,11 +200,12 @@ export async function fillMissingPictures({ db, getJson, dryRun = false, onProgr
     const catalog = CATALOG[set.lang];
     if (!catalog) { r.noSet += mine.length; continue; }
     const list = await ccSets(catalog, getJson);
-    const meta = fixedBy.has(set.id) ? list.find((s) => s.id === fixedBy.get(set.id)) : matchSet(set, list);
+    const linked = (fixedBy.get(set.id) ?? []).map((id) => list.find((s) => s.id === id)).filter(Boolean);
+    const meta = linked.length === 1 ? linked[0] : linked.length > 1 ? matchSet(set, linked) : matchSet(set, list);
     if (!meta) { r.noSet += mine.length; r.notes.push(`${set.external_id} (${set.lang}): no CardCorpus set`); continue; }
     const full = await getJson(`${CC_API}/sets/${meta.id}.json`);
     const theirs = new Map();
-    for (const c of full?.cards ?? []) { const k = numberKey(c.number?.short ?? c.id); if (k && !theirs.has(k)) theirs.set(k, c); }
+    for (const c of full?.cards ?? []) { const k = numberKey(c.number?.short); if (k && !theirs.has(k)) theirs.set(k, c); }
     const updates = [];
     for (const c of mine) {
       const cc = theirs.get(numberKey(c.number));
@@ -208,7 +221,47 @@ export async function fillMissingPictures({ db, getJson, dryRun = false, onProgr
     const { data: n, error } = await db.rpc("catalog_set_pictures", { p_provider: "cardcorpus", p_rows: updates });
     if (error) throw new Error(/function|does not exist/i.test(error.message) ? "Run supabase/shop28.sql first" : error.message);
     r.filled += Number(n ?? 0);
-    await db.from("set_xref").upsert({ provider: "cardcorpus", external_id: meta.id, set_id: set.id }, { onConflict: "provider,external_id", ignoreDuplicates: true });
+    await breathe();
+    if (!linked.length) await db.from("set_xref").upsert({ provider: "cardcorpus", external_id: meta.id, set_id: set.id }, { onConflict: "provider,external_id", ignoreDuplicates: true });
+  }
+  return r;
+}
+
+/**
+ * Set logos and symbols: only sets WITHOUT a logo / symbol get the CardCorpus one of exactly that set.
+ * An existing logo or symbol (also your own upload) is never replaced.
+ */
+export async function fillMissingLogos({ db, getJson, onProgress = () => {} }) {
+  const sets = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("tcg_sets").select("id,game,lang,external_id,code,name,name_noctaris,names,release_date,logo_url,symbol_url").eq("game", "pokemon").or("logo_url.is.null,symbol_url.is.null").range(from, from + 999);
+    if (error) throw new Error(error.message);
+    sets.push(...(data ?? []));
+    if ((data ?? []).length < 1000) break;
+  }
+  const { data: fixed } = await db.from("set_xref").select("external_id,set_id").eq("provider", "cardcorpus");
+  const fixedBy = new Map();
+  for (const x of fixed ?? []) fixedBy.set(x.set_id, [...(fixedBy.get(x.set_id) ?? []), x.external_id]);
+  const r = { sets: sets.length, logos: 0, symbols: 0, notFound: 0 };
+  let done = 0;
+  for (const set of sets) {
+    onProgress(++done, sets.length, set.name_noctaris || set.name);
+    const catalog = CATALOG[set.lang];
+    if (!catalog) { r.notFound++; continue; }
+    const list = await ccSets(catalog, getJson);
+    const linked = (fixedBy.get(set.id) ?? []).map((id) => list.find((s) => s.id === id)).filter(Boolean);
+    const meta = linked.length === 1 ? linked[0] : linked.length > 1 ? matchSet(set, linked) : matchSet(set, list);
+    if (!meta) { r.notFound++; continue; }
+    if (!set.logo_url && meta.logo) {
+      const { data, error } = await db.from("tcg_sets").update({ logo_url: ccImage(meta.logo, 480), logo_note: "cardcorpus" }).eq("id", set.id).is("logo_url", null).select("id");
+      if (error) throw new Error(error.message);
+      if (data?.length) r.logos++;
+    }
+    if (!set.symbol_url && meta.symbol) {
+      const { data, error } = await db.from("tcg_sets").update({ symbol_url: ccImage(meta.symbol, 240) }).eq("id", set.id).is("symbol_url", null).select("id");
+      if (error) throw new Error(error.message);
+      if (data?.length) r.symbols++;
+    }
   }
   return r;
 }

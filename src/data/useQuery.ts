@@ -9,6 +9,16 @@ export type QueryState<T> =
   | { status: "ok"; data: T };
 
 const cache = new Map<string, { at: number; data: unknown }>();
+/** Requests already on their way: a second component asking the same thing waits for the same answer. */
+const inflight = new Map<string, Promise<unknown>>();
+function fetchOnce<T>(key: string, fn: () => Promise<T>, useCache: boolean): Promise<T> {
+  if (!useCache) return fn();
+  const running = inflight.get(key);
+  if (running) return running as Promise<T>;
+  const p = fn().finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
 const TTL = 60_000;
 const MAX = 150;
 /** Keeps the cache small: expired entries go, and at most MAX entries are kept (oldest first out). */
@@ -30,8 +40,9 @@ export function useQuery<T>(key: string, fn: (db: SupabaseClient) => Promise<T>,
   const useCache = opts.cache !== false;
   const [state, setState] = useState<QueryState<T>>(() => {
     if (!supabase) return { status: "offline" };
+    // also an older answer is shown at once (going back feels instant); it is refreshed in the background
     const hit = useCache ? cache.get(key) : undefined;
-    return hit && Date.now() - hit.at < TTL ? { status: "ok", data: hit.data as T } : { status: "loading" };
+    return hit ? { status: "ok", data: hit.data as T } : { status: "loading" };
   });
   const fnRef = useRef(fn);
   fnRef.current = fn;
@@ -41,14 +52,15 @@ export function useQuery<T>(key: string, fn: (db: SupabaseClient) => Promise<T>,
     const hit = useCache ? cache.get(key) : undefined;
     if (hit && Date.now() - hit.at < TTL) return setState({ status: "ok", data: hit.data as T });
     let alive = true;
-    setState({ status: "loading" });
-    fnRef
-      .current(supabase)
+    if (hit) setState({ status: "ok", data: hit.data as T }); // stale but shown – no loading flash
+    else setState({ status: "loading" });
+    fetchOnce(key, () => fnRef.current(supabase!), useCache)
       .then((data) => {
         if (useCache) remember(key, data);
         if (alive) setState({ status: "ok", data });
       })
       .catch((e: unknown) => {
+        if (alive && hit) return; // keep showing the older answer
         if (alive) setState({ status: "error", error: e instanceof Error ? e.message : String(e), retry: run });
       });
     return () => {
