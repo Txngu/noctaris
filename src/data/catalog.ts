@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Lang } from "../lib/i18n";
 
 export type TcgGame = "pokemon" | "yugioh" | "onepiece" | "magic" | "lorcana" | "digimon" | "riftbound";
-export const TCG_GAMES: TcgGame[] = ["pokemon", "yugioh", "onepiece", "magic", "lorcana", "digimon", "riftbound"];
+export const TCG_GAMES: TcgGame[] = ["pokemon", "yugioh", "onepiece", "magic", "riftbound"];
 export type Region = "eu" | "as" | "global";
 export const AS_LANGS = ["ja", "zh-tw", "zh-cn", "ko", "id", "th"] as const;
 

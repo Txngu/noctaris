@@ -28,7 +28,7 @@ const SET_FIELDS = "id,game,region,lang,external_id,code,name,name_noctaris,name
 const CARD_FIELDS = "id,set_id,number,name,names,rarity,image_small,image_large,details";
 
 /** Games that have a card database. */
-export const CATALOGUE_GAMES = ["pokemon", "onepiece", "magic", "yugioh", "lorcana", "digimon"];
+export const CATALOGUE_GAMES = ["pokemon", "onepiece", "magic", "yugioh", "riftbound"];
 
 const LANG_NAMES: Record<string, string> = { en: "English", ja: "Japanese", ko: "Korean", "zh-tw": "Chinese (Traditional)", "zh-cn": "Chinese (Simplified)", th: "Thai", id: "Indonesian" };
 export const langName = (l: string) => LANG_NAMES[l] ?? l;

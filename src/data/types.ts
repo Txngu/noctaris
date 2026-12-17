@@ -1,6 +1,7 @@
 import { thumbOf } from "../lib/productImages";
 export type Game = "pokemon" | "onepiece" | "magic" | "yugioh" | "lorcana" | "digimon" | "riftbound" | "accessories";
-export const GAMES: Game[] = ["pokemon", "onepiece", "magic", "yugioh", "lorcana", "digimon", "riftbound"];
+// Games the shop sells (Lorcana and Digimon were removed in Dec 2026 – their names stay in the types for old data).
+export const GAMES: Game[] = ["pokemon", "onepiece", "magic", "yugioh", "riftbound"];
 
 export type ProductStatus = "active" | "preorder" | "coming_soon" | "draft";
 

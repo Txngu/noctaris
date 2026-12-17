@@ -43,8 +43,9 @@ export async function fetchScope(db: SupabaseClient, s: Scope): Promise<Product[
   // Every language's name of the Pokémon meant ("Glurak" → Charizard, Glurak, Dracaufeu, リザードン) – never only the search language.
   const aliasTerms = s.search?.trim() ? serverTerms(s.search, dex) : [];
   const out: Product[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await withPictureFallback<Product[]>((fields) => {
+  // Pages of 1,000 – the first three are asked for at the same time (a whole shop arrives in one round trip),
+  // more pages only if the shop ever grows past 3,000 products.
+  const page = (from: number) => withPictureFallback<Product[]>((fields) => {
       let q = db.from("product_cards").select(fields).neq("status", "draft");
       if (s.game) q = q.eq("game", s.game);
       if (s.kinds?.length) q = q.in("kind", s.kinds);
@@ -57,11 +58,18 @@ export async function fetchScope(db: SupabaseClient, s: Scope): Promise<Product[
         const alias = aliasTerms.flatMap((a) => [`name_en.ilike.%${a}%`, `name_de.ilike.%${a}%`, `name_fr.ilike.%${a}%`]).join(",");
         q = q.or(`name_de.ilike.%${term}%,name_en.ilike.%${term}%,name_fr.ilike.%${term}%,set_name.ilike.%${term}%${alias ? `,${alias}` : ""}`);
       }
-      return q.order("created_at", { ascending: false }).range(from, from + 999) as unknown as PromiseLike<{ data: Product[] | null; error: { message: string } | null }>;
+      return q.order("created_at", { ascending: false }).order("id").range(from, from + 999) as unknown as PromiseLike<{ data: Product[] | null; error: { message: string } | null }>;
     });
-    if (error) throw error;
-    out.push(...(data ?? []));
-    if ((data ?? []).length < 1000) break;
+  const PARALLEL = s.search ? 1 : 3;
+  for (let from = 0; ; from += PARALLEL * 1000) {
+    const res = await Promise.all(Array.from({ length: PARALLEL }, (_, i) => page(from + i * 1000)));
+    let full = true;
+    for (const { data, error } of res) {
+      if (error) throw error;
+      out.push(...(data ?? []));
+      if ((data ?? []).length < 1000) { full = false; break; }
+    }
+    if (!full) break;
   }
   // The database search is a rough pre-selection; keep only real matches (whole Pokémon names, so "Mewtu" ≠ "Mew").
   if (aliasTerms.length && s.search) {
