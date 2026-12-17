@@ -13,6 +13,7 @@ import { LuBoxes, LuFileSpreadsheet, LuImageOff, LuMailCheck, LuClipboardCheck, 
 import { MissingImages } from "./tools/MissingImages";
 import { SetImages } from "./tools/SetImages";
 import { Featured } from "./tools/Featured";
+import { Packing } from "./tools/Packing";
 import { RestockMails } from "./tools/RestockMails";
 import { Attention, AttentionBanner, LEGACY_CONDITIONS, useAttentionCount } from "./tools/Attention";
 import { LuTriangleAlert, LuImage, LuImages, LuSparkle, LuLibrary } from "react-icons/lu";
@@ -36,6 +37,7 @@ const PAGES = {
   images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },
   setimages: { icon: LuImage, title: "Missing set logos", el: () => <SetImages /> },
   featured: { icon: LuSparkle, title: "Featured cards", el: () => <Featured /> },
+  packing: { icon: LuClipboardCheck, title: "To pack", el: () => <Packing /> },
   restock: { icon: LuMailCheck, title: "Restock e-mails", el: () => <RestockMails /> },
 };
 import { useI18n } from "../../lib/i18n";
@@ -593,7 +595,7 @@ export function Admin() {
 
 /** Sidebar in groups – the open group is the one of the current page; the others fold away (remembered per browser). */
 const NAV_GROUPS: { id: string; title: string; keys: string[] }[] = [
-  { id: "shop", title: "Shop & orders", keys: ["orders", "products", "inventory", "setstock", "import", "discounts", "shipping", "featured"] },
+  { id: "shop", title: "Shop & orders", keys: ["packing", "orders", "products", "inventory", "setstock", "import", "discounts", "shipping", "featured"] },
   { id: "cards", title: "Cards & pictures", keys: ["attention", "linking", "images", "setimages", "pictures", "pokewallet", "conditions"] },
   { id: "customers", title: "Customers", keys: ["customers", "messages", "tickets", "reviews", "restock", "newsletter"] },
   { id: "content", title: "Events & content", keys: ["events", "conventions", "locations", "pages", "settings"] },

@@ -1,3 +1,4 @@
+import { useLocation } from "../../lib/router";
 import { useMemo, useState } from "react";
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
@@ -33,7 +34,9 @@ export function SetPage({ id }: { id: number }) {
   const ids = useMemo(() => cards.map((c) => c.id), [cards]);
   const my = useMyCards(ids);
   const shop = useShopStock(ids);
-  const [stockF, setStockF] = useState<StockF>("all");
+  // opened from "Cards in stock" in the set list → show only what we have in stock (can be switched back)
+  const { query } = useLocation();
+  const [stockF, setStockF] = useState<StockF>(() => (query.get("lager") === "1" ? "in" : "all"));
   // Sorting by price = our own selling price (cheapest copy in stock), never market data.
   const price = (c: TcgCard) => shop.stock.get(c.id)?.minCents ?? null;
 

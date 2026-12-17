@@ -421,24 +421,47 @@ export function Cart() {
 export function OrderResult({ ok, orderNo }: { ok: boolean; orderNo?: string | null }) {
   const { t } = useI18n();
   const { clearCart } = useStore();
+  // Never trust the address bar: ask the shop whether Stripe really confirmed THIS payment.
+  const session = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("session_id");
+  const [state, setState] = useState<{ status: string; number: number | null; test: boolean } | null>(null);
   useEffect(() => {
-    if (ok) {
+    if (!ok || !session || !supabase) return;
+    let alive = true, tries = 0;
+    const ask = async () => {
+      const { data, error } = await supabase!.rpc("order_check", { p_session: session });
+      const row = Array.isArray(data) ? (data[0] as { number: number; status: string; test_mode: boolean } | undefined) : undefined;
+      if (!alive) return;
+      if (error) { setState({ status: "unknown", number: null, test: false }); return; } // before shop33.sql
+      setState({ status: row?.status ?? "missing", number: row?.number ?? null, test: !!row?.test_mode });
+      // Stripe usually confirms within seconds – keep asking for up to ~1 minute
+      if ((row?.status ?? "pending") === "pending" && ++tries < 20) window.setTimeout(ask, 3000);
+    };
+    void ask();
+    return () => { alive = false; };
+  }, [ok, session]);
+  const paid = ok && (state?.status === "paid" || state?.status === "shipped" || state?.status === "unknown");
+  const waiting = ok && session && (!state || state.status === "pending");
+  const failed = !ok || !session || (state && ["cancelled", "refunded", "missing"].includes(state.status));
+  useEffect(() => {
+    if (paid) {
       clearCart();
       try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ok]);
+  }, [paid]);
   return (
     <div className="container-x py-10">
-      <Steps step={ok ? 4 : 3} />
+      <Steps step={paid ? 4 : 3} />
       <div className="mx-auto mt-10 max-w-lg rounded-tile border border-line bg-surface p-8 text-center shadow-tile">
-        <span className={cn("mx-auto grid size-14 place-items-center rounded-full", ok ? "bg-ok/15 text-ok" : "bg-tint text-tint-ink")}>
-          {ok ? <LuCircleCheck className="size-8" /> : <LuShoppingCart className="size-7" />}
+        <span className={cn("mx-auto grid size-14 place-items-center rounded-full", paid ? "bg-ok/15 text-ok" : "bg-tint text-tint-ink")}>
+          {paid ? <LuCircleCheck className="size-8" /> : waiting ? <LuLoaderCircle className="size-7 animate-spin" /> : <LuShoppingCart className="size-7" />}
         </span>
-        <h1 className="mt-4 text-[26px] font-extrabold tracking-tight">{ok ? t("cart.thanksTitle") : t("cart.cancelTitle")}</h1>
-        <p className="mt-2 text-muted">{ok ? t("cart.thanksText") : t("cart.cancelText")}</p>
-        {ok && orderNo && <p className="mt-4 text-[15px]">{t("cart.orderNo")}: <b>#{orderNo}</b></p>}
-        <ButtonLink to={ok ? "/" : "/warenkorb"} className="mt-6">{ok ? t("page.home") : t("cart.toCart")}</ButtonLink>
+        <h1 className="mt-4 text-[26px] font-extrabold tracking-tight">{paid ? t("cart.thanksTitle") : waiting ? t("cart.checkingTitle") : t("cart.cancelTitle")}</h1>
+        <p className="mt-2 text-muted">{paid ? t("cart.thanksText") : waiting ? t("cart.checkingText") : t("cart.cancelText")}</p>
+        {paid && state?.test && <p className="mt-3 rounded-[8px] bg-sale/10 px-3 py-2 text-[13px] font-semibold text-sale">{t("cart.testPayment")}</p>}
+        {paid && (state?.number ?? orderNo) && <p className="mt-4 text-[15px]">{t("cart.orderNo")}: <b>#{state?.number ?? orderNo}</b></p>}
+        {!waiting && <ButtonLink to={paid ? "/" : "/warenkorb"} className="mt-6">{paid ? t("page.home") : t("cart.toCart")}</ButtonLink>}
+        {failed && ok && <p className="mt-3 text-[12.5px] text-faint">{t("cart.notConfirmed")}</p>}
       </div>
     </div>
   );

@@ -230,11 +230,14 @@ export function Singles() {
     (skip === "cond" || !conds.length || conds.includes(p.condition ?? "")) &&
     (skip === "rar" || !rars.length || rars.includes(p.rarity ?? "")) &&
     (!priceOn || (p.price_cents >= price[0] * 100 && p.price_cents <= price[1] * 100));
+  // Every option stays in the list (count 0 = greyed), in a fixed order – the filter panel no longer jumps
+  // when a price or another filter changes.
   const counts = (skip: string, key: (p: Product) => string | null | undefined) => {
     const m = new Map<string, number>();
-    inGame.forEach((p) => { const k = key(p); if (k && pass(p, skip)) m.set(k, (m.get(k) ?? 0) + 1); });
+    inGame.forEach((p) => { const k = key(p); if (k) m.set(k, (m.get(k) ?? 0) + (pass(p, skip) ? 1 : 0)); });
     return m;
   };
+  const rarTotal = useMemo(() => { const m = new Map<string, number>(); inGame.forEach((p) => p.rarity && m.set(p.rarity, (m.get(p.rarity) ?? 0) + 1)); return m; }, [inGame]);
   const setCounts = counts("set", (p) => p.set_name);
   const langCounts = counts("lang", (p) => p.card_language);
   const condCounts = counts("cond", (p) => p.condition);
@@ -285,16 +288,17 @@ export function Singles() {
             <LuSearch className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
           </label>
           <div className={cn(!filtersOpen && "hidden lg:block")}>
+          {/* Price right under the search – no scrolling to the bottom (owner, 17 Dec 2026) */}
+          {inGame.length > 0 && <FilterGroup title={t("list.price")}><PriceRange min={0} max={maxPrice} value={price} onChange={setPrice} /></FilterGroup>}
           {langCounts.size > 0 && <FilterGroup title={t("singles.language")}><CheckList options={[...langCounts].map(([v, n]) => ({ value: v, label: `${langCode(v)} – ${langLabel(langKey(v), lang)}`, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} /></FilterGroup>}
           {condCounts.size > 0 && <FilterGroup title={t("singles.condition")}><Link to="/zustaende" className="mb-2 block text-[12.5px] font-semibold text-link hover:underline">{t("cond.howWeGrade")}</Link><CheckList options={[...condCounts].sort(condOrder).map(([v, n]) => ({ value: v, label: t(`condName.${v}`) !== `condName.${v}` ? `${v} – ${t(`condName.${v}`)}` : v, count: n }))} selected={conds} onToggle={toggle(conds, setConds)} /></FilterGroup>}
           <FilterGroup title={t("list.set")}>
             <Select label={t("singles.chooseSet")} value={setFilter} onChange={setSetFilter}>
               <option value="">{t("singles.chooseSet")}</option>
-              {[...setCounts].sort((a, b) => a[0].localeCompare(b[0])).map(([s, n]) => <option key={s} value={s}>{s} ({n})</option>)}
+              {[...setCounts].filter(([s, n]) => n > 0 || s === setFilter).sort((a, b) => a[0].localeCompare(b[0])).map(([s, n]) => <option key={s} value={s}>{s} ({n})</option>)}
             </Select>
           </FilterGroup>
-          {rarCounts.size > 0 && <FilterGroup title={t("singles.rarity")}><CheckList options={[...rarCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={rars} onToggle={toggle(rars, setRars)} initial={5} /></FilterGroup>}
-          {inGame.length > 0 && <FilterGroup title={t("list.price")}><PriceRange min={0} max={maxPrice} value={price} onChange={setPrice} /></FilterGroup>}
+          {rarCounts.size > 0 && <FilterGroup title={t("singles.rarity")}><CheckList options={[...rarCounts].sort((a, b) => (rarTotal.get(b[0]) ?? 0) - (rarTotal.get(a[0]) ?? 0)).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={rars} onToggle={toggle(rars, setRars)} initial={5} /></FilterGroup>}
           {/* Bulk switch at the very bottom of the filters (owner, 7 Dec 2026) */}
           {cheapCount > 0 && (
             <label className="mt-5 flex cursor-pointer items-start gap-2.5 rounded-[10px] bg-sunken/70 p-3 text-[13px]">

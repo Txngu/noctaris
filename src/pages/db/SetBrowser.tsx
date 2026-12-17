@@ -1,3 +1,4 @@
+import { eraLabel } from "../../data/jpEras";
 import { fetchStockedSets } from "../../data/shop";
 import { useMemo, useState } from "react";
 import { LuGlobe, LuMapPin } from "react-icons/lu";
@@ -70,7 +71,7 @@ function SetArt({ set }: { set: TcgSet }) {
 }
 
 /** Set tile (layout inspired by collector sites): name in the site language on top, original logo, date + progress. */
-function SetTile({ set, owned, inStock }: { set: TcgSet; owned?: number; inStock?: number }) {
+function SetTile({ set, owned, inStock, onlyStock }: { set: TcgSet; owned?: number; inStock?: number; onlyStock?: boolean }) {
   const { t, lang } = useI18n();
   const completeness = setCompleteness(set);
   const expected = set.card_count_total ?? set.card_count_official;
@@ -84,7 +85,7 @@ function SetTile({ set, owned, inStock }: { set: TcgSet; owned?: number; inStock
 
   return (
     <Link
-      to={`/karten/set/${set.id}`}
+      to={`/karten/set/${set.id}${onlyStock ? "?lager=1" : ""}`}
       className="group flex h-full flex-col overflow-hidden rounded-tile border border-line bg-surface shadow-tile transition hover:border-brand/30 hover:shadow-pop"
     >
       <span className="flex items-start gap-2 px-3.5 pt-3">
@@ -154,12 +155,13 @@ export function SetBrowser({ game }: { game: string }) {
   const ownedBySet = progress.status === "ok" ? progress.data : undefined;
 
   const sets = q.status === "ok" ? q.data : [];
-  const seriesList = useMemo(() => [...new Set(sets.map((s) => s.series).filter(Boolean) as string[])], [sets]);
+  // one entry per era, always in English ("剣と盾", "검과 방패", "Pedang & Perisai" → "Sword & Shield")
+  const seriesList = useMemo(() => [...new Set(sets.map((s) => eraLabel(s.series)).filter(Boolean))], [sets]);
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
     let list = sets.filter(
       (s) =>
-        (!series || s.series === series) &&
+        (!series || eraLabel(s.series) === series) &&
         (stockF === "all" || !stockBySet || (stockF === "in" ? stockBySet.has(s.id) : !stockBySet.has(s.id))) &&
         (!needle || [s.name, localName(s, lang), s.code ?? "", s.external_id].some((v) => v.toLowerCase().includes(needle))),
     );
@@ -240,7 +242,7 @@ export function SetBrowser({ game }: { game: string }) {
               <ul className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {filtered.slice(0, limit).map((s) => (
                   <li key={s.id}>
-                    <SetTile inStock={stockBySet?.get(s.id)} set={s} owned={ownedBySet?.get(s.id)} />
+                    <SetTile inStock={stockBySet?.get(s.id)} set={s} owned={ownedBySet?.get(s.id)} onlyStock={stockF === "in"} />
                   </li>
                 ))}
               </ul>

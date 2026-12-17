@@ -1,127 +1,96 @@
-import { useEffect, useState } from "react";
-import { LuStar, LuArrowUp, LuArrowDown, LuEye, LuEyeOff, LuTrash2, LuPlus, LuSearch, LuLoaderCircle } from "react-icons/lu";
+import { useCallback, useEffect, useState } from "react";
+import { LuStar, LuEyeOff, LuEye, LuLoaderCircle } from "react-icons/lu";
 import { supabase } from "../../../lib/supabase";
-import { fetchFeatured, isGold, type FeaturedCard } from "../../../data/catalog";
 import { CardImage } from "../../../components/ui/CardImage";
 import { button } from "../../../components/ui/Button";
-import { cn } from "../../../lib/cn";
-import { displaySetName, displayCardName } from "../../../lib/displayName";
-import { rarityLabel } from "../../../data/jpEras";
+import { formatPrice } from "../../../lib/format";
 
-type Hit = { id: number; name: string; names?: Record<string, string> | null; number: string | null; rarity: string | null; image_small: string | null; set: { name: string; name_noctaris?: string | null; names?: Record<string, string> | null; code?: string | null; external_id?: string | null; region: string; lang: string } };
+type Auto = { product_id: string; slug: string; card_id: number; name: string; image: string; set_name: string; release_date: string; price_cents: number };
+type Hidden = { id: number; card_id: number; card: { name: string; image_small: string | null; set: { name: string } | null } | null };
 
 /**
- * Cards in the first home banner slide. Position 1 = big card in the middle.
- * The banner shows the first 3 visible cards; gold cards (Hyper Rare) are never shown.
- * Without any visible pick it shows our most expensive single cards in stock from €75 (no bulk, no gold).
+ * Home banner cards – automatic (shop32.sql): the most expensive Pokémon single in stock from each of the
+ * 3 newest sets, one card per set. Nothing to maintain. "Hide" skips a card (e.g. just sold or reserved);
+ * the next best card takes its place. Hidden cards can be shown again.
  */
 export function Featured() {
-  const [rows, setRows] = useState<FeaturedCard[] | null>(null);
+  const [auto, setAuto] = useState<Auto[] | null>(null);
+  const [hidden, setHidden] = useState<Hidden[]>([]);
   const [err, setErr] = useState("");
-  const [term, setTerm] = useState("");
-  const [hits, setHits] = useState<Hit[] | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = () => supabase && fetchFeatured(supabase, true).then(setRows).catch((e) => setErr(String(e.message ?? e)));
-  useEffect(() => { load(); }, []);
+  const load = useCallback(async () => {
+    if (!supabase) return;
+    const a = await supabase.rpc("featured_auto", { p_limit: 6 });
+    if (a.error) { setErr(/function|does not exist/i.test(a.error.message) ? "Run supabase/shop32.sql in Supabase first." : a.error.message); setAuto([]); }
+    else setAuto(a.data as Auto[]);
+    const h = await supabase.from("featured_cards").select("id,card_id,card:tcg_cards(name,image_small,set:tcg_sets(name))").eq("visible", false).order("id", { ascending: false });
+    setHidden((h.data ?? []) as unknown as Hidden[]);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
 
-  const search = async () => {
-    const t = term.replace(/[%,()]/g, " ").trim();
-    if (!supabase || t.length < 2) return;
-    setHits(null);
-    const { data, error } = await supabase
-      .from("tcg_cards")
-      .select("id,name,names,number,rarity,image_small,set:tcg_sets!inner(name,name_noctaris,names,code,external_id,region,lang)")
-      .or(`name.ilike.%${t}%,names->>de.ilike.%${t}%,names->>fr.ilike.%${t}%,names->>en.ilike.%${t}%`)
-      .not("image_small", "is", null)
-      .order("id", { ascending: false })
-      .limit(60);
-    if (error) return setErr(error.message);
-    setHits(data as unknown as Hit[]);
-  };
-
-  const run = async (fn: () => PromiseLike<{ error: { message: string } | null }>) => {
+  const hide = async (cardId: number) => {
+    if (!supabase) return;
     setBusy(true);
-    const { error } = await fn();
+    const { error } = await supabase.from("featured_cards").upsert({ card_id: cardId, visible: false }, { onConflict: "card_id" });
     setBusy(false);
-    if (error) return setErr(error.message);
-    setErr("");
-    await load();
+    if (error) setErr(error.message); else void load();
   };
-  const add = (cardId: number) => supabase && run(() => supabase!.from("featured_cards").insert({ card_id: cardId, position: (rows?.length ?? 0) + 1 }));
-  const remove = (r: FeaturedCard) => supabase && run(() => supabase!.from("featured_cards").delete().eq("id", r.id));
-  const toggle = (r: FeaturedCard) => supabase && run(() => supabase!.from("featured_cards").update({ visible: !r.visible }).eq("id", r.id));
-  const move = async (i: number, d: -1 | 1) => {
-    if (!supabase || !rows) return;
-    const a = rows[i], b = rows[i + d];
-    if (!a || !b) return;
-    await run(() => supabase!.from("featured_cards").update({ position: i + d + 1 }).eq("id", a.id));
-    await run(() => supabase!.from("featured_cards").update({ position: i + 1 }).eq("id", b.id));
+  const unhide = async (row: Hidden) => {
+    if (!supabase) return;
+    setBusy(true);
+    const { error } = await supabase.from("featured_cards").delete().eq("id", row.id);
+    setBusy(false);
+    if (error) setErr(error.message); else void load();
   };
-  const chosen = new Set(rows?.map((r) => r.card_id));
-  const shown = (rows ?? []).filter((r) => r.visible && !isGold(r.card.rarity)).slice(0, 3).map((r) => r.id);
 
   return (
     <div className="space-y-5">
       <header>
         <h1 className="flex items-center gap-2 text-[24px] font-extrabold tracking-tight"><LuStar className="size-6 text-link" /> Featured cards</h1>
         <p className="mt-1 text-[14px] text-muted">
-          Cards in the first slide of the home banner. The first visible card is the big one in the middle; the banner shows up to 3. Gold cards (Hyper Rare) are never shown.
-          With no visible card here, the banner shows your most expensive single cards in stock from €75 (no bulk, no gold).
+          Automatic: the home banner shows the most expensive Pokémon single card you have in stock from each of the 3 newest sets
+          (one card per set, newest set first, no gold cards, no bulk). Clicking a card opens its product page. It updates by itself when stock changes.
+          Use “Hide” if a card should not be shown (e.g. just sold or reserved) – the next best card takes its place.
         </p>
       </header>
       {err && <p className="rounded-[8px] bg-sale/10 px-3 py-2 text-[13.5px] text-sale">{err}</p>}
 
       <section className="rounded-tile border border-line bg-surface shadow-tile">
-        {!rows ? <div className="h-32 animate-pulse rounded-tile bg-sunken" /> : !rows.length ? (
-          <p className="p-5 text-[14px] text-muted">No cards picked yet – the automatic selection is shown.</p>
+        <p className="border-b border-line px-4 py-3 text-[15px] font-bold">Shown now (first 3) and next in line</p>
+        {!auto ? <div className="h-32 animate-pulse bg-sunken" /> : !auto.length ? (
+          <p className="p-5 text-[14px] text-muted">No Pokémon single in stock with a picture and a set date.</p>
         ) : (
           <ul className="divide-y divide-line">
-            {rows.map((r, i) => (
-              <li key={r.id} className={cn("flex flex-wrap items-center gap-3 px-4 py-3", !r.visible && "opacity-60")}>
+            {auto.map((a, i) => (
+              <li key={a.card_id} className={i >= 3 ? "flex flex-wrap items-center gap-3 px-4 py-3 opacity-60" : "flex flex-wrap items-center gap-3 px-4 py-3"}>
                 <span className="w-6 text-center text-[13px] font-bold text-muted">{i + 1}</span>
-                <CardImage src={r.card.image_small} alt="" fit="cover" className="h-16 w-12 shrink-0 rounded" />
+                <CardImage src={a.image} alt="" fit="cover" className="h-16 w-12 shrink-0 rounded" />
                 <span className="min-w-[160px] flex-1">
-                  <b className="block text-[14px]">{displayCardName(r.card.name, undefined, r.card.names)}</b>
-                  <span className="text-[12px] text-muted">{displaySetName(r.card.set)} · #{r.card.number} · {rarityLabel(r.card.rarity) || "—"}</span>
-                  {isGold(r.card.rarity) && <span className="mt-0.5 block text-[12px] font-semibold text-sale">Gold card – not shown in the banner</span>}
-                  {shown.includes(r.id) && <span className="mt-0.5 block text-[12px] font-semibold text-ok">{shown[0] === r.id ? "In the banner – middle" : "In the banner"}</span>}
+                  <b className="block text-[14px]">{a.name}</b>
+                  <span className="text-[12px] text-muted">{a.set_name} · {a.release_date} · {formatPrice(a.price_cents, "en")}</span>
+                  <span className={i < 3 ? "mt-0.5 block text-[12px] font-semibold text-ok" : "mt-0.5 block text-[12px] text-muted"}>{i < 3 ? (i === 0 ? "In the banner – middle" : "In the banner") : "Next if one above is hidden or sold"}</span>
                 </span>
-                <span className="flex items-center gap-1">
-                  <button disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label="Move up" className={button({ variant: "ghost", size: "sm" })}><LuArrowUp className="size-4" /></button>
-                  <button disabled={busy || i === rows.length - 1} onClick={() => move(i, 1)} aria-label="Move down" className={button({ variant: "ghost", size: "sm" })}><LuArrowDown className="size-4" /></button>
-                  <button disabled={busy} onClick={() => toggle(r)} aria-label={r.visible ? "Hide" : "Show"} className={button({ variant: "ghost", size: "sm" })}>{r.visible ? <LuEye className="size-4" /> : <LuEyeOff className="size-4" />}</button>
-                  <button disabled={busy} onClick={() => remove(r)} aria-label="Remove" className={button({ variant: "ghost", size: "sm" })}><LuTrash2 className="size-4" /></button>
-                </span>
+                <button disabled={busy} onClick={() => void hide(a.card_id)} className={button({ variant: "outline", size: "sm" })}>
+                  {busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuEyeOff className="size-4" />} Hide
+                </button>
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
-        <p className="text-[15px] font-bold">Add a card</p>
-        <div className="mt-2 flex gap-2">
-          <label className="relative flex-1">
-            <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
-            <input value={term} onChange={(e) => setTerm(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} placeholder="Card name, e.g. Darkrai" className="h-10 w-full rounded-[8px] border border-line bg-surface pl-9 pr-3 text-[14px]" />
-          </label>
-          <button onClick={search} className={button({ size: "sm" })}>Search</button>
-        </div>
-        {hits && (
-          <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-            {hits.map((h) => (
-              <li key={h.id} className="rounded-[10px] border border-line p-2">
-                <CardImage src={h.image_small} alt="" fit="cover" className="aspect-[63/88] rounded-[5px]" />
-                <p className="mt-1.5 truncate text-[12.5px] font-bold">{displayCardName(h.name, undefined, h.names)}</p>
-                <p className="truncate text-[11px] text-muted">{displaySetName(h.set)} · #{h.number}</p>
-                <p className={cn("truncate text-[11px]", isGold(h.rarity) ? "font-semibold text-sale" : "text-muted")}>{rarityLabel(h.rarity) || "—"}{isGold(h.rarity) ? " (gold)" : ""}</p>
-                <button disabled={busy || chosen.has(h.id)} onClick={() => add(h.id)} className={cn(button({ size: "sm" }), "mt-1.5 w-full")}>
-                  {busy ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuPlus className="size-4" />} {chosen.has(h.id) ? "Added" : "Add"}
-                </button>
+      <section className="rounded-tile border border-line bg-surface shadow-tile">
+        <p className="border-b border-line px-4 py-3 text-[15px] font-bold">Hidden cards ({hidden.length})</p>
+        {!hidden.length ? <p className="p-5 text-[14px] text-muted">No hidden cards.</p> : (
+          <ul className="divide-y divide-line">
+            {hidden.map((h) => (
+              <li key={h.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <CardImage src={h.card?.image_small ?? null} alt="" fit="cover" className="h-16 w-12 shrink-0 rounded" />
+                <span className="min-w-[160px] flex-1"><b className="block text-[14px]">{h.card?.name ?? `Card ${h.card_id}`}</b><span className="text-[12px] text-muted">{h.card?.set?.name}</span></span>
+                <button disabled={busy} onClick={() => void unhide(h)} className={button({ variant: "outline", size: "sm" })}><LuEye className="size-4" /> Show again</button>
               </li>
             ))}
-            {!hits.length && <li className="col-span-full text-[13px] text-muted">No card found.</li>}
           </ul>
         )}
       </section>

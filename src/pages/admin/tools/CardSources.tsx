@@ -179,7 +179,7 @@ export function CardSources() {
     setBusy("rb"); setErr("");
     try {
       const r = await importRiftbound({ db: supabase, getJson, onProgress: (a, b, n) => setMsg(`Riftbound: set ${a} / ${b} – ${n} …`) });
-      setMsg(`Riftbound: ${r.sets} sets, ${r.cards} cards loaded. Unlinked Riftbound products are checked again automatically.`);
+      setMsg(`Riftbound: ${r.sets} sets, ${r.cards} cards loaded.${r.failed.length ? ` Not loaded: ${r.failed.join("; ")}` : ""} Unlinked Riftbound products are checked again automatically.`);
       window.dispatchEvent(new Event("catalog-cards-added"));
     } catch (e) { setErr(NEED_SQL((e as Error).message)); } finally { setBusy(""); }
   };
