@@ -93,7 +93,7 @@ export function SetImages() {
           <option value="pokemon|as|th">Pokémon – Thai</option>
           <option value="pokemon|as|id">Pokémon – Indonesian</option>
           <option value="pokemon|eu|en">Pokémon – EU</option>
-          {["onepiece", "magic", "yugioh", "lorcana", "digimon", "riftbound"].map((x) => <option key={x} value={`${x}||`}>{x}</option>)}
+          {["onepiece", "magic", "yugioh", "riftbound"].map((x) => <option key={x} value={`${x}||`}>{x}</option>)}
         </select>
         <label className="flex items-center gap-2 text-[13.5px] font-semibold">
           <input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} className="size-4" /> Only sets without logo or symbol

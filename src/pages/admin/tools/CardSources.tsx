@@ -3,6 +3,7 @@ import { LuCheck, LuLoaderCircle, LuRefreshCw, LuX } from "react-icons/lu";
 import { supabase } from "../../../lib/supabase";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
+import { importRiftbound } from "../../../shared/riftbound.mjs";
 import { CC_API, ccImage, discover, fillMissingLogos, fillMissingPictures, fillSet } from "../../../shared/cardcorpus.mjs";
 
 // All Pokémon card sources on one page: PokéWallet (1st), CardCorpus (2nd), TCGdex (3rd).
@@ -172,6 +173,16 @@ export function CardSources() {
       void load();
     } catch (e) { setErr(NEED_SQL((e as Error).message)); } finally { setBusy(""); }
   };
+  // Riftbound: loaded from the browser (Riftcodex blocks GitHub). Cards and their official pictures; no prices.
+  const loadRiftbound = async () => {
+    if (!supabase || !confirm("Load all Riftbound sets and cards (with pictures) from Riftcodex? Existing pictures are kept.")) return;
+    setBusy("rb"); setErr("");
+    try {
+      const r = await importRiftbound({ db: supabase, getJson, onProgress: (a, b, n) => setMsg(`Riftbound: set ${a} / ${b} – ${n} …`) });
+      setMsg(`Riftbound: ${r.sets} sets, ${r.cards} cards loaded. Unlinked Riftbound products are checked again automatically.`);
+      window.dispatchEvent(new Event("catalog-cards-added"));
+    } catch (e) { setErr(NEED_SQL((e as Error).message)); } finally { setBusy(""); }
+  };
   const reject = async (c: Cand) => {
     await supabase!.from("catalog_candidates").update({ status: "rejected", decided_at: new Date().toISOString() }).eq("id", c.id);
     setCands((x) => x.filter((y) => y.id !== c.id));
@@ -224,6 +235,7 @@ export function CardSources() {
         <p className="mt-2 text-[12px] text-muted">Credit shown in the footer: “Card data from CardCorpus (cardcorpus.com), CC BY 4.0” and “TCGdex (MIT)”.</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button disabled={!!busy} onClick={() => void fillPictures()} className={button({ size: "sm" })}>{busy === "pics" ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuCheck className="size-4" />} Add missing pictures and set logos</button>
+          <button disabled={!!busy} onClick={() => void loadRiftbound()} className={button({ variant: "outline", size: "sm" })}>{busy === "rb" ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuRefreshCw className="size-4" />} Load Riftbound</button>
           <button disabled={!!busy} onClick={() => void runCompare()} className={button({ variant: "outline", size: "sm" })}>{busy === "compare" ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuRefreshCw className="size-4" />} Compare with CardCorpus now</button>
           <select value={lang} onChange={(e) => setLang(e.target.value)} className="rounded-[8px] border border-line bg-surface px-2 py-1 text-[13px]"><option value="">All languages</option>{Object.entries(LANG_LABEL).map(([k, v]) => <option key={k} value={k}>{v}{ccStats(k) ? ` (${ccStats(k)!.setCount} sets)` : ""}</option>)}</select>
         </div>

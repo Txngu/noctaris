@@ -15,7 +15,7 @@ import { displaySetName } from "../../../lib/displayName";
 import { displayCardName, hasCJK } from "../../../lib/displayName";
 import { rarityLabel } from "../../../data/jpEras";
 
-const GAMES = ["pokemon", "onepiece", "magic", "yugioh", "lorcana", "digimon", "riftbound"] as const;
+const GAMES = ["pokemon", "onepiece", "magic", "yugioh", "riftbound"] as const;
 const GAME_LABEL: Record<string, string> = { pokemon: "Pokémon", onepiece: "One Piece", magic: "Magic", yugioh: "Yu-Gi-Oh!", lorcana: "Lorcana", digimon: "Digimon", riftbound: "Riftbound" };
 
 type SetRow = { set_id: number; name: string; name_noctaris: string | null; code: string | null; region: string; lang: string; release_date: string | null; logo_url: string | null; cards: number; cards_listed: number; cards_in_stock: number; units: number };

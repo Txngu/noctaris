@@ -33,8 +33,11 @@ export async function ccSets(catalog, getJson) {
 /** Their set for our set: same language, same printed code; else same English name + same release date. */
 export function matchSet(our, list) {
   // exact code first ("M-P" is Mega Evolution Promos, "MP" is Miscellaneous Promos – never mix them up)
-  const exact = new Set([our.external_id, our.code].filter(Boolean).map((c) => String(c).trim().toLowerCase()));
-  const ex = list.filter((s) => !isPocket(s) && [s.code, s.printedCode].some((c) => c && exact.has(String(c).trim().toLowerCase())));
+  // "CEL:CC" (Classic Collection) → also its main set "CEL"; printed codes like "SVP EN" → "SVP"
+  const ours = [our.external_id, our.code].filter(Boolean).map((c) => String(c).trim().toLowerCase());
+  const exact = new Set([...ours, ...ours.filter((c) => c.includes(":")).map((c) => c.split(":")[0])]);
+  const theirCodes = (s) => [s.code, s.printedCode, s.printedCode?.replace(/\s+(en|de|fr|it|es|pt|nl|pl)$/i, "")].filter(Boolean).map((c) => String(c).trim().toLowerCase());
+  const ex = list.filter((s) => !isPocket(s) && theirCodes(s).some((c) => exact.has(c)));
   if (ex.length) return ex.length > 1 && our.release_date ? ex.find((s) => s.released?.date === our.release_date) ?? ex[0] : ex[0];
   const codes = new Set([norm(our.external_id), norm(our.code)].filter(Boolean));
   let hit = list.filter((s) => !isPocket(s) && [s.code, s.printedCode].some((c) => c && codes.has(norm(c))));
@@ -163,6 +166,32 @@ export async function discover({ db, getJson, ourSets, products = [], log = () =
   return out;
 }
 
+/** Card name for comparing: "Mewtwo-EX" = "Mewtwo EX", "Gardevoir ex δ" = "Gardevoir ex", "Umbreon ☆" = "Umbreon Star". */
+export const cardNameKey = (v) => String(v ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/☆|★/g, " star").replace(/δ/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Classic Collection cards ↔ CardCorpus cards by NAME (their numbers are the original ones, ours are 1, 2, 3 …).
+ * Same name twice (two Charizards, the two halves of a LEGEND card): first the reprinted ones (original number,
+ * e.g. "4/102"), then in order – our lowest number gets their first one. Unclear → no picture.
+ */
+export function classicPairs(mine, cards, printedTotal) {
+  const isReprint = (c) => { const m = String(c.number?.printed ?? "").match(/\/\s*(\d+)/); return !!m && Number(m[1]) !== Number(printedTotal); };
+  const groups = new Map();
+  for (const c of mine) { const k = cardNameKey(c.names?.en ?? c.name); groups.set(k, [...(groups.get(k) ?? []), c]); }
+  const out = new Map();
+  for (const [k, ours] of groups) {
+    if (!k) continue;
+    // reprints first (exact name, then longer name: "Palkia" → "Palkia LV.X", "_____'s Pikachu" → "… (Birthday Pikachu)")
+    const exact = cards.filter((c) => cardNameKey(c.englishName ?? c.name) === k);
+    const longer = cards.filter((c) => cardNameKey(c.englishName ?? c.name).startsWith(k));
+    const cand = [exact.filter(isReprint), longer.filter(isReprint), exact, longer].find((l) => l.length) ?? [];
+    if (cand.length !== ours.length) continue;
+    const sorted = [...ours].sort((a, b) => String(a.number).localeCompare(String(b.number), "en", { numeric: true }));
+    sorted.forEach((c, i) => out.set(c.id, cand[i]));
+  }
+  return out;
+}
+
 /**
  * Pictures only: our cards that have NO picture get the CardCorpus picture of exactly that card
  * (same set + language, same number by the one rule, same Pokémon). Nothing else is touched:
@@ -206,9 +235,13 @@ export async function fillMissingPictures({ db, getJson, dryRun = false, onProgr
     const full = await getJson(`${CC_API}/sets/${meta.id}.json`);
     const theirs = new Map();
     for (const c of full?.cards ?? []) { const k = numberKey(c.number?.short); if (k && !theirs.has(k)) theirs.set(k, c); }
+    // Classic Collections reprint old cards with their ORIGINAL numbers (e.g. "BS 58/102") – our list numbers
+    // them 1, 2, 3 … So for these sets only: the card with exactly the same name, if there is only one.
+    const classic = /classic/i.test(`${set.name} ${set.name_noctaris ?? ""} ${set.external_id}`);
+    const pick = classic ? classicPairs(mine, full?.cards ?? [], meta.printedTotal) : null;
     const updates = [];
     for (const c of mine) {
-      const cc = theirs.get(numberKey(c.number));
+      const cc = classic ? pick.get(c.id) ?? null : theirs.get(numberKey(c.number));
       if (!cc) { r.noCard++; continue; }
       const a = new Set((c.details?.dex_id ?? []).map(Number)), b = (cc.species ?? []).map((s) => Number(s.id));
       if (a.size && b.length && !b.some((x) => a.has(x))) { r.disagree++; continue; } // different Pokémon → never

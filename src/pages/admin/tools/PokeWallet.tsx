@@ -16,7 +16,7 @@ import { loadRecheckProducts, recheckProducts, type RecheckReport } from "../../
 // GitHub job stored and changes settings / the queue. All PokéWallet requests run server-side with the key
 // from GitHub Secrets, through one shared budget in the database (pw_reserve).
 
-const GAMES = ["pokemon", "onepiece", "yugioh", "magic", "lorcana", "digimon", "riftbound"] as const;
+const GAMES = ["pokemon", "onepiece", "yugioh", "magic", "riftbound"] as const;
 const GAME_LABEL: Record<string, string> = { pokemon: "Pokémon", onepiece: "One Piece", yugioh: "Yu-Gi-Oh!", magic: "Magic", lorcana: "Lorcana", digimon: "Digimon", riftbound: "Riftbound" };
 const FREE = { hour: 100, day: 1000 };
 const TABS = ["overview", "sources", "usage", "sync", "coverage", "images", "unmatched", "sets", "cache", "settings"] as const;

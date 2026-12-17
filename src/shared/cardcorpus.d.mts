@@ -14,3 +14,5 @@ export declare function discover(o: { db: Db; getJson: (url: string) => Promise<
 export declare function productFits(lang: string, productLang: string | null | undefined): boolean;
 export declare function fillMissingPictures(o: { db: Db; getJson: (url: string) => Promise<any>; dryRun?: boolean; onProgress?: (done: number, total: number, set: string) => void }): Promise<{ cards: number; sets: number; filled: number; noSet: number; noCard: number; noPicture: number; disagree: number; notes: string[] }>;
 export declare function fillMissingLogos(o: { db: Db; getJson: (url: string) => Promise<any>; onProgress?: (done: number, total: number, set: string) => void }): Promise<{ sets: number; logos: number; symbols: number; notFound: number }>;
+export declare function cardNameKey(v: unknown): string;
+export declare function classicPairs(mine: any[], cards: any[], printedTotal: unknown): Map<number, any>;

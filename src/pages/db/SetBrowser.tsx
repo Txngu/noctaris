@@ -58,6 +58,8 @@ function RegionTabs({ region, onChange }: { region: Region; onChange: (r: "eu" |
 /** Set logo in the original language (from the card database) → printed code. Never a made-up image. */
 function SetArt({ set }: { set: TcgSet }) {
   if (set.logo_url) return <CardImage src={set.logo_url} alt="" className="h-full w-full bg-transparent" imgClassName="p-1.5" />;
+  // no logo (e.g. Magic: the card database only has the set symbol) → the set symbol, large
+  if (set.symbol_url) return <span className="grid h-full w-full place-items-center"><img src={set.symbol_url} alt="" loading="lazy" className="h-14 w-14 object-contain opacity-80 dark:invert" onError={(e) => (e.currentTarget.style.display = "none")} /></span>;
   return (
     <span className="grid h-full w-full place-items-center">
       <span className="rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[17px] font-extrabold tracking-wide text-muted">

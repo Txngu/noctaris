@@ -53,7 +53,7 @@ const pill = (text: string, tone: "ok" | "warn" | "muted" | "brand" = "muted") =
 
 const SHOP_GAMES = [
   { value: "pokemon", label: "Pokémon" }, { value: "onepiece", label: "One Piece" }, { value: "magic", label: "Magic: The Gathering" },
-  { value: "yugioh", label: "Yu-Gi-Oh!" }, { value: "lorcana", label: "Disney Lorcana" }, { value: "digimon", label: "Digimon" },
+  { value: "yugioh", label: "Yu-Gi-Oh!" },
   { value: "riftbound", label: "Riftbound" }, { value: "accessories", label: "Accessories" },
 ];
 
