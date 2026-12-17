@@ -95,6 +95,7 @@ const de = {
     magic: "Strategie. Karten. Legenden.",
     yugioh: "Es ist Zeit für ein Duell",
     singles: "Finde deine Karte",
+    riftbound: "Kämpfe um den Rift",
     accessories: "Alles für deine Sammlung",
   },
   releases: {

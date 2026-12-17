@@ -97,6 +97,7 @@ const en: Dict = {
     magic: "Strategy. Cards. Legends.",
     yugioh: "It's time to duel",
     singles: "Find your card",
+    riftbound: "Fight for the Rift",
     accessories: "Everything for your collection",
   },
   releases: {

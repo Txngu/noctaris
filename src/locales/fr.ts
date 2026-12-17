@@ -97,6 +97,7 @@ const fr: Dict = {
     magic: "Stratégie. Cartes. Légendes.",
     yugioh: "C'est l'heure du duel",
     singles: "Trouve ta carte",
+    riftbound: "Combattez pour la Faille",
     accessories: "Tout pour ta collection",
   },
   releases: {

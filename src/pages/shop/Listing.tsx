@@ -268,6 +268,9 @@ export function Listing({ config }: { config: ListingConfig }) {
     </div>
   );
 
+  // Sealed pages: the banner shows our own sealed products (in stock, most expensive first) – no card pictures.
+  const sealedArt = useMemo(() => (q.status === "ok" ? [...q.data].filter((p) => p.stock > 0 && p.images?.length).sort((a, b) => b.price_cents - a.price_cents).slice(0, 3).map((p) => ({ src: p.images![0], alt: "" })) : []), [q]);
+
   return (
     <div className={config.legendary ? "legendary-scope" : undefined}>
       {config.heroGame ? (
@@ -278,11 +281,12 @@ export function Listing({ config }: { config: ListingConfig }) {
           titleA={chips && kinds.length === 1 ? (config.scope.game ? `${t(`games.${config.scope.game}`)} ` : "") : config.titleA}
           titleB={chips && kinds.length === 1 ? kindPlural(kinds[0]) : config.titleB}
           text={config.text}
-          art={config.art}
+          art={config.sealedTypes ? sealedArt : config.art}
+          artShape={config.sealedTypes ? "box" : "card"}
         />
       )}
       {config.legendary && <SinglesTabs active="graded" />}
-      {config.gameTabs && <GameTabs base={config.gameTabs} active={(config.scope.game as Game | undefined) ?? null} counts={!config.scope.game && q.status === "ok" ? gameCounts : undefined} />}
+      {config.gameTabs && <GameTabs base={config.gameTabs} active={(config.scope.game as Game | undefined) ?? null} />}
 
       <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr] lg:py-8">
         <aside className="hidden self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px] lg:block">{panel}</aside>
