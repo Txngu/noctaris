@@ -4,7 +4,7 @@
 //   2. sets you approved, and – only if you allowed "add missing cards automatically" – the missing cards of known sets
 // Never replaces a card, never touches products, stock, prices, binders or orders. Pocket is never imported.
 import { db, getJson } from "../lib.mjs";
-import { CATALOG, ccSets, discover, fillSet } from "../../src/shared/cardcorpus.mjs";
+import { CATALOG, ccSets, discover, fillMissingPictures, fillSet } from "../../src/shared/cardcorpus.mjs";
 
 async function all(table, select, apply = (q) => q) {
   const out = [];
@@ -36,6 +36,11 @@ export async function sync(log) {
       added += r.added; filled++;
       await db.from("catalog_candidates").update({ status: "done", note: r.note, decided_at: new Date().toISOString() }).eq("id", c.id);
     } catch (e) { failed++; log(`${set.external_id}: ${e.message}`); }
+  }
+  // cards without a picture (also the ones TCGdex adds each week) → CardCorpus picture of exactly that card
+  if (src?.use_images) {
+    const p = await fillMissingPictures({ db, getJson: get }).catch((e) => { log(`pictures: ${e.message}`); return null; });
+    if (p) log(`cardcorpus pictures: ${p.filled} of ${p.cards} cards without picture filled`);
   }
   let cards = 0;
   for (const cat of Object.values(CATALOG)) cards += (await ccSets(cat, get)).reduce((a, s) => a + (s.cardCount ?? 0), 0);
