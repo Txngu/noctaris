@@ -13,7 +13,7 @@ const TILES: Tile[] = [
   { key: "onepiece", title: "games.onepiece", to: "/spiel/onepiece", bg: "linear-gradient(155deg,#f0616b 0%,#b3243a 55%,#4d0c1d 100%)" },
   { key: "magic", title: "games.magic", to: "/spiel/magic", bg: "linear-gradient(155deg,#5b74e8 0%,#2a3394 55%,#0f1240 100%)" },
   { key: "yugioh", title: "games.yugioh", to: "/spiel/yugioh", bg: "linear-gradient(155deg,#b38cff 0%,#6b2fd6 55%,#2a0c63 100%)" },
-  { key: "singles", title: "nav.singles", to: "/einzelkarten", bg: "linear-gradient(155deg,#8f6bff 0%,#4b26c4 55%,#1b0d55 100%)" },
+  { key: "riftbound", title: "games.riftbound", to: "/spiel/riftbound", bg: "linear-gradient(155deg,#3fd1c4 0%,#1c5f7a 55%,#0a1b2e 100%)" },
   { key: "accessories", title: "nav.accessories", to: "/zubehoer", bg: "linear-gradient(155deg,#4a4766 0%,#22203a 55%,#0c0b17 100%)" },
 ];
 

@@ -40,5 +40,7 @@ export const TILE_ART: Record<string, TileArt> = {
   magic: { src: `https://api.scryfall.com/cards/named?exact=${encodeURIComponent("The One Ring")}&format=image&version=art_crop`, alt: "The One Ring – artwork", x: 0.2, y: 0, w: 0.585, a: 0.73 },
   yugioh: { src: ygo(46986414), alt: "Dark Magician – artwork", x: 0.2, y: 0.18, w: 0.55, a: 1.459 },
   singles: { src: "https://assets.tcgdex.net/en/sv/sv03.5/199/high.webp", alt: "Charizard ex – artwork", x: 0.4, y: 0.15, w: 0.45, a: 1.375 },
+  // Riftbound: official card picture (Riot) as listed by Riftcodex
+  riftbound: { src: "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/1643a6c93626884c93363557e1a483642bda6c45-744x1039.png?accountingTag=RB", alt: "Yasuo – artwork", x: 0.2, y: 0.08, w: 0.55, a: 1.397 },
   accessories: { src: optcg("OP01-120"), alt: "Shanks – artwork", x: 0.22, y: 0.04, w: 0.4, a: 1.397 },
 };

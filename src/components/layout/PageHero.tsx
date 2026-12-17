@@ -21,6 +21,7 @@ export function PageHero({
   titleB,
   text,
   art = [],
+  artShape = "card",
   children,
   compact,
 }: {
@@ -30,6 +31,8 @@ export function PageHero({
   titleB: string;
   text?: string;
   art?: HeroArt;
+  /** "box": sealed products (square, whole product visible) instead of fanned cards. */
+  artShape?: "card" | "box";
   children?: ReactNode;
   compact?: boolean;
 }) {
@@ -44,14 +47,14 @@ export function PageHero({
           {art.slice(0, 3).map((c, i) => (
             <span
               key={i}
-              className="absolute top-1/2 aspect-[63/88] h-[86%] rounded-[4.5%/3.2%] shadow-[0_24px_44px_-14px_rgb(40_20_110/0.45)]"
+              className={artShape === "box" ? "absolute top-1/2 aspect-square h-[70%] rounded-[12px] bg-white/90 p-2 shadow-[0_24px_44px_-14px_rgb(40_20_110/0.35)] dark:bg-white/10" : "absolute top-1/2 aspect-[63/88] h-[86%] rounded-[4.5%/3.2%] shadow-[0_24px_44px_-14px_rgb(40_20_110/0.45)]"}
               style={{
-                right: `${[46, 22, 0][i] ?? 0}%`,
-                transform: `translateY(-50%) rotate(${[-9, 3, 12][i] ?? 0}deg)`,
+                right: `${(artShape === "box" ? [52, 26, 0] : [46, 22, 0])[i] ?? 0}%`,
+                transform: `translateY(-50%) rotate(${(artShape === "box" ? [-4, 0, 4] : [-9, 3, 12])[i] ?? 0}deg)`,
                 zIndex: i === 1 ? 2 : 1,
               }}
             >
-              <CardImage src={c.src} alt="" fit="cover" className="size-full rounded-[inherit] bg-transparent" />
+              <CardImage src={c.src} alt="" fit={artShape === "box" ? "contain" : "cover"} className="size-full rounded-[inherit] bg-transparent" />
             </span>
           ))}
         </div>

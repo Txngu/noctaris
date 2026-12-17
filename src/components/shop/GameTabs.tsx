@@ -2,12 +2,27 @@
 // Single cards row, so the visitor can switch game without leaving the page.
 import { useI18n } from "../../lib/i18n";
 import { navigate } from "../../lib/router";
-import { GAMES, type Game } from "../../data/types";
+import { GAMES, NOT_SEALED, type Game } from "../../data/types";
+import { useQuery } from "../../data/useQuery";
 import { GAME_STYLE } from "../db/games";
 import { cn } from "../../lib/cn";
 
-export function GameTabs({ base, active, counts }: { base: string; active: Game | null; counts?: Map<string, number> }) {
+/** Sealed products per game – counted for ALL games, so the numbers stay when a game tab is open. */
+async function sealedCounts(db: import("@supabase/supabase-js").SupabaseClient) {
+  const m = new Map<string, number>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("products").select("game").not("kind", "in", `(${NOT_SEALED.join(",")})`).neq("status", "draft").range(from, from + 999);
+    if (error) throw error;
+    for (const r of (data ?? []) as { game: string }[]) m.set(r.game, (m.get(r.game) ?? 0) + 1);
+    if ((data ?? []).length < 1000) break;
+  }
+  return m;
+}
+
+export function GameTabs({ base, active }: { base: string; active: Game | null }) {
   const { t } = useI18n();
+  const q = useQuery(`gametabs:${base}`, sealedCounts);
+  const counts = q.status === "ok" ? q.data : undefined;
   const games = GAMES.filter((g) => !counts || (counts.get(g) ?? 0) > 0 || active === g);
   const total = counts ? [...counts.values()].reduce((a, b) => a + b, 0) : null;
   return (
