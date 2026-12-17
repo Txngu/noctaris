@@ -151,3 +151,64 @@ export async function discover({ db, getJson, ourSets, products = [], log = () =
   }
   return out;
 }
+
+/**
+ * Pictures only: our cards that have NO picture get the CardCorpus picture of exactly that card
+ * (same set + language, same number by the one rule, same Pokémon). Nothing else is touched:
+ * cards that already have a picture are never changed. Pictures are embedded from the CardCorpus host
+ * (written permission for commercial embedding) – no download, no storage used.
+ * @returns {Promise<{ cards: number, sets: number, filled: number, noSet: number, noCard: number, noPicture: number, disagree: number, notes: string[] }>}
+ */
+export async function fillMissingPictures({ db, getJson, dryRun = false, onProgress = () => {} }) {
+  const cards = [];
+  // page by id (not by offset) – fast on 50,000 cards (partial index from shop28.sql)
+  for (let last = 0; ; ) {
+    const { data, error } = await db.from("tcg_cards").select("id,set_id,number,name,names,details").eq("game", "pokemon").is("image_small", null).gt("id", last).order("id").limit(1000);
+    if (error) throw new Error(error.message);
+    cards.push(...(data ?? []));
+    if ((data ?? []).length < 1000) break;
+    last = data[data.length - 1].id;
+  }
+  const bySet = new Map();
+  for (const c of cards) bySet.set(c.set_id, [...(bySet.get(c.set_id) ?? []), c]);
+  const r = { cards: cards.length, sets: bySet.size, filled: 0, noSet: 0, noCard: 0, noPicture: 0, disagree: 0, notes: [] };
+  const ids = [...bySet.keys()];
+  const sets = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db.from("tcg_sets").select("id,game,lang,external_id,code,name,name_noctaris,names,release_date").in("id", ids.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    sets.push(...(data ?? []));
+  }
+  const { data: fixed } = await db.from("set_xref").select("external_id,set_id").eq("provider", "cardcorpus");
+  const fixedBy = new Map((fixed ?? []).map((x) => [x.set_id, x.external_id]));
+  let done = 0;
+  for (const set of sets) {
+    const mine = bySet.get(set.id) ?? [];
+    onProgress(++done, sets.length, set.name_noctaris || set.name);
+    const catalog = CATALOG[set.lang];
+    if (!catalog) { r.noSet += mine.length; continue; }
+    const list = await ccSets(catalog, getJson);
+    const meta = fixedBy.has(set.id) ? list.find((s) => s.id === fixedBy.get(set.id)) : matchSet(set, list);
+    if (!meta) { r.noSet += mine.length; r.notes.push(`${set.external_id} (${set.lang}): no CardCorpus set`); continue; }
+    const full = await getJson(`${CC_API}/sets/${meta.id}.json`);
+    const theirs = new Map();
+    for (const c of full?.cards ?? []) { const k = numberKey(c.number?.short ?? c.id); if (k && !theirs.has(k)) theirs.set(k, c); }
+    const updates = [];
+    for (const c of mine) {
+      const cc = theirs.get(numberKey(c.number));
+      if (!cc) { r.noCard++; continue; }
+      const a = new Set((c.details?.dex_id ?? []).map(Number)), b = (cc.species ?? []).map((s) => Number(s.id));
+      if (a.size && b.length && !b.some((x) => a.has(x))) { r.disagree++; continue; } // different Pokémon → never
+      const img = cc.picture?.front?.image;
+      if (!img) { r.noPicture++; continue; }
+      updates.push({ id: c.id, image_small: ccImage(img, 480), image_large: ccImage(img, 960), picture_id: img, external_id: `${meta.id}/${cc.id}` });
+    }
+    if (!updates.length) continue;
+    if (dryRun) { r.filled += updates.length; continue; }
+    const { data: n, error } = await db.rpc("catalog_set_pictures", { p_provider: "cardcorpus", p_rows: updates });
+    if (error) throw new Error(/function|does not exist/i.test(error.message) ? "Run supabase/shop28.sql first" : error.message);
+    r.filled += Number(n ?? 0);
+    await db.from("set_xref").upsert({ provider: "cardcorpus", external_id: meta.id, set_id: set.id }, { onConflict: "provider,external_id", ignoreDuplicates: true });
+  }
+  return r;
+}

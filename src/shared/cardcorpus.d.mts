@@ -12,3 +12,4 @@ export declare function fillSet(o: { db: Db; set: any; getJson: (url: string) =>
 export declare function setPayload(s: any, catalog: string, usedBy?: number): Record<string, any>;
 export declare function discover(o: { db: Db; getJson: (url: string) => Promise<any>; ourSets: any[]; products?: any[]; log?: (m: string) => void }): Promise<{ newSets: number; gapSets: number; gapCards: number; byCatalog: Record<string, { theirs: number; ours: number; matched: number; newSets: number; gapSets: number; gapCards: number }> }>;
 export declare function productFits(lang: string, productLang: string | null | undefined): boolean;
+export declare function fillMissingPictures(o: { db: Db; getJson: (url: string) => Promise<any>; dryRun?: boolean; onProgress?: (done: number, total: number, set: string) => void }): Promise<{ cards: number; sets: number; filled: number; noSet: number; noCard: number; noPicture: number; disagree: number; notes: string[] }>;

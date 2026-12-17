@@ -3,7 +3,7 @@ import { LuCheck, LuLoaderCircle, LuRefreshCw, LuX } from "react-icons/lu";
 import { supabase } from "../../../lib/supabase";
 import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
-import { CC_API, ccImage, discover, fillSet } from "../../../shared/cardcorpus.mjs";
+import { CC_API, ccImage, discover, fillMissingPictures, fillSet } from "../../../shared/cardcorpus.mjs";
 
 // All Pokémon card sources on one page: PokéWallet (1st), CardCorpus (2nd), TCGdex (3rd).
 // None of them talks to another – each only maps into OUR card database (set_xref / card_xref / pw_cards),
@@ -141,6 +141,18 @@ export function CardSources() {
       window.dispatchEvent(new Event("catalog-cards-added"));
     } catch (e) { setErr(NEED_SQL((e as Error).message)); } finally { setBusy(""); void load(); }
   };
+  // Only cards WITHOUT a picture get the CardCorpus picture of exactly that card. Existing pictures are never changed.
+  const fillPictures = async () => {
+    if (!supabase) return;
+    if (!confirm(`Add CardCorpus pictures to the cards that have no picture (${fmt(stats.no_img)} cards)? Cards that already have a picture are not changed.`)) return;
+    setBusy("pics"); setErr("");
+    try {
+      const r = await fillMissingPictures({ db: supabase, getJson, onProgress: (a, b, n) => setMsg(`Pictures: set ${a} / ${b} – ${n} …`) });
+      setMsg(`${r.filled} of ${r.cards} cards without picture now have one. Not possible: ${r.noSet} (set not in CardCorpus), ${r.noCard} (card not in CardCorpus), ${r.noPicture} (CardCorpus has no picture yet), ${r.disagree} (different Pokémon – not changed).`);
+      await supabase.from("catalog_sources").update({ last_run_at: new Date().toISOString(), last_note: `Pictures: ${r.filled} of ${r.cards} cards without picture filled` }).eq("id", "cardcorpus");
+      void load();
+    } catch (e) { setErr(NEED_SQL((e as Error).message)); } finally { setBusy(""); }
+  };
   const reject = async (c: Cand) => {
     await supabase!.from("catalog_candidates").update({ status: "rejected", decided_at: new Date().toISOString() }).eq("id", c.id);
     setCands((x) => x.filter((y) => y.id !== c.id));
@@ -192,6 +204,7 @@ export function CardSources() {
         <label className="mt-2 flex items-start gap-2 text-[13px]"><input type="checkbox" checked={!!cc?.use_images} onChange={(e) => void setOpt("use_images", e.target.checked)} className="mt-0.5" /><span><b>Use CardCorpus card pictures and set logos in the shop.</b> Off = cards are added without picture (your own photos and other sources still work). The licence covers data only – picture rights are not verified.</span></label>
         <p className="mt-2 text-[12px] text-muted">Credit shown in the footer: “Card data from CardCorpus (cardcorpus.com), CC BY 4.0” and “TCGdex (MIT)”.</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button disabled={!!busy} onClick={() => void fillPictures()} className={button({ size: "sm" })}>{busy === "pics" ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuCheck className="size-4" />} Add pictures to cards without picture</button>
           <button disabled={!!busy} onClick={() => void runCompare()} className={button({ variant: "outline", size: "sm" })}>{busy === "compare" ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuRefreshCw className="size-4" />} Compare with CardCorpus now</button>
           <select value={lang} onChange={(e) => setLang(e.target.value)} className="rounded-[8px] border border-line bg-surface px-2 py-1 text-[13px]"><option value="">All languages</option>{Object.entries(LANG_LABEL).map(([k, v]) => <option key={k} value={k}>{v}{ccStats(k) ? ` (${ccStats(k)!.setCount} sets)` : ""}</option>)}</select>
         </div>
