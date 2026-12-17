@@ -4,7 +4,7 @@ import { LuAward } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { Link, navigate } from "../../lib/router";
 import { useQuery } from "../../data/useQuery";
-import { fetchScope } from "../../data/shop";
+import { fetchSinglesAll } from "../../data/shop";
 import { useSettings } from "../../data/useSettings";
 import { GAMES, type Game } from "../../data/types";
 import { GAME_STYLE } from "../db/games";
@@ -12,13 +12,13 @@ import { cn } from "../../lib/cn";
 
 export function SinglesTabs({ active, counts }: { active: Game | null | "graded"; counts?: { all: number; per: (g: Game) => number; graded: number } }) {
   const { t } = useI18n();
-  const q = useQuery("singles-all", (db) => fetchScope(db, { kinds: ["single", "graded"] }));
+  const q = useQuery("singles-all", fetchSinglesAll);
   const settings = useSettings();
   const ok = q.status === "ok";
   let c = counts;
   if (!c) {
     const min = settings.singles_min_cents ?? 100;
-    const list = ok ? q.data : [];
+    const list = ok ? q.data.filter((p) => p.stock > 0 || p.status === "preorder") : [];
     const singles = list.filter((p) => p.kind === "single" && p.price_cents >= min);
     c = { all: singles.length, per: (g) => singles.filter((p) => p.game === g).length, graded: list.filter((p) => p.kind === "graded").length };
   }

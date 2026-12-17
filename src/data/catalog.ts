@@ -278,13 +278,41 @@ export const isGold = (rarity: string | null | undefined) => /hyper|gold/i.test(
  * Cards for the first banner slide: the owner's picks (Admin → Featured cards); without picks,
  * our own most expensive single cards in stock from €75 – no bulk, no gold cards.
  */
+/** Banner slots the admin set by hand: position (1–3) → card (links to its product page when we sell it). */
+export async function featuredSlots(db: SupabaseClient) {
+  const out = new Map<number, { id: number; to: string; src: string; alt: string }>();
+  const { data, error } = await db.from("featured_slots").select("position,card:tcg_cards!inner(id,name,image_small,image_large)");
+  if (error) return out; // before shop34.sql
+  type R = { position: number; card: { id: number; name: string; image_small: string | null; image_large: string | null } };
+  const rows = (data ?? []) as unknown as R[];
+  if (!rows.length) return out;
+  const { data: prods } = await db.from("products").select("slug,card_id,stock").in("card_id", rows.map((r) => r.card.id)).neq("status", "draft").order("stock", { ascending: false });
+  const slug = new Map<number, string>();
+  for (const p of (prods ?? []) as { slug: string; card_id: number }[]) if (!slug.has(p.card_id)) slug.set(p.card_id, p.slug);
+  for (const r of rows) {
+    const src = r.card.image_large ?? r.card.image_small;
+    if (src) out.set(r.position, { id: r.card.id, to: slug.has(r.card.id) ? `/produkt/${slug.get(r.card.id)}` : `/karten/karte/${r.card.id}`, src, alt: r.card.name });
+  }
+  return out;
+}
+
 export async function fetchHeroCards(db: SupabaseClient): Promise<{ id: number | null; to: string; src: string; alt: string }[]> {
-  // Automatic (shop32.sql): the best card we have in stock from each of the 3 newest Pokémon sets.
-  // Clicking a card opens its product page (where it can be bought). Hidden cards (admin) are skipped.
-  const auto = await db.rpc("featured_auto", { p_limit: 3 });
-  if (!auto.error && Array.isArray(auto.data) && auto.data.length) {
+  // 3 slots. A slot the admin changed (featured_cards: visible, position 1–3) shows that card; every other slot
+  // shows the automatic pick (shop32.sql: best card in stock from each of the newest Pokémon sets).
+  const auto = await db.rpc("featured_auto", { p_limit: 6 });
+  if (!auto.error && Array.isArray(auto.data)) {
     type A = { card_id: number; slug: string; name: string; image: string };
-    return (auto.data as A[]).map((a) => ({ id: a.card_id, to: `/produkt/${a.slug}`, src: a.image, alt: a.name }));
+    const slots = await featuredSlots(db);
+    const used = new Set([...slots.values()].map((x) => x.id));
+    const queue = (auto.data as A[]).filter((a) => !used.has(a.card_id));
+    const out: { id: number | null; to: string; src: string; alt: string }[] = [];
+    for (let pos = 1; pos <= 3; pos++) {
+      const own = slots.get(pos);
+      if (own) { out.push(own); continue; }
+      const a = queue.shift();
+      if (a) out.push({ id: a.card_id, to: `/produkt/${a.slug}`, src: a.image, alt: a.name });
+    }
+    if (out.length) return out;
   }
   const picked = (await fetchFeatured(db).catch(() => [])).filter((f) => f.visible && !isGold(f.card.rarity) && (f.card.image_large || f.card.image_small));
   if (picked.length) {

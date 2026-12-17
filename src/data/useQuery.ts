@@ -9,6 +9,38 @@ export type QueryState<T> =
   | { status: "ok"; data: T };
 
 const cache = new Map<string, { at: number; data: unknown }>();
+// ─── Kept on the device (IndexedDB) for big lists, so a returning visitor sees them at once ───────
+// Only for keys listed here. Shown immediately, then refreshed from the shop in the background.
+const PERSIST = new Set(["singles-all"]);
+const IDB = "noctaris-cache";
+function idb(): Promise<IDBDatabase | null> {
+  return new Promise((ok) => {
+    try {
+      const r = indexedDB.open(IDB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("q");
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => ok(null);
+    } catch { ok(null); }
+  });
+}
+async function diskGet(key: string): Promise<{ at: number; data: unknown } | null> {
+  const db = await idb(); if (!db) return null;
+  return new Promise((ok) => { try { const r = db.transaction("q").objectStore("q").get(key); r.onsuccess = () => ok(r.result ?? null); r.onerror = () => ok(null); } catch { ok(null); } });
+}
+async function diskSet(key: string, v: { at: number; data: unknown }) {
+  const db = await idb(); if (!db) return;
+  try { db.transaction("q", "readwrite").objectStore("q").put(v, key); } catch { /* full or private mode */ }
+}
+/** Load a query into the cache ahead of time (e.g. the Single cards list while the visitor is on the home page). */
+export async function prefetch<T>(key: string, fn: (db: SupabaseClient) => Promise<T>) {
+  if (!supabase || cache.has(key)) return;
+  try {
+    const data = await fetchOnce(key, () => fn(supabase!), true);
+    remember(key, data);
+    if (PERSIST.has(key)) void diskSet(key, { at: Date.now(), data });
+  } catch { /* the page loads it normally */ }
+}
+
 /** Requests already on their way: a second component asking the same thing waits for the same answer. */
 const inflight = new Map<string, Promise<unknown>>();
 function fetchOnce<T>(key: string, fn: () => Promise<T>, useCache: boolean): Promise<T> {
@@ -54,9 +86,12 @@ export function useQuery<T>(key: string, fn: (db: SupabaseClient) => Promise<T>,
     let alive = true;
     if (hit) setState({ status: "ok", data: hit.data as T }); // stale but shown – no loading flash
     else setState({ status: "loading" });
+    // nothing in memory: show the copy kept on this device right away (refreshed below)
+    if (!hit && useCache && PERSIST.has(key)) void diskGet(key).then((d) => { if (alive && d && !cache.has(key)) setState({ status: "ok", data: d.data as T }); });
     fetchOnce(key, () => fnRef.current(supabase!), useCache)
       .then((data) => {
         if (useCache) remember(key, data);
+        if (useCache && PERSIST.has(key)) void diskSet(key, { at: Date.now(), data });
         if (alive) setState({ status: "ok", data });
       })
       .catch((e: unknown) => {

@@ -10,22 +10,28 @@ export type NavItem =
 
 export const NAV: NavItem[] = [
   { label: "nav.new", to: "/neuheiten" },
-  // Games: only the game titles. Each game's page leads to its sealed products, single cards and card sets.
-  {
-    label: "nav.games",
-    to: "/spiele",
-    columns: [{ title: "nav.games", to: "/spiele", links: GAMES.map((g) => ({ label: `games.${g}`, to: `/spiel/${g}` })) }],
-  },
   // Sealed products directly in the main bar – visitors looking for boosters / boxes must see it at once.
   {
     label: "nav.sealed",
     to: "/sealed",
-    columns: [{ title: "nav.sealed", to: "/sealed", links: [{ label: "nav.sealedAll", to: "/sealed" }, ...GAMES.map((g) => ({ label: `games.${g}`, to: `/spiel/${g}/sealed` }))] }],
+    columns: [{ title: "nav.sealed", to: "/sealed", links: [{ label: "nav.sealedAll", to: "/sealed" }, ...GAMES.map((g) => ({ label: `games.${g}`, to: `/sealed?spiel=${g}` }))] }],
   },
-  // Plain links: the pages have their own game / language / condition filters.
-  { label: "nav.singles", to: "/einzelkarten" },
-  { label: "nav.graded", to: "/graded" },
-  { label: "db.nav", to: "/karten" },
+  // Each with a game menu: hover → pick the game → straight to that game's tab (no detour over the page).
+  {
+    label: "nav.singles",
+    to: "/einzelkarten",
+    columns: [{ title: "nav.singles", to: "/einzelkarten", links: [{ label: "singles.all", to: "/einzelkarten" }, ...GAMES.map((g) => ({ label: `games.${g}`, to: `/einzelkarten?spiel=${g}` }))] }],
+  },
+  {
+    label: "nav.graded",
+    to: "/graded",
+    columns: [{ title: "nav.graded", to: "/graded", links: [{ label: "singles.all", to: "/graded" }, ...GAMES.map((g) => ({ label: `games.${g}`, to: `/graded?spiel=${g}` }))] }],
+  },
+  {
+    label: "db.nav",
+    to: "/karten",
+    columns: [{ title: "db.nav", to: "/karten", links: GAMES.map((g) => ({ label: `games.${g}`, to: `/karten/${g}` })) }],
+  },
   {
     label: "nav.deals",
     to: "/angebote",

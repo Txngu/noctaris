@@ -79,6 +79,9 @@ export async function fetchScope(db: SupabaseClient, s: Scope): Promise<Product[
   return out;
 }
 
+/** The whole Single cards list (one cache key, kept on the device, prefetched while the visitor is elsewhere). */
+export const fetchSinglesAll = (db: SupabaseClient) => fetchScope(db, { kinds: ["single", "graded"] });
+
 export async function fetchProduct(db: SupabaseClient, slug: string) {
   const { data, error } = await db.from("product_cards").select("*").eq("slug", slug).neq("status", "draft").maybeSingle();
   if (error) throw error;
