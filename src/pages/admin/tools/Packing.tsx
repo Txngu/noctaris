@@ -21,6 +21,7 @@ export function Packing() {
   const [stuck, setStuck] = useState<Order[]>([]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
+  const [track, setTrack] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     if (!supabase) return;
@@ -36,11 +37,14 @@ export function Packing() {
   useEffect(() => { void load(); }, [load]);
 
   const shipped = async (o: Order) => {
-    if (!supabase || !confirm(`Order #${o.number} packed and handed to the carrier? It is marked as shipped.`)) return;
+    const code = (track[o.id] ?? "").trim();
+    if (!supabase || !confirm(`Order #${o.number} packed and handed to the carrier? It is marked as shipped${code ? ` with tracking number ${code}` : " (no tracking number)"}.`)) return;
     setBusy(o.id);
-    const { error } = await supabase.from("orders").update({ status: "shipped" }).eq("id", o.id).eq("status", "paid");
+    const patch: Record<string, unknown> = { status: "shipped" };
+    if (code) patch.tracking_number = code;
+    const { error } = await supabase.from("orders").update(patch).eq("id", o.id).eq("status", "paid");
     setBusy("");
-    if (error) setErr(error.message); else void load();
+    if (error) setErr(/tracking_number/.test(error.message) ? "Run supabase/shop37.sql in Supabase first (tracking numbers)." : error.message); else void load();
   };
 
   const pieces = (paid ?? []).reduce((n, o) => n + o.order_items.reduce((a, i) => a + i.qty, 0), 0);
@@ -81,7 +85,12 @@ export function Packing() {
                   <p className="text-[13px] text-muted">{o.email} · {o.shipping_method}</p>
                   <p className="text-[13px]">{addr(o.shipping_address)}</p>
                 </div>
-                <button disabled={busy === o.id} onClick={() => void shipped(o)} className={button({ size: "sm" })}>{busy === o.id ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuTruck className="size-4" />} Mark as shipped</button>
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="text-[12.5px] font-semibold text-muted">Tracking number (optional)
+                    <input value={track[o.id] ?? ""} onChange={(e) => setTrack((x) => ({ ...x, [o.id]: e.target.value }))} placeholder="from the parcel label" className="mt-1 block h-9 w-52 rounded-[8px] border border-line bg-surface px-2.5 font-mono text-[13px] text-ink" />
+                  </label>
+                  <button disabled={busy === o.id} onClick={() => void shipped(o)} className={button({ size: "sm" })}>{busy === o.id ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuTruck className="size-4" />} Mark as shipped</button>
+                </div>
               </div>
               <ul className="divide-y divide-line">
                 {o.order_items.map((i) => (

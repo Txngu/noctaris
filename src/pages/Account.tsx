@@ -7,6 +7,7 @@ import { useAuth, type AuthCode } from "../lib/auth";
 import { Link } from "../lib/router";
 import { button } from "../components/ui/Button";
 import { cn } from "../lib/cn";
+import { MyOrders } from "./shop/Track";
 
 const input =
   "h-12 w-full rounded-[8px] border border-line bg-surface px-3.5 text-[15px] outline-none transition focus:border-brand/60 focus:ring-4 focus:ring-brand/10";
@@ -126,7 +127,9 @@ export function Account() {
             </div>
             <div className="mt-5"><NotifyToggle /></div>
           </div>
-        ) : (
+        ) : null}
+        {ready && user && !recovery && <MyOrders />}
+        {!ready || user ? null : (
           <form onSubmit={submit} noValidate className="mt-6 space-y-4 rounded-tile border border-line bg-surface p-6 shadow-tile">
             <h2 className="text-[18px] font-bold">{t(`auth.title_${mode}`)}</h2>
             {mode === "forgot" && <p className="text-[13.5px] leading-relaxed text-muted">{t("auth.forgotText")}</p>}

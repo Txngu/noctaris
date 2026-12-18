@@ -21,6 +21,10 @@ type Store = {
   setQty: (productId: string, qty: number) => void;
   removeFromCart: (productId: string) => void;
   clearCart: () => void;
+  /** After a confirmed payment: takes the bought quantities out of the cart (items added later stay). */
+  removeBought: (lines: CartLine[]) => void;
+  /** Shows a notice on the cart page (e.g. quantity lowered to the stock). */
+  addCartNotices: (n: CartNotice[]) => void;
   wishlist: string[];
   toggleWish: (productId: string) => void;
   isWished: (productId: string) => boolean;
@@ -61,15 +65,41 @@ async function writeCart(userId: string, before: CartLine[], after: CartLine[]) 
   }
 }
 
+/** Only sensible lines: one per product, whole numbers 1–999 (a broken or edited localStorage can't break the cart). */
+function cleanLines(v: unknown): CartLine[] {
+  if (!Array.isArray(v)) return [];
+  const m = new Map<string, number>();
+  for (const l of v as Partial<CartLine>[]) {
+    const q = Math.floor(Number(l?.qty));
+    if (typeof l?.productId === "string" && l.productId && q > 0) m.set(l.productId, Math.min(999, (m.get(l.productId) ?? 0) + q));
+  }
+  return [...m].map(([productId, qty]) => ({ productId, qty }));
+}
+const sameCart = (a: CartLine[], b: CartLine[]) => a.length === b.length && a.every((l, i) => b[i]?.productId === l.productId && b[i]?.qty === l.qty);
+
+// Whose cart is in this browser: "guest", or the account id it is a copy of.
+// A copy of the account cart must never be merged back (that brought bought items back into the cart).
+const OWNER = "noctaris-cart-owner";
+
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [cart, setCart] = useState<CartLine[]>(() => load("noctaris-cart", []));
+  const [cart, setCart] = useState<CartLine[]>(() => cleanLines(load("noctaris-cart", [])));
   const [wishlist, setWishlist] = useState<string[]>(() => load("noctaris-wishlist", []));
 
-  useEffect(() => save("noctaris-cart", cart), [cart]);
-  useEffect(() => save("noctaris-wishlist", wishlist), [wishlist]);
-
   // Signed in: the wishlist is also kept in the account (needed for "back in stock" e-mails).
-  const { user } = useAuth();
+  const { user, ready } = useAuth();
+
+  // The owner becomes the account only after the merge below; while the login is still being checked nothing is decided.
+  useEffect(() => { save("noctaris-cart", cart); if (ready && !user) save(OWNER, "guest"); }, [cart, user, ready]);
+  useEffect(() => save("noctaris-wishlist", wishlist), [wishlist]);
+  // Same cart in every tab of this browser (guests; signed-in tabs also reload from the account on focus).
+  useEffect(() => {
+    const on = (e: StorageEvent) => {
+      if (e.key !== "noctaris-cart" || e.newValue == null) return;
+      try { const next = cleanLines(JSON.parse(e.newValue)); setCart((c) => (sameCart(c, next) ? c : next)); } catch { /* ignore */ }
+    };
+    window.addEventListener("storage", on);
+    return () => window.removeEventListener("storage", on);
+  }, []);
 
   // ─── Account cart ───────────────────────────────────────────
   const [cartNotices, setCartNotices] = useState<CartNotice[]>([]);
@@ -90,8 +120,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const { data, error } = await supabase!.from("cart_items").select("product_id,qty");
       if (error || !alive) return;
       const server = (data ?? []).map((r: { product_id: string; qty: number }) => ({ productId: r.product_id, qty: r.qty }));
-      const local = load<CartLine[]>("noctaris-cart", []);
-      // Merge: one line per product, the larger quantity (the local cart may be a copy of the account cart).
+      // The account cart is the truth. Only a GUEST cart (filled before logging in) is added to it, once.
+      // A local copy of this account's cart is not merged: items bought (or removed on another device) stay gone.
+      const owner = load<string | null>(OWNER, null);
+      const local = owner === "guest" || owner == null ? cleanLines(load("noctaris-cart", [])) : [];
       const merged = new Map<string, number>();
       for (const l of [...server, ...local]) merged.set(l.productId, Math.max(merged.get(l.productId) ?? 0, l.qty));
       // Check against current stock/status.
@@ -115,8 +147,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const next = [...merged].map(([productId, qty]) => ({ productId, qty }));
       if (!alive) return;
       await writeCart(user.id, server, next);
+      if (!alive) return;
+      save(OWNER, user.id); // from now on this browser holds a copy of the account cart
       synced.current = next;
-      setCart(next);
+      setCart((c) => (sameCart(c, next) ? c : next));
       if (notices.length) setCartNotices(notices);
     };
     loadAndMerge();
@@ -155,15 +189,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     cartCount: cart.reduce((n, l) => n + l.qty, 0),
     addToCart: (productId, qty = 1) =>
       setCart((c) => {
+        const n = Math.max(1, Math.floor(qty));
         const line = c.find((l) => l.productId === productId);
         return line
-          ? c.map((l) => (l.productId === productId ? { ...l, qty: l.qty + qty } : l))
-          : [...c, { productId, qty }];
+          ? c.map((l) => (l.productId === productId ? { ...l, qty: Math.min(999, l.qty + n) } : l))
+          : [...c, { productId, qty: n }];
       }),
     setQty: (productId, qty) =>
-      setCart((c) => (qty <= 0 ? c.filter((l) => l.productId !== productId) : c.map((l) => (l.productId === productId ? { ...l, qty } : l)))),
+      setCart((c) => (qty <= 0 ? c.filter((l) => l.productId !== productId) : c.map((l) => (l.productId === productId ? { ...l, qty: Math.min(999, Math.floor(qty)) } : l)))),
     removeFromCart: (productId) => setCart((c) => c.filter((l) => l.productId !== productId)),
     clearCart: () => setCart([]),
+    removeBought: (bought) =>
+      setCart((c) => c.flatMap((l) => {
+        const b = bought.find((x) => x.productId === l.productId)?.qty ?? 0;
+        return l.qty - b > 0 ? [{ ...l, qty: l.qty - b }] : [];
+      })),
+    addCartNotices: (n) => setCartNotices((old) => [...old.filter((o) => !n.some((x) => x.productId === o.productId)), ...n]),
     wishlist,
     toggleWish: (productId) => {
       const on = !wishlist.includes(productId);

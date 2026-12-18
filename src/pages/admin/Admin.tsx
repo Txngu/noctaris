@@ -286,6 +286,10 @@ function useResources(locations: { value: string; label: string }[]): Record<str
       ],
       fields: [
         { key: "status", label: "Status", type: "select", required: true, options: ["pending", "paid", "shipped", "cancelled", "refunded"].map((s) => ({ value: s, label: s })) },
+        { key: "tracking_number", label: "Tracking number", type: "text", help: "The customer sees it in their account and on the “Track my order” page." },
+        { key: "tracking_carrier", label: "Carrier (only if different from Shop settings)", type: "text" },
+        { key: "tracking_url", label: "Tracking link (only if different from Shop settings)", type: "text", help: "Normally empty – the link is built from the Shop settings." },
+        { key: "shipped_at", label: "Shipped at", type: "custom", render: (r) => <div className="rounded-[8px] bg-sunken px-3 py-2 text-[13.5px]">{r.shipped_at ? date(r.shipped_at) : "—"}</div> },
         { key: "email", label: "Email", type: "readonly" },
         { key: "_items", label: "Items", type: "custom", render: (r) => <OrderItems row={r} /> },
         { key: "shipping_method", label: "Shipping", type: "readonly" },
@@ -444,6 +448,8 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "singles_min_cents", label: "Single Cards list: minimum price", type: "money", required: true, help: "Cheaper single cards (bulk) are not shown in the normal Single Cards list. They stay in stock, can be found on the card pages and with the switch \"Show cheaper cards\"." },
         { key: "binder_max", label: "Binders per account", type: "number", required: true, help: "Free accounts. Existing binders are never deleted when you lower this." },
         { key: "binder_max_pages", label: "Pages per binder", type: "number", required: true },
+        { key: "tracking_carrier", label: "Parcel carrier", type: "text", help: "Shown next to the tracking number, e.g. the name of your post service." },
+        { key: "tracking_url_template", label: "Tracking link", type: "text", help: "The carrier's tracking page with {code} where the tracking number goes, e.g. https://…/track?code={code}. Empty = the number is shown without a link." },
       ],
     },
     pages: {

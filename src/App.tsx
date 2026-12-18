@@ -62,6 +62,7 @@ const Wishlist = lz(() => import("./pages/shop/Wishlist"), "Wishlist");
 const Conventions = lz(() => import("./pages/community/Conventions"), "Conventions");
 const InfoPage = lz(() => import("./pages/InfoPage"), "InfoPage");
 const Admin = lz(() => import("./pages/admin/Admin"), "Admin");
+const TrackPage = lz(() => import("./pages/shop/Track"), "TrackPage");
 const Binders = lz(() => import("./pages/binder/Binders"), "Binders");
 const ConditionGuide = lz(() => import("./pages/ConditionGuide"), "ConditionGuide");
 const Unsubscribe = lz(() => import("./pages/Unsubscribe"), "Unsubscribe");
@@ -91,6 +92,7 @@ function Page() {
   if (path === "/conventions") return <Conventions />;
   if (path === "/bestellung/erfolg") return <OrderResult ok orderNo={query.get("order")} />;
   if (path === "/bestellung/abbruch") return <OrderResult ok={false} />;
+  if (path === "/bestellung/verfolgen") return <TrackPage />;
   let m = matchPath("/karten/set/:id", path);
   if (m && /^\d+$/.test(m.id)) return <SetPage key={m.id} id={Number(m.id)} />;
   m = matchPath("/karten/karte/:id", path);

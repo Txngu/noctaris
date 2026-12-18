@@ -6,7 +6,7 @@ import {
 } from "react-icons/lu";
 import { useI18n, pick } from "../../lib/i18n";
 import { Link } from "../../lib/router";
-import { useStore } from "../../lib/store";
+import { useStore, type CartLine, type CartNotice } from "../../lib/store";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 import { formatPrice } from "../../lib/format";
@@ -26,6 +26,8 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 type Address = { first_name: string; last_name: string; company: string; vat_id: string; street: string; extra: string; zip: string; city: string; country: string; phone: string };
 const emptyAddress = (): Address => ({ first_name: "", last_name: "", company: "", vat_id: "", street: "", extra: "", zip: "", city: "", country: "LU", phone: "" });
 const DRAFT_KEY = "noctaris-checkout";
+/** The pieces sent to the payment page (removed from the cart once the payment is confirmed). */
+const CHECKOUT_KEY = "noctaris-paying";
 
 function Steps({ step }: { step: number }) {
   const { t } = useI18n();
@@ -108,7 +110,7 @@ function AddressFields({ a, set, errors, prefix }: { a: Address; set: (a: Addres
 
 export function Cart() {
   const { t, lang } = useI18n();
-  const { cart, setQty, removeFromCart, clearCart, cartNotices, dismissCartNotices } = useStore();
+  const { cart, setQty, removeFromCart, clearCart, cartNotices, dismissCartNotices, addCartNotices } = useStore();
   const { user } = useAuth();
   const settings = useSettings();
   const ids = cart.map((l) => l.productId);
@@ -155,11 +157,18 @@ export function Cart() {
   const addressDone = EMAIL.test(email.trim()) && (["first_name", "last_name", "street", "zip", "city"] as const).every((k) => ship[k].trim());
   const step = !lines.length ? 1 : addressDone && rate ? 3 : 2;
 
-  // Drop items that no longer exist.
+  // Drop items that no longer exist; more in the cart than in stock → lowered to the stock (with a notice).
   useEffect(() => {
-    if (q.status === "ok") cart.forEach((l) => !products.has(l.productId) && removeFromCart(l.productId));
+    if (q.status !== "ok") return;
+    const lowered: CartNotice[] = [];
+    for (const l of cart) {
+      const p = products.get(l.productId);
+      if (!p) { removeFromCart(l.productId); continue; }
+      if (p.status === "active" && p.stock > 0 && l.qty > p.stock) { setQty(l.productId, p.stock); lowered.push({ productId: l.productId, kind: "reduced", qty: p.stock }); }
+    }
+    if (lowered.length) addCartNotices(lowered);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q.status]);
+  }, [q.status, q.status === "ok" ? q.data : null]);
 
   const redeem = async (e: FormEvent) => {
     e.preventDefault();
@@ -220,6 +229,8 @@ export function Cart() {
       setPayError(msg === "not_configured" || /not found|404|Failed to send/i.test(String(error?.message ?? msg)) ? t("cart.notSetUp") : t("cart.payError", { msg: msg || String(error?.message ?? "") }));
       return;
     }
+    // Remember what is being paid for: after the payment exactly these pieces leave the cart (not items added later).
+    try { sessionStorage.setItem(CHECKOUT_KEY, JSON.stringify(lines.map((l) => ({ productId: l.productId, qty: l.qty })))); } catch { /* ignore */ }
     window.location.href = data.url as string;
   };
 
@@ -420,7 +431,7 @@ export function Cart() {
 /** /bestellung/erfolg and /bestellung/abbruch */
 export function OrderResult({ ok, orderNo }: { ok: boolean; orderNo?: string | null }) {
   const { t } = useI18n();
-  const { clearCart } = useStore();
+  const { clearCart, removeBought } = useStore();
   // Never trust the address bar: ask the shop whether Stripe really confirmed THIS payment.
   const session = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("session_id");
   const [state, setState] = useState<{ status: string; number: number | null; test: boolean } | null>(null);
@@ -444,8 +455,11 @@ export function OrderResult({ ok, orderNo }: { ok: boolean; orderNo?: string | n
   const failed = !ok || !session || (state && ["cancelled", "refunded", "missing"].includes(state.status));
   useEffect(() => {
     if (paid) {
-      clearCart();
-      try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
+      // The account cart was already cleaned by the database when Stripe confirmed (shop36.sql); this is the browser copy.
+      let bought: CartLine[] | null = null;
+      try { bought = JSON.parse(sessionStorage.getItem(CHECKOUT_KEY) ?? "null") as CartLine[] | null; } catch { /* ignore */ }
+      if (Array.isArray(bought) && bought.length) removeBought(bought); else clearCart();
+      try { sessionStorage.removeItem(DRAFT_KEY); sessionStorage.removeItem(CHECKOUT_KEY); } catch { /* ignore */ }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paid]);
@@ -461,6 +475,7 @@ export function OrderResult({ ok, orderNo }: { ok: boolean; orderNo?: string | n
         {paid && state?.test && <p className="mt-3 rounded-[8px] bg-sale/10 px-3 py-2 text-[13px] font-semibold text-sale">{t("cart.testPayment")}</p>}
         {paid && (state?.number ?? orderNo) && <p className="mt-4 text-[15px]">{t("cart.orderNo")}: <b>#{state?.number ?? orderNo}</b></p>}
         {!waiting && <ButtonLink to={paid ? "/" : "/warenkorb"} className="mt-6">{paid ? t("page.home") : t("cart.toCart")}</ButtonLink>}
+        {paid && (state?.number ?? orderNo) && <p className="mt-3"><Link to={`/bestellung/verfolgen?order=${state?.number ?? orderNo}`} className="text-[13.5px] font-semibold text-link hover:underline">{t("footer.trackOrder")}</Link></p>}
         {failed && ok && <p className="mt-3 text-[12.5px] text-faint">{t("cart.notConfirmed")}</p>}
       </div>
     </div>
