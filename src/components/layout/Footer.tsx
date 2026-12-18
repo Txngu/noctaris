@@ -117,6 +117,7 @@ export function Footer() {
           title={t("footer.service")}
           links={[
             ["footer.shippingInfo", "/info/versand"],
+            ["footer.trackOrder", "/bestellung/verfolgen"],
             ["footer.payment", "/info/zahlung"],
             ["footer.returns", "/info/widerruf"],
             ["footer.faq", "/info/faq"],
