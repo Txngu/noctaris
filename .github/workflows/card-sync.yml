@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       sources:
-        description: "Sources (empty = all): pokemon yugioh onepiece magic lorcana digimon riftbound images names pokedex pictures"
+        description: "Sources (empty = all): pokemon yugioh onepiece magic riftbound images names pokedex pictures cardcorpus"
         required: false
         default: ""
 
