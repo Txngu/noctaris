@@ -17,6 +17,7 @@ import { CardImage } from "../../components/ui/CardImage";
 import { button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
 import { Placeholder } from "../Placeholder";
+import { matchesSearch } from "../../shared/searchText.mjs";
 
 const PAGE = 48;
 type Sort = "newest" | "oldest" | "name";
@@ -163,7 +164,7 @@ export function SetBrowser({ game }: { game: string }) {
       (s) =>
         (!series || eraLabel(s.series) === series) &&
         (stockF === "all" || !stockBySet || (stockF === "in" ? stockBySet.has(s.id) : !stockBySet.has(s.id))) &&
-        (!needle || [s.name, localName(s, lang), s.code ?? "", s.external_id].some((v) => v.toLowerCase().includes(needle))),
+        (!needle || matchesSearch([s.name, localName(s, lang), s.code ?? "", s.external_id], needle)),
     );
     if (sort === "name") list = [...list].sort((a, b) => localName(a, lang).localeCompare(localName(b, lang), lang));
     if (sort === "oldest") list = [...list].reverse();

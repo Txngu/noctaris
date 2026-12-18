@@ -368,7 +368,7 @@ export function Listing({ config }: { config: ListingConfig }) {
                 {Array.from({ length: 8 }, (_, i) => <li key={i}><ProductTileSkeleton /></li>)}
               </ul>
             )}
-            {q.status === "ok" && all.length === 0 && <StateNotice kind="empty" title={t("list.emptyTitle")} text={t("list.emptyText")} />}
+            {q.status === "ok" && all.length === 0 && <StateNotice kind="empty" title={t("list.emptyTitle")} text={t("list.emptyText")} action={<ButtonLink to="/einzelkarten" variant="outline">{t("cart.continue")}</ButtonLink>} />}
             {q.status === "ok" && all.length > 0 && filtered.length === 0 && (
               <StateNotice kind="empty" title={t("list.noResultsTitle")} text={t("list.noResultsText")} action={<button onClick={reset} className={button({ variant: "outline" })}>{t("list.reset")}</button>} />
             )}

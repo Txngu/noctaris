@@ -9,6 +9,7 @@ import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink, button } from "../../components/ui/Button";
 import { LogoMark } from "../../components/layout/Logo";
 import { cn } from "../../lib/cn";
+import { matchesSearch } from "../../shared/searchText.mjs";
 
 const loc = (lang: Lang) => (lang === "en" ? "en-GB" : `${lang}-LU`);
 const TAGS = ["tcg", "comiccon", "gaming", "collector"] as const;
@@ -114,7 +115,7 @@ export function Conventions() {
       (month == null || new Date(c.starts_on).getMonth() === month) &&
       (region === "all" || (region === "europe" ? c.region === "europe" : c.region !== "europe")) &&
       (!tags.length || tags.some((tg) => c.tags.includes(tg))) &&
-      (!s || [c.name, c.city, c.country].some((v) => v.toLowerCase().includes(s))),
+      (!s || matchesSearch([c.name, c.city, c.country], s)),
     );
     return sort === "name" ? [...list].sort((a, b) => a.name.localeCompare(b.name, lang)) : list;
   }, [all, month, region, tags, search, sort, lang]);

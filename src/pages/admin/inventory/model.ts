@@ -12,6 +12,7 @@ export const FIELDS = [
   "sku", "name", "game", "category", "product_type", "set_code", "set_name", "card_number", "language", "condition",
   "variant", "rarity", "qty", "price", "cost", "image", "description", "location", "notes", "owner", "brand",
   "grader", "grade", "grade_label", "cert", "cardkey",
+  "batch", "scan_no", "batch_no", "lockey", "csv_file", "number_full",
 ] as const;
 export type Field = (typeof FIELDS)[number];
 
@@ -22,6 +23,8 @@ export const FIELD_LABEL: Record<Field, string> = {
   image: "Image URL", description: "Description", location: "Storage place (internal)", notes: "Notes (internal)",
   owner: "Owner (internal)", brand: "Brand", grader: "Grading company", grade: "Grade", grade_label: "Grade label",
   cert: "Certificate number", cardkey: "Card key (bulk)",
+  batch: "Batch (bulk, internal)", scan_no: "Scan No (bulk, internal)", batch_no: "Batch No (bulk, internal)",
+  lockey: "Location key (bulk)", csv_file: "Original CSV file (bulk)", number_full: "Full card number",
 };
 
 /** Column names → field. Compared without spaces, punctuation and case. */
@@ -52,6 +55,12 @@ const ALIASES: Record<Field, string[]> = {
   grade_label: ["auszeichnung", "gradelabel"],
   cert: ["certnumber", "certificatenumber", "zertifikat", "zertifikatsnummer", "cert"],
   cardkey: ["cardkey"],
+  batch: ["batch"],
+  scan_no: ["scanno", "scannr", "scan", "scannummer"],
+  batch_no: ["batchno", "batchnr", "batchnummer"],
+  lockey: ["lockey", "locationkey"],
+  csv_file: ["originalcsvfile", "csvfile", "originalcsv"],
+  number_full: ["kartennummerkomplett", "fullcardnumber", "cardnumberfull"],
 };
 
 export const norm = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z0-9äöüß€]/g, "");
@@ -80,7 +89,7 @@ export type SheetPlan = {
 };
 
 /** Sheets that only show or summarise data from other sheets. */
-const DERIVED = /(read only|nur lesen|sorted|find|dashboard|duplicate|check|einkäufe|verkäufe|purchases|sales|log|lists|anleitung|guide|start|sku-auswahl)/i;
+const DERIVED = /(read only|nur lesen|sorted|find|dashboard|duplicate|check|einkäufe|verkäufe|purchases|sales|log|lists|anleitung|guide|start|sku-auswahl|^grading$|^sets$)/i;
 
 export function planSheet(s: Sheet): SheetPlan | null {
   let best = -1;
@@ -225,8 +234,29 @@ export type Item = {
   grade: string | null;
   gradeLabel: string | null;
   cert: string | null;
+  /** Physical storage rows of this item (bulk: one per scanned copy; other sheets: one per SKU). Admin-only. */
+  locations: LocRow[];
   errors: string[];
   warnings: string[];
+};
+
+/** One physical place of an item, as sent to admin_import_locations (shop35.sql). */
+export type LocRow = {
+  source_key: string;
+  source: "bulk" | "single" | "sealed" | "graded";
+  workbook: "bulk" | "main";
+  sheet: string;
+  sku: string | null;
+  lagerplatz: string | null;
+  batch: string | null;
+  scan_no: number | null;
+  batch_no: number | null;
+  card_key: string | null;
+  loc_key: string | null;
+  csv_file: string | null;
+  cert_number: string | null;
+  number_full: string | null;
+  qty: number;
 };
 
 const cents = (n: number | null) => (n == null || Number.isNaN(n) ? null : Math.round(n * 100));
@@ -236,6 +266,8 @@ export function itemsFromSheet(s: Sheet, plan: SheetPlan): Item[] {
   const get = (r: Cell[], f: Field) => (col(f) >= 0 ? r[col(f)] : undefined);
   const out: Item[] = [];
   const bulk = new Map<string, Item>();
+  const seenKeys = new Map<string, number>();
+  const fallbackN = new Map<string, number>();
 
   s.rows.forEach((r, i) => {
     if (i <= plan.headerRow || !r) return;
@@ -263,7 +295,8 @@ export function itemsFromSheet(s: Sheet, plan: SheetPlan): Item[] {
 
     const qRaw = get(r, "qty");
     let qty = num(qRaw);
-    if (plan.category === "bulk" && (qty == null || qty === 0)) qty = 1; // one row = one copy
+    // Bulk workbook rule (column "Qty Count" = IF(ISNUMBER(Quantity), Quantity, 1)): empty = 1 copy, a number = that number.
+    if (plan.category === "bulk" && qty == null) qty = 1;
     if (qty != null && (Number.isNaN(qty) || qty < 0 || !Number.isInteger(qty))) { errors.push(`Quantity "${qRaw}" is not a whole number ≥ 0`); qty = null; }
     if (qty == null && plan.category !== "bulk") warnings.push("No quantity – stock is not changed");
 
@@ -305,23 +338,63 @@ export function itemsFromSheet(s: Sheet, plan: SheetPlan): Item[] {
       grader: graderRaw,
       grade: gradeRaw == null || gradeRaw === "" ? null : String(gradeRaw),
       gradeLabel: text(get(r, "grade_label")),
-      cert: text(get(r, "cert")),
+      cert: (() => { const v = get(r, "cert"); return v == null || String(v).trim() === "" ? null : String(v).trim(); })(),
+      locations: [],
       errors,
       warnings,
     };
     if (!name) item.errors.push("Name missing");
 
+    const lagerplatz = text(get(r, "location"));
     if (plan.category === "bulk") {
       // Same card (language + set + number + variant) → one product, quantity = number of copies.
       const ck = text(get(r, "cardkey")) ?? [langRaw ?? "", setCode ?? "", number ?? "", variant ?? ""].map((x) => x.toLowerCase()).join("|");
+      const excelSku = sku;
       item.sku = `BULK:${ck.toLowerCase()}`;
+      // The physical copy: Batch + Scan No identify one scan (never the Excel row number).
+      const batch = text(get(r, "batch"));
+      const scanRaw = num(get(r, "scan_no"));
+      const scan = scanRaw != null && Number.isInteger(scanRaw) ? scanRaw : null;
+      const bnRaw = num(get(r, "batch_no"));
+      let key: string;
+      const locWarn: string[] = [];
+      if (batch && scan != null) key = `bulk|${(langRaw ?? "").toLowerCase()}|${batch.toLowerCase()}|${scan}`;
+      else {
+        const g = `${ck.toLowerCase()}|${(lagerplatz ?? "").toLowerCase()}`;
+        const n = (fallbackN.get(g) ?? 0) + 1;
+        fallbackN.set(g, n);
+        key = `bulk|nobatch|${g}|${n}`;
+        locWarn.push(`Row ${i + 1}: Batch or Scan No missing`);
+      }
+      const times = (seenKeys.get(key) ?? 0) + 1;
+      seenKeys.set(key, times);
+      if (times > 1) { locWarn.push(`Row ${i + 1}: ${batch} · Scan No ${scan} appears ${times}× – possible duplicate copy`); key = `${key}|dup${times}`; }
+      if (!lagerplatz) locWarn.push(`Row ${i + 1}: Storage location missing`);
+      const loc: LocRow = {
+        source_key: key, source: "bulk", workbook: "bulk", sheet: plan.name, sku: excelSku, lagerplatz, batch, scan_no: scan,
+        batch_no: bnRaw != null && Number.isInteger(bnRaw) ? bnRaw : null, card_key: text(get(r, "cardkey")), loc_key: text(get(r, "lockey")),
+        csv_file: text(get(r, "csv_file")), cert_number: null, number_full: text(get(r, "number_full")), qty: qty ?? 0,
+      };
       const prev = bulk.get(item.sku);
       if (prev) {
         prev.qty = (prev.qty ?? 0) + (qty ?? 1);
+        prev.locations.push(loc);
+        prev.warnings.push(...locWarn);
         return;
       }
+      item.locations.push(loc);
+      item.warnings.push(...locWarn);
       if (!setCode) item.warnings.push("Set code missing – card cannot be linked");
       bulk.set(item.sku, item);
+    } else if (plan.category !== "accessory" && sku) {
+      // Main workbook (Einzelkarten / Sealed / Slabs): one place per SKU; quantity = Bestand. No batch is invented.
+      item.locations.push({
+        source_key: `main|${plan.name.toLowerCase()}|${sku.toLowerCase()}`,
+        source: plan.category === "sealed" ? "sealed" : plan.category === "graded" ? "graded" : "single",
+        workbook: "main", sheet: plan.name, sku, lagerplatz, batch: null, scan_no: null, batch_no: null,
+        card_key: null, loc_key: null, csv_file: null, cert_number: item.cert, number_full: text(get(r, "number_full")), qty: qty ?? 0,
+      });
+      if (!lagerplatz && (qty ?? 0) > 0) item.warnings.push("Storage location missing");
     }
     out.push(item);
   });

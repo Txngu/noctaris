@@ -14,6 +14,7 @@ import { cn } from "../../../lib/cn";
 import { displaySetName } from "../../../lib/displayName";
 import { displayCardName, hasCJK } from "../../../lib/displayName";
 import { rarityLabel } from "../../../data/jpEras";
+import { matchesSearch } from "../../../shared/searchText.mjs";
 
 const GAMES = ["pokemon", "onepiece", "magic", "yugioh", "riftbound"] as const;
 const GAME_LABEL: Record<string, string> = { pokemon: "Pokémon", onepiece: "One Piece", magic: "Magic", yugioh: "Yu-Gi-Oh!", lorcana: "Lorcana", digimon: "Digimon", riftbound: "Riftbound" };
@@ -55,7 +56,7 @@ export function SetInventory() {
 
   const shown = useMemo(() => {
     const s = sq.trim().toLowerCase();
-    return (sets ?? []).filter((x) => (!onlyStock || x.cards_in_stock > 0) && (!s || [x.name, x.name_noctaris ?? "", x.code ?? ""].some((v) => v.toLowerCase().includes(s))));
+    return (sets ?? []).filter((x) => (!onlyStock || x.cards_in_stock > 0) && (!s || matchesSearch([x.name, x.name_noctaris ?? "", x.code ?? ""], s)));
   }, [sets, sq, onlyStock]);
 
   const totals = useMemo(() => (sets ?? []).reduce((a, x) => ({ inStock: a.inStock + x.cards_in_stock, units: a.units + x.units }), { inStock: 0, units: 0 }), [sets]);
@@ -152,7 +153,7 @@ function SetCards({ setRow, onChanged }: { setRow: SetRow; onChanged: () => void
   const inStock = (c: CardRow) => c.products.some((p) => p.stock > 0);
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return (cards ?? []).filter((c) => (f === "all" || (f === "stock" ? inStock(c) : !inStock(c))) && (!s || c.name.toLowerCase().includes(s) || (c.number ?? "").toLowerCase() === s || (c.number ?? "").toLowerCase().startsWith(s)));
+    return (cards ?? []).filter((c) => (f === "all" || (f === "stock" ? inStock(c) : !inStock(c))) && (!s || matchesSearch(c.name, s) || (c.number ?? "").toLowerCase() === s || (c.number ?? "").toLowerCase().startsWith(s)));
   }, [cards, q, f]);
   const counts = useMemo(() => ({ all: cards?.length ?? 0, stock: (cards ?? []).filter(inStock).length, missing: (cards ?? []).filter((c) => !inStock(c)).length }), [cards]);
 

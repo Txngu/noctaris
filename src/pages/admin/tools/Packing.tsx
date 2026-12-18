@@ -4,6 +4,7 @@ import { supabase } from "../../../lib/supabase";
 import { button } from "../../../components/ui/Button";
 import { formatPrice } from "../../../lib/format";
 import { CardImage } from "../../../components/ui/CardImage";
+import { OrderPicking } from "./OrderPicking";
 
 // What has been sold and must be packed. A paid order already took its pieces out of stock
 // (database function order_paid, called by the Stripe webhook) – customers no longer see them.
@@ -98,6 +99,7 @@ export function Packing() {
                   </li>
                 ))}
               </ul>
+              <div className="border-t border-line p-3"><OrderPicking orderId={o.id} orderNumber={o.number} status={o.status} /></div>
             </section>
           ))}
         </>

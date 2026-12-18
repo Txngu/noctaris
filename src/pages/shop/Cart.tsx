@@ -227,7 +227,7 @@ export function Cart() {
     return (
       <div className="container-x py-12">
         <Steps step={1} />
-        <StateNotice kind="empty" className="mt-8" title={t("cart.empty")} text={t("cart.emptyText")} action={<ButtonLink to="/spiele">{t("cart.continue")}</ButtonLink>} />
+        <StateNotice kind="empty" className="mt-8" title={t("cart.empty")} text={t("cart.emptyText")} action={<ButtonLink to="/einzelkarten">{t("cart.continue")}</ButtonLink>} />
       </div>
     );
   }

@@ -11,6 +11,7 @@ import { importMapping, langGroup, setGroup, type MappingFile } from "../../../d
 import { useLinkContext } from "./LinkPanel";
 import { RecheckSummary } from "./RecheckSummary";
 import { loadRecheckProducts, recheckProducts, type RecheckReport } from "../../../data/recheck";
+import { matchesSearch } from "../../../shared/searchText.mjs";
 
 // Admin → PokéWallet API: free plan only. The browser never calls PokéWallet – it reads what the hourly
 // GitHub job stored and changes settings / the queue. All PokéWallet requests run server-side with the key
@@ -411,7 +412,7 @@ function SetsTab() {
   }, []);
   const shown = useMemo(() => (rows ?? []).filter((r) => {
     const q = f.q.toLowerCase();
-    if (q && !`${r.name} ${r.set_code ?? ""} ${r.pw_set_id}`.toLowerCase().includes(q) && !aliases.some((a) => a.set_id === r.set_id && a.alias.toLowerCase().includes(q))) return false;
+    if (q && !matchesSearch([`${r.name} ${r.set_code ?? ""} ${r.pw_set_id}`], q) && !aliases.some((a) => a.set_id === r.set_id && matchesSearch(a.alias, q))) return false;
     if (f.game && r.game !== f.game) return false;
     if (f.lang && (r.language ?? "") !== f.lang) return false;
     if (f.year && !(r.release_date ?? "").startsWith(f.year)) return false;

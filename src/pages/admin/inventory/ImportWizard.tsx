@@ -13,7 +13,7 @@ import {
   CATEGORY_LABEL, FIELDS, FIELD_LABEL, candidateCards, candidateSets, duplicatePairs, identityChanged, orphanCandidates, itemsFromSheet, markDuplicateSkus, matchProducts, namesAgree, planSheet, productName,
   type Category, type DbCard, type DbSet, type Field, type Item, type SheetPlan, type ShopProduct,
 } from "./model";
-import { loadBulkRules, loadCards, loadSets, loadShopProducts, runImport, saveBulkRules, salesSinceLastImport, type ApplyRow } from "./data";
+import { loadBulkRules, loadCards, loadSets, loadShopProducts, runImport, saveBulkRules, salesSinceLastImport, locationIssueIds, runLocationImport, type ApplyRow, type LocationReport } from "./data";
 import { displayCardName } from "../../../lib/displayName";
 import { useLinkContext } from "../tools/LinkPanel";
 import { RecheckSummary } from "../tools/RecheckSummary";
@@ -111,6 +111,7 @@ export function ImportWizard() {
   const [page, setPage] = useState(0);
   const [running, setRunning] = useState<{ done: number; total: number } | null>(null);
   const [result, setResult] = useState<{ created: number; updated: number; stock_changes: number; skipped: number } | null>(null);
+  const [locRep, setLocRep] = useState<LocationReport | null>(null);
   const [runError, setRunError] = useState("");
   const [mails, setMails] = useState<RestockRun | null>(null);
   const linkCtx = useLinkContext();
@@ -446,8 +447,13 @@ export function ImportWizard() {
     setRunning({ done: 0, total: rows.length });
     try {
       if (hasBulk) await saveBulkRules(supabase, rules);
+      setLocRep(null);
+      const issuesBefore = await locationIssueIds(supabase);
       const r = await runImport(supabase, { fileName, mode, stockMode }, rows, (done) => setRunning({ done, total: rows.length }));
       setResult(r);
+      // Storage places (Lagerplatz, Batch, Scan No) of every row in the imported sheets – admin-only, never shown to customers.
+      const byKey = new Map(decisions.map((d) => [d.item.key, d.product?.id ?? null]));
+      setLocRep(await runLocationImport(supabase, r.id, items.map((item) => ({ item, productId: byKey.get(item.key) })), issuesBefore));
       // Remember your "keep my value" choices and lock kept card links, so the next import and the recheck respect them.
       for (const d of decisions) {
         const id = d.product?.id;
@@ -508,6 +514,7 @@ export function ImportWizard() {
               Asian set names: {setNames.error ? `could not save (${setNames.error})` : `${setNames.saved} English set names from your Excel saved (shown as "Name von Noctaris")`}.
             </p>
           )}
+          {locRep && <LocationSummary r={locRep} invalidQty={items.filter((i) => i.errors.some((e) => /quantity/i.test(e))).length} />}
           {recheck && <RecheckSummary r={recheck} />}
           {mails && (
             <p className="mt-1 text-[13px] text-muted">
@@ -926,5 +933,36 @@ function DuplicatePanel({ pairs, onDone }: { pairs: { keep: ShopProduct; dup: Sh
         {msg && <span className="text-muted">{msg}</span>}
       </div>
     </section>
+  );
+}
+
+/** Import report for storage places (numbers come back from the database). */
+function LocationSummary({ r, invalidQty }: { r: LocationReport; invalidQty: number }) {
+  const src = r.workbooks.map((w) => (w === "bulk" ? "Bulk (Collection Master)" : "Main inventory (Einzelkarten / Sealed / Slabs)")).join(" + ");
+  return (
+    <div className="mt-2 rounded-[8px] border border-line bg-surface px-3 py-2 text-[13px]">
+      <p className="font-semibold">Storage places{src ? ` · ${src}` : ""}</p>
+      {r.error ? <p className="text-sale">{r.error}</p> : (
+        <ul className="mt-1 grid gap-x-6 gap-y-0.5 sm:grid-cols-2">
+          <li>Sheets: {r.sheets.join(", ") || "—"}</li>
+          <li>Rows with a storage place: {r.rows}</li>
+          <li>New physical entries: {r.new}</li>
+          <li>Updated physical entries: {r.updated}</li>
+          <li>Storage locations changed: {r.lagerplatz_changed}</li>
+          <li>Batches changed: {r.batch_changed}</li>
+          <li>Scan numbers changed: {r.scan_changed}</li>
+          <li>No longer in the file (set to 0, kept for history): {r.switched_off}</li>
+          <li className={r.missing_lagerplatz ? "text-sale" : ""}>In stock without Lagerplatz: {r.missing_lagerplatz}</li>
+          {r.workbooks.includes("bulk") && <li className={r.missing_batch_scan ? "text-sale" : ""}>Bulk without Batch or Scan No: {r.missing_batch_scan}</li>}
+          <li className={r.duplicates ? "text-sale" : ""}>Possible duplicate entries (same Batch + Scan No): {r.duplicates}</li>
+          <li className={invalidQty ? "text-sale" : ""}>Invalid quantities (row skipped): {invalidQty}</li>
+          <li className={r.skipped_same_sku ? "text-sale" : ""}>Not saved – same SKU on several rows: {r.skipped_same_sku}</li>
+          <li className={r.no_product ? "text-sale" : ""}>Rows without a shop product yet: {r.no_product}</li>
+          <li className={r.possible_overlap ? "text-sale" : ""}>Same card in bulk and single cards (check it is not counted twice): {r.possible_overlap}</li>
+          {r.issues_resolved != null && <li>Needs Attention storage issues: {r.issues_before} before → {r.issues_after} now ({r.issues_resolved} resolved)</li>}
+        </ul>
+      )}
+      {r.overlap_examples.length > 0 && <p className="mt-1 text-[12px] text-muted">e.g. {r.overlap_examples.slice(0, 5).map((x) => x.name).join(", ")}</p>}
+    </div>
   );
 }

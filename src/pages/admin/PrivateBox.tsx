@@ -66,6 +66,63 @@ export function PrivateBox({ productId }: { productId?: string }) {
         {state === "saved" && <span className="text-[13px] text-ok">Saved.</span>}
         {state === "error" && <span className="text-[13px] text-sale">Could not save.</span>}
       </div>
+      <StoragePlaces productId={productId} />
+    </div>
+  );
+}
+
+type Place = { id: number; source: string; sheet: string | null; sku: string | null; lagerplatz: string | null; batch: string | null; scan_no: number | null; cert_number: string | null; qty: number; previous_lagerplatz: string | null };
+
+/** Physical places of this product from the Excel imports (shop35.sql). Fixes here last until the next import of that sheet. */
+function StoragePlaces({ productId }: { productId: string }) {
+  const [list, setList] = useState<Place[] | null>(null);
+  const [edit, setEdit] = useState<Record<number, Partial<Place>>>({});
+  const [msg, setMsg] = useState("");
+  const load = () => {
+    if (!supabase) return;
+    supabase.from("stock_locations").select("id,source,sheet,sku,lagerplatz,batch,scan_no,cert_number,qty,previous_lagerplatz")
+      .eq("product_id", productId).eq("active", true).order("batch_no", { nullsFirst: false }).order("scan_no", { nullsFirst: false })
+      .then(({ data, error }) => setList(error ? [] : (data as Place[])));
+  };
+  useEffect(load, [productId]);
+  if (!list?.length) return null;
+  const save = async (p: Place) => {
+    if (!supabase) return;
+    const e = edit[p.id] ?? {};
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if ("lagerplatz" in e) { patch.lagerplatz = e.lagerplatz || null; if ((e.lagerplatz || null) !== p.lagerplatz) { patch.previous_lagerplatz = p.lagerplatz; patch.lagerplatz_changed_at = new Date().toISOString(); } }
+    if ("batch" in e) patch.batch = e.batch || null;
+    if ("scan_no" in e) patch.scan_no = e.scan_no ?? null;
+    const { error } = await supabase.from("stock_locations").update(patch).eq("id", p.id);
+    setMsg(error ? `Could not save: ${error.message}` : "Saved – the next Excel import of this sheet writes the Excel value again, so change it in the Excel too.");
+    if (!error) { setEdit((x) => { const n = { ...x }; delete n[p.id]; return n; }); load(); }
+  };
+  const cell = "h-8 w-full rounded-[6px] border border-line bg-surface px-2 text-[12.5px]";
+  return (
+    <div className="mt-4 border-t border-line pt-3">
+      <p className="text-[13px] font-semibold">Storage places from the Excel ({list.reduce((n, p) => n + p.qty, 0)} pieces)</p>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full min-w-[560px] text-[12.5px]">
+          <thead className="text-left text-muted"><tr><th className="py-1 pr-2">Source</th><th className="pr-2">Lagerplatz</th><th className="pr-2">Batch</th><th className="pr-2">Scan No</th><th className="pr-2">Qty</th><th /></tr></thead>
+          <tbody>
+            {list.map((p) => {
+              const e = edit[p.id] ?? {};
+              const bulk = p.source === "bulk";
+              return (
+                <tr key={p.id} className="border-t border-line">
+                  <td className="py-1 pr-2">{p.source}{p.sheet ? ` · ${p.sheet}` : ""}{p.cert_number ? ` · Cert ${p.cert_number}` : ""}</td>
+                  <td className="pr-2"><input aria-label="Lagerplatz" value={(e.lagerplatz ?? p.lagerplatz) ?? ""} placeholder="Storage Location Missing" onChange={(ev) => setEdit((x) => ({ ...x, [p.id]: { ...e, lagerplatz: ev.target.value } }))} className={cn(cell, !p.lagerplatz && "border-sale/60")} /></td>
+                  <td className="pr-2">{bulk ? <input aria-label="Batch" value={(e.batch ?? p.batch) ?? ""} onChange={(ev) => setEdit((x) => ({ ...x, [p.id]: { ...e, batch: ev.target.value } }))} className={cell} /> : <span className="text-faint">–</span>}</td>
+                  <td className="pr-2">{bulk ? <input aria-label="Scan No" type="number" value={(e.scan_no ?? p.scan_no) ?? ""} onChange={(ev) => setEdit((x) => ({ ...x, [p.id]: { ...e, scan_no: ev.target.value === "" ? null : Number(ev.target.value) } }))} className={cn(cell, "w-20")} /> : <span className="text-faint">–</span>}</td>
+                  <td className="pr-2">{p.qty}</td>
+                  <td>{edit[p.id] && <button type="button" onClick={() => void save(p)} className={button({ size: "sm", variant: "outline" })}>Save</button>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {msg && <p className="mt-1 text-[12.5px] text-muted">{msg}</p>}
     </div>
   );
 }

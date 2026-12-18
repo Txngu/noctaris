@@ -5,6 +5,7 @@ import { CardImage } from "../../../components/ui/CardImage";
 import { button } from "../../../components/ui/Button";
 import { formatPrice } from "../../../lib/format";
 import { cn } from "../../../lib/cn";
+import { ilikeOr } from "../../../shared/searchText.mjs";
 
 type Auto = { card_id: number; name: string; image: string; set_name: string; price_cents: number };
 type Slot = { position: number; card: { id: number; name: string; image_small: string | null; set: { name: string } | null } };
@@ -51,7 +52,7 @@ export function Featured() {
     const { data, error } = await supabase.from("product_cards")
       .select("id,name_de,name_en,set_name,card_number,price_cents,stock,card_id,card_image,images")
       .in("kind", ["single", "graded"]).neq("status", "draft").not("card_id", "is", null)
-      .or(`name_de.ilike.%${t}%,name_en.ilike.%${t}%,set_name.ilike.%${t}%`)
+      .or(ilikeOr(["name_de", "name_en", "set_name"], t))
       .order("stock", { ascending: false }).order("price_cents", { ascending: false }).limit(48);
     if (error) return setErr(error.message);
     setHits(data as unknown as Hit[]);

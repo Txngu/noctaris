@@ -1581,6 +1581,7 @@ const de = {
     contactTitle: "Schreib uns",
   },
   page: {
+    back: "Zurück",
     soonTitle: "Diese Seite entsteht gerade",
     soonText: "Wir bauen diesen Bereich als Nächstes. Schau bald wieder vorbei.",
     home: "Zur Startseite",

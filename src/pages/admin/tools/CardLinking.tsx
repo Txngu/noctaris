@@ -8,6 +8,7 @@ import { cn } from "../../../lib/cn";
 import { formatPrice } from "../../../lib/format";
 import { diagnose, linkProduct, PRODUCT_FIELDS, productName, STATE_LABEL, type Diagnosis, type LinkProduct, type State, loadReferences, usesJapaneseReference } from "../../../data/cardLink";
 import { LinkPanel, StateBadge, useLinkContext } from "./LinkPanel";
+import { matchesSearch } from "../../../shared/searchText.mjs";
 
 type Report = { id: number; game: string; set_text: string | null; number: string | null; name: string | null; lang: string | null; reason: string | null; note: string | null; status: string; created_at: string; product_id: string | null };
 
@@ -109,7 +110,7 @@ export function CardLinking() {
     if (f.lang && (p.card_language ?? "") !== f.lang) return false;
     if (f.set && `${p.set_code ?? ""} ${p.set_name ?? ""}`.trim() !== f.set) return false;
     if (f.missing && !MISSING[f.missing](p)) return false;
-    if (f.q && !`${p.name_de} ${p.name_en ?? ""} ${p.set_name ?? ""} ${p.set_code ?? ""} ${p.card_number ?? ""}`.toLowerCase().includes(f.q.toLowerCase())) return false;
+    if (f.q && !matchesSearch(`${p.name_de} ${p.name_en ?? ""} ${p.set_name ?? ""} ${p.set_code ?? ""} ${p.card_number ?? ""}`, f.q)) return false;
     return true;
   }), [rows, diag, f]);
   const opts = (k: (p: LinkProduct) => string) => [...new Set((rows ?? []).map(k).filter(Boolean))].sort();

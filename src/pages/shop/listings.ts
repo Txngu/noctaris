@@ -59,9 +59,8 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
       bannerTo: `/neuheiten?spiel=${game}`,
     };
   }
-  if (path === "/spiele") {
-    return { scope: { excludeKinds: ["single", "graded"] }, crumbs: [{ label: t("nav.games") }], titleA: t("list.allTitleA"), titleB: t("list.allTitleB"), text: t("list.allText"), art: GAME_ART.pokemon };
-  }
+  // Old "all games" page – replaced by Sealed products; old links keep working.
+  if (path === "/spiele") return listingFor("/sealed", query, t);
   if (path === "/zubehoer") {
     return { scope: { kinds: ACCESSORY_KINDS }, crumbs: [{ label: t("nav.accessories") }], titleA: t("list.accTitleA"), titleB: t("list.accTitleB"), text: t("list.accText"), typeChips: ACCESSORY_KINDS, initialKinds: query.get("typ") && (ACCESSORY_KINDS as string[]).includes(query.get("typ")!) ? [query.get("typ")!] : undefined };
   }

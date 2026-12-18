@@ -14,9 +14,10 @@ export function Placeholder({ notFound }: { notFound?: boolean }) {
         </span>
         <h1 className="mt-5 text-[28px] font-extrabold tracking-tight">{notFound ? t("page.notFoundTitle") : t("page.soonTitle")}</h1>
         <p className="mt-2 text-muted">{notFound ? t("page.notFoundText") : t("page.soonText")}</p>
-        <ButtonLink to="/" className="mt-7">
-          {t("page.home")}
-        </ButtonLink>
+        <div className="mt-7 flex flex-wrap justify-center gap-3">
+          {notFound && <ButtonLink to="/einzelkarten">{t("cart.continue")}</ButtonLink>}
+          <ButtonLink to="/" variant={notFound ? "outline" : undefined}>{t("page.home")}</ButtonLink>
+        </div>
       </div>
     </section>
   );

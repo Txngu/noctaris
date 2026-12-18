@@ -46,6 +46,7 @@ import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink } from "../../components/ui/Button";
 import { AdminTable, CardLookup, slugify, type Resource, type Row } from "./AdminTable";
 import { cn } from "../../lib/cn";
+import { OrderPicking } from "./tools/OrderPicking";
 
 const eur = (c: unknown) => (c == null ? "—" : formatPrice(Number(c), "de"));
 const date = (d: unknown) => (d ? new Date(String(d)).toLocaleString("de-LU", { dateStyle: "short", timeStyle: "short" }) : "—");
@@ -72,6 +73,9 @@ function OrderItems({ row }: { row: Row }) {
       {items.map((i, n) => <li key={n} className="flex justify-between px-3 py-2"><span>{i.qty} × {i.name}</span><span>{eur(i.unit_cents * i.qty)}</span></li>)}
       <li className="flex justify-between bg-sunken px-3 py-2"><span>Subtotal / shipping / discount</span><span>{eur(row.subtotal_cents)} / {eur(row.shipping_cents)} / −{eur(row.discount_cents)}</span></li>
       <li className="flex justify-between px-3 py-2 font-bold"><span>Total</span><span>{eur(row.total_cents)}</span></li>
+      {row.id && ["paid", "shipped", "cancelled", "refunded"].includes(String(row.status)) && (
+        <li className="p-2"><OrderPicking orderId={String(row.id)} orderNumber={row.number as number} status={String(row.status)} /></li>
+      )}
     </ul>
   );
 }

@@ -19,6 +19,7 @@ import { eraLabel, eraShort, rarityLabel } from "../../data/jpEras";
 import { usePokedex } from "../../data/pokedex";
 import { langCode } from "../../components/db/games";
 import { displaySetName, displayCardName } from "../../lib/displayName";
+import { matchesSearch } from "../../shared/searchText.mjs";
 
 export type AddTab = "single" | "sets" | "tray";
 /** What happened after "Add": saved in the database, failed (nothing changed, selection kept) or a question dialog took over. */
@@ -276,7 +277,7 @@ function SetsTab(p: Parameters<typeof AddCards3>[0] & { lng: Lang; setLng: (l: L
     const s = q.trim().toLowerCase();
     const m = new Map<string, SetRow3[]>();
     for (const x of sets ?? []) {
-      if (s && ![x.name, x.name_noctaris ?? "", x.code ?? "", x.series ?? "", eraShort(x.series)].some((v) => v.toLowerCase().includes(s))) continue;
+      if (s && !matchesSearch([x.name, x.name_noctaris ?? "", x.code ?? "", x.series ?? "", eraShort(x.series)], s)) continue;
       const k = eraLabel(x.series) || t("bnd.otherSeries");
       if (!m.has(k)) m.set(k, []);
       m.get(k)!.push(x);
@@ -297,7 +298,7 @@ function SetsTab(p: Parameters<typeof AddCards3>[0] & { lng: Lang; setLng: (l: L
         {!sets && <div className="h-40 animate-pulse rounded-[12px] bg-sunken" />}
         {sets && !groups.length && (() => {
           const s = q.trim().toLowerCase();
-          const elsewhere = s ? (other ?? []).filter((x) => [x.name, x.name_noctaris ?? "", x.code ?? ""].some((v) => v.toLowerCase().includes(s))).length : 0;
+          const elsewhere = s ? (other ?? []).filter((x) => matchesSearch([x.name, x.name_noctaris ?? "", x.code ?? ""], s)).length : 0;
           return (
             <div className="py-10 text-center text-muted">
               <p>{t("bnd.noSets")}</p>

@@ -9,6 +9,7 @@ import { button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
 import { onlineSales } from "./data";
 import { makeMatcher, usePokedex } from "../../../data/pokedex";
+import { ilikeOr } from "../../../shared/searchText.mjs";
 
 type P = { id: string; sku: string | null; name_de: string; kind: string; game: string; stock: number; status: string; price_cents: number; card_language: string | null; condition: string | null };
 type Move = { id: number; product_id: string | null; product_name: string | null; sku: string | null; qty_before: number; qty_after: number; diff: number; reason: string; import_id: string | null; created_at: string };
@@ -53,7 +54,7 @@ export function InventoryDashboard() {
     const start = reset ? 0 : moves.length;
     let query = supabase.from("inventory_movements").select("id,product_id,product_name,sku,qty_before,qty_after,diff,reason,import_id,created_at").order("created_at", { ascending: false }).range(start, start + 49);
     if (reason !== "all") query = query.eq("reason", reason);
-    if (mq.trim()) query = query.or(`product_name.ilike.%${mq.trim().replace(/[%,()]/g, " ")}%,sku.ilike.%${mq.trim().replace(/[%,()]/g, " ")}%`);
+    if (mq.trim()) query = query.or(ilikeOr(["product_name", "sku"], mq));
     const { data, error: e } = await query;
     if (e) { setError(e.message); return; }
     setMoves((m) => (reset ? (data as Move[]) : [...m, ...(data as Move[])]));

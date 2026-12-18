@@ -72,6 +72,7 @@ const ISSUES: Record<string, string> = {
   unresolved_mapping: "Unresolved picture match",
   incorrect_image: "Picture marked incorrect",
   failed_sync: "Failed synchronisation",
+  missing_location: "Storage location missing",
 };
 const CATEGORIES: Record<string, string> = { single: "Single cards", sealed: "Sealed products", graded: "Graded cards", set: "Sets", accessory: "Accessories" };
 
@@ -96,7 +97,20 @@ async function fetchIssuesRaw(): Promise<Issue[]> {
     }
     throw new Error(error.message);
   }
-  return (data ?? []) as Issue[];
+  return [...((data ?? []) as Issue[]), ...(await locationIssues())];
+}
+
+/** Products in stock whose Lagerplatz / Batch / Scan No is unknown (shop35.sql; before that: none). */
+async function locationIssues(): Promise<Issue[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc("admin_location_issues");
+  if (error) return [];
+  const now = new Date().toISOString();
+  return ((data ?? []) as { product_id: string; name: string; sku: string | null; kind: string; stock: number; placed: number; issue: string }[]).map((x) => ({
+    issue: "missing_location", game: null, category: x.kind === "single" ? "single" : x.kind === "graded" ? "graded" : "sealed",
+    item_id: x.product_id, name: x.name, set_name: null, detail: `${x.issue} · ${x.placed} of ${x.stock} in stock placed${x.sku ? ` · ${x.sku}` : ""}`,
+    provider: null, detected_at: now, image: null,
+  }));
 }
 
 /** Number of open issues (badge in the admin menu). */
@@ -229,7 +243,7 @@ export function Attention() {
           <button onClick={() => navigate(`/admin?tab=linking&product=${r.item_id}`)} className={button({ size: "sm" })}>Fix card link</button>
           <RecheckOne productId={r.item_id} onDone={load} />
         </>);
-      case "missing_product_image": case "unlinked_card": case "missing_info":
+      case "missing_product_image": case "unlinked_card": case "missing_info": case "missing_location":
         return (<>
           <button onClick={() => openProduct(r.item_id)} className={button({ variant: "outline", size: "sm" })}><LuExternalLink className="size-4" />Open product</button>
           {r.issue === "missing_product_image" && <button onClick={() => navigate("/admin?tab=images")} className={button({ variant: "ghost", size: "sm" })}><LuUpload className="size-4" />Upload picture</button>}

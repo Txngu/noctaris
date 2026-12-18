@@ -8,6 +8,7 @@ import { button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
 import { displaySetName, displayCardName } from "../../lib/displayName";
 import { rarityLabel } from "../../data/jpEras";
+import { matchesSearch, ilikeOr } from "../../shared/searchText.mjs";
 
 export type Row = Record<string, unknown>;
 export type FieldType = "text" | "textarea" | "number" | "money" | "select" | "checkbox" | "date" | "datetime" | "list" | "tags" | "images" | "image" | "readonly" | "custom";
@@ -236,7 +237,7 @@ export function AdminTable({ res }: { res: Resource }) {
       }
       if (sq) {
         const term = sq.replace(/[%,()*]/g, " ").trim();
-        if (term) query = query.or(srv.search.map((c) => `${c}.ilike.%${term}%`).join(","));
+        if (term) query = query.or(ilikeOr(srv.search, term));
       }
       const so = srv.sorts.find((x) => x.value === sort) ?? srv.sorts[0];
       if (so) query = query.order(so.column, { ascending: so.ascending, nullsFirst: false });
@@ -272,7 +273,7 @@ export function AdminTable({ res }: { res: Resource }) {
     const s = q.trim().toLowerCase();
     if (res.server) return rows ?? [];
     if (!rows || !s) return rows ?? [];
-    return rows.filter((r) => (res.searchColumns ?? res.columns.map((c) => c.key)).some((k) => String(r[k] ?? "").toLowerCase().includes(s)));
+    return rows.filter((r) => (res.searchColumns ?? res.columns.map((c) => c.key)).some((k) => matchesSearch(String(r[k] ?? ""), s)));
   }, [rows, q, res]);
 
   const save = async () => {
@@ -427,7 +428,7 @@ export function CardLookup({ onPick }: { onPick: (c: Row) => void }) {
     const { data } = await supabase
       .from("tcg_card_list")
       .select("id,game,name,names,number,rarity,image_large,image_small,set_id")
-      .ilike("name", `%${q.trim()}%`)
+      .or(ilikeOr(["name"], q))
       .in("game", ["pokemon", "onepiece", "magic", "yugioh"])
       .limit(30);
     const rows = (data ?? []) as Row[];

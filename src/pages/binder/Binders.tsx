@@ -19,6 +19,7 @@ import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink, button } from "../../components/ui/Button";
 import { Confirm, Dialog, useRelTime } from "./ui";
 import { displaySetName } from "../../lib/displayName";
+import { matchesSearch } from "../../shared/searchText.mjs";
 
 const field = "h-10 w-full rounded-[8px] border border-line bg-surface px-3 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10";
 
@@ -37,7 +38,7 @@ export function Binders() {
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
     const pct = (b: BinderSummary) => (b.occupied ? (b.occupied - b.missing) / b.occupied : 0);
-    return (list ?? []).filter((b) => !s || b.name.toLowerCase().includes(s) || (b.description ?? "").toLowerCase().includes(s)).sort((a, b) =>
+    return (list ?? []).filter((b) => !s || matchesSearch([b.name, b.description ?? ""], s)).sort((a, b) =>
       sort === "name" ? a.name.localeCompare(b.name) : sort === "created" ? b.created_at.localeCompare(a.created_at) : sort === "progress" ? pct(b) - pct(a) : b.updated_at.localeCompare(a.updated_at));
   }, [list, q, sort]);
   const load = useCallback(() => {
@@ -206,7 +207,7 @@ function CreateBinder({ limits, onClose, onDone }: { limits: Limits; onClose: ()
     if (kind === "pokemon" && dex) fetchPokemonCards3(supabase, dex.dex, lng).then(setCards).catch(() => setCards([]));
   }, [kind, set, dex, lng]);
 
-  const setList = useMemo(() => (sets ?? []).filter((s) => !sq.trim() || [s.name, s.name_noctaris ?? "", s.code ?? ""].some((v) => v.toLowerCase().includes(sq.trim().toLowerCase()))).slice(0, 60), [sets, sq]);
+  const setList = useMemo(() => (sets ?? []).filter((s) => matchesSearch([s.name, s.name_noctaris ?? "", s.code ?? ""], sq)).slice(0, 60), [sets, sq]);
   const plan = useMemo(() => Ops.planSet(cards ?? [], variants), [cards, variants]);
   const counts = useMemo(() => Object.fromEntries(VARIANTS.map((v) => [v, (cards ?? []).filter((c) => variantsOf(c).includes(v)).length])) as Record<Variant, number>, [cards]);
   // 3×3 pages by default; a set too big for 100 such pages gets the smallest larger layout that fits (6×6 holds 3,600).

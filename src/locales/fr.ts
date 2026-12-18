@@ -1578,6 +1578,7 @@ const fr: Dict = {
     contactTitle: "Écris-nous",
   },
   page: {
+    back: "Retour",
     soonTitle: "Cette page est en préparation",
     soonText: "Nous construisons cette partie en ce moment. Reviens bientôt.",
     home: "Retour à l'accueil",

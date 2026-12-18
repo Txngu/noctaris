@@ -24,7 +24,7 @@ function ProductWishes() {
   const { t } = useI18n();
   const { wishlist } = useStore();
   const q = useQuery(`wish-${wishlist.join(",")}`, (db) => fetchProductsByIds(db, wishlist), { cache: false });
-  if (!wishlist.length) return <StateNotice kind="empty" title={t("wish.empty")} text={t("wish.emptyText")} action={<ButtonLink to="/sealed">{t("cart.continue")}</ButtonLink>} />;
+  if (!wishlist.length) return <StateNotice kind="empty" title={t("wish.empty")} text={t("wish.emptyText")} action={<ButtonLink to="/einzelkarten">{t("cart.continue")}</ButtonLink>} />;
   if (q.status === "loading") return <ul className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">{wishlist.map((id) => <li key={id}><ProductTileSkeleton /></li>)}</ul>;
   if (q.status !== "ok") return <StateNotice kind={q.status === "offline" ? "offline" : "error"} title={q.status === "offline" ? t("state.notConnectedTitle") : t("state.error")} />;
   return (

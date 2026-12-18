@@ -1,5 +1,6 @@
 import { mainOf, thumbOf } from "../../lib/productImages";
 import { SINGLES_RETURN_KEY } from "./Singles";
+import { BackButton } from "../../components/ui/BackButton";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   LuHouse, LuChevronRight, LuChevronLeft, LuMaximize2, LuMinus, LuPlus, LuShoppingCart, LuHeart, LuShieldCheck,
@@ -398,13 +399,12 @@ export function ProductPage({ slug }: { slug: string }) {
 
   return (
     <>
-      {singlesBack && (
-        <div className="container-x pt-4">
-          <Link to={singlesBack} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface pl-2.5 pr-3.5 text-[13.5px] font-semibold text-ink shadow-tile transition hover:border-brand/40 hover:text-link">
-            <LuArrowLeft className="size-4" /> {t("singles.backToResults")}
-          </Link>
-        </div>
-      )}
+      {/* Back: the page the visitor really came from (filters, page, scroll kept). Opened directly → the matching catalogue. */}
+      <div className="container-x pt-4">
+        <BackButton
+          fallback={singlesBack ?? (isAcc ? "/zubehoer" : p.kind === "single" ? `/einzelkarten?spiel=${p.game}` : p.kind === "graded" ? `/graded?spiel=${p.game}` : `/sealed?spiel=${p.game}`)}
+        />
+      </div>
       <nav aria-label="Breadcrumb" className="container-x flex flex-wrap items-center gap-1.5 pt-5 text-[13px] text-muted">
         <Link to="/" aria-label={t("list.home")} className="hover:text-link"><LuHouse className="size-4" /></Link>
         <LuChevronRight className="size-3.5 text-faint" />

@@ -129,7 +129,8 @@ export async function readXlsx(file: ArrayBuffer, only?: (name: string) => boole
         else if (vEl && vEl.textContent !== "") value = Number(vEl.textContent);
         cells[i] = value;
       }
-      rows[r] = Array.from(cells, (x) => (x === undefined ? null : x));
+      // Formatted but empty rows (Excel may report ~1 million) are not kept – only rows with a value.
+      if (cells.some((x) => x != null && x !== "")) rows[r] = Array.from(cells, (x) => (x === undefined ? null : x));
     }
     // Hyperlinks (e.g. Cardmarket links): <hyperlink ref="H2" r:id="rId3"/> → target in the sheet's .rels file.
     const links = new Map<string, string>();
