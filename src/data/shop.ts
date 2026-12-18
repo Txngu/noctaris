@@ -1,5 +1,6 @@
 import { loadPokedex, makeMatcher, serverTerms } from "./pokedex";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { foldSearch, ilikeOr } from "../shared/searchText.mjs";
 import type { Game, Product, ProductFull, Review, ShippingRate } from "./types";
 
 const BASE_FIELDS =
@@ -15,6 +16,25 @@ export async function withPictureFallback<T>(run: (fields: string) => PromiseLik
     CARD_FIELDS = BASE_FIELDS;
     return run(CARD_FIELDS);
   }
+  return r;
+}
+
+/**
+ * Search filter for product_cards. With shop35.sql the folded column search_text is used ("&" = "and", accents, apostrophes);
+ * before that, the plain name columns with "&"/"and" variants.
+ */
+let foldCol = true;
+export function productSearchOr(raw: string, aliases: string[] = []) {
+  if (foldCol) {
+    return [...new Set([raw, ...aliases].map(foldSearch).filter(Boolean))].map((t) => `search_text.ilike.%${t}%`).join(",");
+  }
+  return [ilikeOr(["name_de", "name_en", "name_fr", "set_name"], raw), ...aliases.map((a) => ilikeOr(["name_en", "name_de", "name_fr"], a))]
+    .filter(Boolean).join(",");
+}
+/** Runs a search query; if the database has no search_text yet, once more with the old columns. */
+export async function withSearchFallback<T>(run: () => PromiseLike<{ data: T | null; error: { message: string } | null }>) {
+  const r = await run();
+  if (r.error && foldCol && /search_text/.test(r.error.message)) { foldCol = false; return run(); }
   return r;
 }
 
@@ -45,7 +65,7 @@ export async function fetchScope(db: SupabaseClient, s: Scope): Promise<Product[
   const out: Product[] = [];
   // Pages of 1,000 – the first three are asked for at the same time (a whole shop arrives in one round trip),
   // more pages only if the shop ever grows past 3,000 products.
-  const page = (from: number) => withPictureFallback<Product[]>((fields) => {
+  const page = (from: number) => withSearchFallback(() => withPictureFallback<Product[]>((fields) => {
       let q = db.from("product_cards").select(fields).neq("status", "draft");
       if (s.game) q = q.eq("game", s.game);
       if (s.kinds?.length) q = q.in("kind", s.kinds);
@@ -53,13 +73,9 @@ export async function fetchScope(db: SupabaseClient, s: Scope): Promise<Product[
       if (s.isNew) q = q.eq("is_new", true);
       if (s.deals) q = q.not("compare_at_cents", "is", null);
       if (s.preorder) q = q.eq("status", "preorder");
-      if (s.search) {
-        const term = s.search.replace(/[%,()]/g, " ").trim();
-        const alias = aliasTerms.flatMap((a) => [`name_en.ilike.%${a}%`, `name_de.ilike.%${a}%`, `name_fr.ilike.%${a}%`]).join(",");
-        q = q.or(`name_de.ilike.%${term}%,name_en.ilike.%${term}%,name_fr.ilike.%${term}%,set_name.ilike.%${term}%${alias ? `,${alias}` : ""}`);
-      }
+      if (s.search) q = q.or(productSearchOr(s.search, aliasTerms));
       return q.order("created_at", { ascending: false }).order("id").range(from, from + 999) as unknown as PromiseLike<{ data: Product[] | null; error: { message: string } | null }>;
-    });
+    }));
   const PARALLEL = s.search ? 1 : 3;
   for (let from = 0; ; from += PARALLEL * 1000) {
     const res = await Promise.all(Array.from({ length: PARALLEL }, (_, i) => page(from + i * 1000)));
@@ -121,15 +137,15 @@ export async function fetchSuggestions(db: SupabaseClient, term: string): Promis
   if (raw.length < 2) return { items: [], meant: null };
   const dex = await loadPokedex().catch(() => null);
   const aliasTerms = serverTerms(raw, dex);
-  const alias = aliasTerms.flatMap((a) => [`name_en.ilike.%${a}%`, `name_de.ilike.%${a}%`, `name_fr.ilike.%${a}%`]).join(",");
-  const { data, error } = await db.from("product_cards")
+  const { data, error } = await withSearchFallback(() => db.from("product_cards")
     .select("slug,name_de,name_en,name_fr,set_name,card_number,price_cents,stock,kind,images,card_image")
     .neq("status", "draft").not("sku", "like", "%~dup-%")
-    .or(`name_de.ilike.%${raw}%,name_en.ilike.%${raw}%,name_fr.ilike.%${raw}%,set_name.ilike.%${raw}%${alias ? `,${alias}` : ""}`)
-    .order("stock", { ascending: false }).limit(40);
+    .or(productSearchOr(raw, aliasTerms))
+    .order("stock", { ascending: false }).limit(40));
   if (error) throw error;
   const low = raw.toLowerCase();
-  const starts = (p: Suggestion) => [p.name_de, p.name_en, p.name_fr].some((n) => n?.toLowerCase().startsWith(low)) ? 0 : 1;
+  const fq = foldSearch(raw);
+  const starts = (p: Suggestion) => [p.name_de, p.name_en, p.name_fr].some((n) => foldSearch(n).startsWith(fq)) ? 0 : 1;
   const items = ((data ?? []) as Suggestion[])
     .sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0) || starts(a) - starts(b) || b.price_cents - a.price_cents)
     .slice(0, 8);

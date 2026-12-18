@@ -5,6 +5,7 @@ import { Link } from "../../lib/router";
 import { useI18n } from "../../lib/i18n";
 import { button } from "../ui/Button";
 import { cn } from "../../lib/cn";
+import { BackButton } from "../ui/BackButton";
 
 export type Crumb = { label: string; to?: string };
 
@@ -16,6 +17,9 @@ export function DbHeader({ crumbs, title, children, side }: { crumbs: Crumb[]; t
   return (
     <header className="border-b border-line bg-surface">
       <div className="container-x py-6 md:py-8">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {/* Opened directly → the closest level above (set → game sets → card database). */}
+        <BackButton fallback={[...crumbs].reverse().find((c) => c.to)?.to ?? "/karten"} />
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-[13px] text-muted">
           <Link to="/" className="hover:text-link">Noctaris</Link>
           {crumbs.map((c, i) => (
@@ -29,6 +33,7 @@ export function DbHeader({ crumbs, title, children, side }: { crumbs: Crumb[]; t
             </span>
           ))}
         </nav>
+        </div>
         <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
             <h1 className="text-[28px] font-extrabold leading-tight tracking-tight md:text-[36px]">{title}</h1>

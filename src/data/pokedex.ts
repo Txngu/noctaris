@@ -1,3 +1,4 @@
+import { matchesSearch } from "../shared/searchText.mjs";
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 
@@ -194,6 +195,7 @@ export function makeMatcher(term: string, _siteLang: string, dex: DexEntry[] | n
       if (x.toLowerCase().includes(raw)) return true;
       if (folded && fold(x).includes(folded)) return true;
     }
+    if (matchesSearch(texts, term)) return true;
     const hit = aliases.some((a) => (CJK.test(a) ? all.includes(a.trim()) : all.includes(a)));
     return hit && rest.every((w) => all.includes(` ${w}`));
   };

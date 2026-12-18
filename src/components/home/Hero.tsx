@@ -15,7 +15,7 @@ type Slide = { key: string; to: string; cards: Card[] };
 
 // Text comes from i18n (hero.*, hero.s2*, hero.s3*). Artwork is placeholder card art.
 const SLIDES: Slide[] = [
-  { key: "", to: "/spiele", cards: [ART.mew, ART.charizard, ART.pikachu] },
+  { key: "", to: "/sealed", cards: [ART.mew, ART.charizard, ART.pikachu] },
   { key: "s2", to: "/einzelkarten", cards: [ART.blackLotus, ART.charizard, ART.theOneRing] },
   { key: "s3", to: "/events", cards: [ART.pikachu, ART.blackLotus, ART.mew] },
 ];

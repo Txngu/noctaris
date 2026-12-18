@@ -1,13 +1,13 @@
-import type { CSSProperties } from "react";
 import { LuChevronRight, LuPackage, LuLayers, LuDatabase, LuSparkles, LuClock } from "react-icons/lu";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
 import { useQuery } from "../../data/useQuery";
 import { localName, type TcgGame } from "../../data/catalog";
-import { GAME_STYLE } from "../db/games";
+import { GAME_STYLE, GAME_PATTERN as PATTERN } from "../db/games";
 import { CardImage } from "../ui/CardImage";
 import { cn } from "../../lib/cn";
+import { BackButton } from "../ui/BackButton";
 import { formatPrice } from "../../lib/format";
 
 type Featured = { slug: string; name: string; price_cents: number; stock: number; image: string };
@@ -72,16 +72,6 @@ async function fetchShowcase(db: SupabaseClient, game: TcgGame, lang: string): P
   return { cards, featured, sets: (sets ?? []) as Showcase["sets"], stats: (st as Showcase["stats"]) ?? null };
 }
 
-/** Each game gets its own backdrop – original patterns, no official logos. */
-const PATTERN: Record<TcgGame, CSSProperties> = {
-  pokemon: { backgroundImage: "radial-gradient(circle at 18% 120%, rgba(255,255,255,.28) 0 22%, transparent 22.5%), radial-gradient(circle at 18% 120%, transparent 0 26%, rgba(255,255,255,.18) 26.5% 27.5%, transparent 28%), radial-gradient(rgba(255,255,255,.18) 1.2px, transparent 1.6px)", backgroundSize: "100% 100%, 100% 100%, 16px 16px" },
-  onepiece: { backgroundImage: "repeating-radial-gradient(circle at 85% 110%, rgba(255,255,255,.10) 0 2px, transparent 2px 34px), linear-gradient(0deg, rgba(0,0,0,.25), transparent 60%)" },
-  yugioh: { backgroundImage: "linear-gradient(60deg, rgba(255,255,255,.06) 25%, transparent 25.5%, transparent 75%, rgba(255,255,255,.06) 75.5%), linear-gradient(-60deg, rgba(255,255,255,.06) 25%, transparent 25.5%, transparent 75%, rgba(255,255,255,.06) 75.5%), radial-gradient(60% 90% at 80% 50%, rgba(255,215,110,.18), transparent 70%)", backgroundSize: "44px 76px, 44px 76px, 100% 100%" },
-  magic: { backgroundImage: "radial-gradient(50% 80% at 78% 40%, rgba(255,214,150,.20), transparent 70%), radial-gradient(rgba(255,255,255,.35) 1px, transparent 1.5px)", backgroundSize: "100% 100%, 90px 70px" },
-  lorcana: { backgroundImage: "radial-gradient(rgba(255,236,170,.55) 1px, transparent 2px), radial-gradient(rgba(255,255,255,.35) 1px, transparent 1.5px), radial-gradient(60% 90% at 75% 45%, rgba(255,226,140,.25), transparent 70%)", backgroundSize: "70px 70px, 37px 53px, 100% 100%", backgroundPosition: "0 0, 20px 10px, 0 0" },
-  digimon: { backgroundImage: "linear-gradient(rgba(255,255,255,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.08) 1px, transparent 1px), linear-gradient(120deg, transparent 60%, rgba(255,160,60,.25))", backgroundSize: "26px 26px, 26px 26px, 100% 100%" },
-  riftbound: { backgroundImage: "linear-gradient(115deg, transparent 0 55%, rgba(255,255,255,.08) 55% 56%, transparent 56% 70%, rgba(255,255,255,.06) 70% 71%, transparent 71%), radial-gradient(50% 80% at 80% 50%, rgba(63,209,196,.25), transparent 70%)" },
-};
 
 export function GameHero({ game, productCount }: { game: TcgGame; productCount?: number }) {
   const { t, lang } = useI18n();
@@ -105,6 +95,8 @@ export function GameHero({ game, productCount }: { game: TcgGame; productCount?:
       <div className="absolute inset-x-0 bottom-0 -z-10 h-1/2 bg-gradient-to-t from-black/30 to-transparent" aria-hidden="true" />
       <div className="container-x grid items-center gap-6 py-7 md:grid-cols-[1.1fr_0.9fr] md:py-10">
         <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <BackButton fallback="/" tone={light ? "onBright" : "onDark"} />
           <nav aria-label="Breadcrumb" className={cn("flex items-center gap-1.5 text-[13px]", light ? "text-[#2a1700]/70" : "text-white/75")}>
             <Link to="/" className="hover:underline">{t("list.home")}</Link>
             <LuChevronRight className="size-3.5" />
@@ -112,6 +104,7 @@ export function GameHero({ game, productCount }: { game: TcgGame; productCount?:
             <LuChevronRight className="size-3.5" />
             <span className={light ? "text-[#2a1700]" : "text-white"}>{t(`games.${game}`)}</span>
           </nav>
+          </div>
           <h1 className={cn("mt-4 text-[44px] leading-[0.95] md:text-[64px]", !light && "drop-shadow-[0_2px_12px_rgba(0,0,0,0.25)]", s.markClass)} style={s.serif ? { fontFamily: '"Cinzel", Georgia, serif' } : undefined}>
             {s.mark}
           </h1>

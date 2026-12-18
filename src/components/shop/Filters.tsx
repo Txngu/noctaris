@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { LuChevronUp, LuSearch } from "react-icons/lu";
 import { cn } from "../../lib/cn";
 import { useI18n } from "../../lib/i18n";
+import { matchesSearch } from "../../shared/searchText.mjs";
 
 /** Collapsible filter group with a title (reference: "Preis", "Set", "Produkttyp" …). */
 export function FilterGroup({ title, children, defaultOpen = true }: { title: string; children: ReactNode; defaultOpen?: boolean }) {
@@ -34,7 +35,7 @@ export function CheckList({
   const { t } = useI18n();
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
-  const list = options.filter((o) => !q || o.label.toLowerCase().includes(q.toLowerCase()));
+  const list = options.filter((o) => matchesSearch(o.label, q));
   const shown = all ? list : list.slice(0, initial);
   return (
     <div>

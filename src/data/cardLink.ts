@@ -1,3 +1,4 @@
+import { ilikeOr } from "../shared/searchText.mjs";
 import { sameNumberKey } from "../shared/cardNumber.mjs";
 // Card database linking for shop products (Admin → Card linking, product form, Needs attention).
 // One place decides why a product is (not) linked and what would fix it.
@@ -511,7 +512,7 @@ export async function searchCatalogue(ctx: LinkContext, game: string, q: { name:
   const nums = numberVariants(q.number);
   if (nums.length) query = query.in("number", nums);
   const name = q.name.trim().replace(/[%,()]/g, " ").slice(0, 60);
-  if (name) query = query.or(`name.ilike.%${name}%,names->>en.ilike.%${name}%,names->>de.ilike.%${name}%,names->>fr.ilike.%${name}%`);
+  if (name) query = query.or(ilikeOr(["name", "names->>en", "names->>de", "names->>fr"], name));
   if (!nums.length && !name) return [];
   const { data, error } = await query;
   if (error) throw new Error(error.message);
