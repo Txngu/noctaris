@@ -198,7 +198,7 @@ export function Singles() {
       <SinglesTabs active={game} counts={q.status === "ok" ? { all: all.length, per: perGame, graded: graded.length } : undefined} />
 
       <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr]">
-        <aside className="self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px]">
+        <aside className="self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px] lg:max-h-[calc(100vh-150px)] lg:overflow-y-auto lg:overscroll-contain">
           <div className="mb-4 flex items-center justify-between">
             {/* Phones: filters folded away, so the cards are visible right away */}
             <button onClick={() => setFiltersOpen((o) => !o)} aria-expanded={filtersOpen} className="flex items-center gap-2 text-[17px] font-bold lg:pointer-events-none">

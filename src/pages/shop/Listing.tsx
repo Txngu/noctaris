@@ -303,7 +303,7 @@ export function Listing({ config }: { config: ListingConfig }) {
       {config.gameTabs && <GameTabs base={config.gameTabs} active={(config.scope.game as Game | undefined) ?? null} />}
 
       <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr] lg:py-8">
-        <aside className="hidden self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px] lg:block">{panel}</aside>
+        <aside className="hidden self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px] lg:max-h-[calc(100vh-150px)] lg:overflow-y-auto lg:overscroll-contain lg:block">{panel}</aside>
 
         <div className="min-w-0">
           {chips && sealedKinds.length > 0 && (
