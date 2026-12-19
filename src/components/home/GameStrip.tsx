@@ -1,14 +1,12 @@
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
 
-/** Games Noctaris sells – typographic placeholders for the official game logos. */
+/** Games Noctaris sells (Lorcana and Digimon removed, Dec 2026) – typographic placeholders for the official game logos. */
 const ITEMS = [
   { name: "Pokémon", to: "/spiel/pokemon", font: "font-extrabold tracking-tight" },
   { name: "ONE PIECE", to: "/spiel/onepiece", font: "font-extrabold tracking-[0.02em]" },
   { name: "MAGIC", to: "/spiel/magic", font: "font-semibold tracking-[0.12em]", serif: true },
   { name: "Yu-Gi-Oh!", to: "/spiel/yugioh", font: "font-extrabold italic tracking-tight" },
-  { name: "Lorcana", to: "/spiel/lorcana", font: "font-semibold italic tracking-[0.02em]", serif: true },
-  { name: "DIGIMON", to: "/spiel/digimon", font: "font-extrabold tracking-[0.06em]" },
   { name: "RIFTBOUND", to: "/spiel/riftbound", font: "font-bold tracking-[0.14em]" },
 ];
 
@@ -33,7 +31,7 @@ export function GameStrip() {
   const { t } = useI18n();
   return (
     <section className="border-y border-line py-6" aria-label={t("nav.games")}>
-      <Marquee seconds={64} repeat={2} label={t("nav.games")}>
+      <Marquee seconds={68} repeat={3} label={t("nav.games")}>
         {ITEMS.map((g) => (
           <Link
             key={g.name}
