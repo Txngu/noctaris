@@ -106,7 +106,10 @@ export function PageHero({
             {titleA}
             <span className={catalog ? (bright ? "text-[#7a3d00]" : "text-white/75") : "text-link dark:text-link"}>{titleB}</span>
           </h1>
-          {text && <p className={cn("mt-3 max-w-[560px] text-[15.5px] leading-relaxed", catalog ? (bright ? "text-[#2a1700]/85" : "text-white/90") : "text-muted")}>{text}</p>}
+          {/* Catalogue banners (Single cards / Graded / Sealed) always have the same height, so switching between them
+              doesn't make the page below jump: text is kept to two lines and reserves two lines. */}
+          {text && <p className={cn("mt-3 max-w-[560px] text-[15.5px] leading-relaxed", catalog ? cn("line-clamp-2 min-h-[3.25em]", bright ? "text-[#2a1700]/85" : "text-white/90") : "text-muted")}>{text}</p>}
+          {catalog && !text && <p aria-hidden="true" className="mt-3 min-h-[3.25em] text-[15.5px]" />}
           {children && <div className="mt-6">{children}</div>}
         </div>
       </div>
