@@ -10,6 +10,7 @@ import { cn } from "../lib/cn";
 import { MyOrders } from "./shop/Track";
 import { PageHero } from "../components/layout/PageHero";
 import { useStore } from "../lib/store";
+import { Avatar, HAT_GAMES, hatOf, type Hat } from "../components/shop/GameBadge";
 
 const input =
   "h-12 w-full rounded-[8px] border border-line bg-surface px-3.5 text-[15px] outline-none transition focus:border-brand/60 focus:ring-4 focus:ring-brand/10";
@@ -108,6 +109,18 @@ export function Account() {
     if (r.ok) { setPwSent(true); setCool((c) => ({ ...c, reset: 60 })); }
   };
   const signedIn = ready && !!user && !recovery;
+  // Avatar hat (cosmetic only) – stored in the account's own user data, so no database change is needed.
+  const [hat, setHatState] = useState<Hat | null>(hatOf(user?.user_metadata));
+  useEffect(() => setHatState(hatOf(user?.user_metadata)), [user]);
+  const [hatMsg, setHatMsg] = useState("");
+  const chooseHat = async (h: Hat | null) => {
+    if (!supabase) return;
+    const before = hat;
+    setHatState(h);
+    setHatMsg("");
+    const { error } = await supabase.auth.updateUser({ data: { avatar_hat: h } });
+    if (error) { setHatState(before); setHatMsg(t("account.hatError")); } else setHatMsg(t("account.hatSaved"));
+  };
   // Initial for the avatar: first letter of the e-mail name.
   const initial = (user?.email ?? "?").trim().charAt(0).toUpperCase();
   const shortcuts = [
@@ -129,7 +142,7 @@ export function Account() {
       >
         {signedIn && (
           <div className="flex flex-wrap items-center gap-3">
-            <span aria-hidden="true" className="grid size-11 place-items-center rounded-full bg-white/15 text-[18px] font-extrabold text-white ring-1 ring-white/25">{initial}</span>
+            <Avatar initial={initial} hat={hat} size={hat ? 64 : 44} />
             <span className="min-w-0 text-[14.5px] text-white/85">{t("auth.signedInAs", { email: user?.email ?? "" })}</span>
             <button onClick={signOut} className="ml-auto inline-flex h-10 items-center gap-2 rounded-[8px] border border-white/25 bg-white/10 px-3.5 text-[14px] font-semibold text-white transition hover:bg-white/20 sm:ml-2">
               <LuLogOut className="size-[18px]" /> {t("auth.signOut")}
@@ -184,6 +197,20 @@ export function Account() {
               <section aria-labelledby="acc-settings">
                 <h2 id="acc-settings" className="text-[20px] font-extrabold tracking-tight">{t("account.settings")}</h2>
                 <div className="mt-3 space-y-3">
+                  <fieldset className="rounded-[10px] border border-line bg-surface p-3 text-[13.5px]">
+                    <legend className="sr-only">{t("account.hatTitle")}</legend>
+                    <b className="block">{t("account.hatTitle")}</b>
+                    <p className="text-muted">{t("account.hatText")}</p>
+                    <div className="mt-2 grid grid-cols-6 gap-1.5" role="radiogroup" aria-label={t("account.hatTitle")}>
+                      {([null, ...HAT_GAMES] as (Hat | null)[]).map((h) => (
+                        <button key={h ?? "none"} type="button" role="radio" aria-checked={hat === h} aria-label={h ? t(`account.hat_${h}`) : t("account.hatNone")} title={h ? t(`account.hat_${h}`) : t("account.hatNone")} onClick={() => void chooseHat(h)}
+                          className={cn("grid aspect-square place-items-center rounded-[8px] border transition", hat === h ? "border-brand bg-tint" : "border-line hover:border-brand/40")}>
+                          <Avatar initial={initial} hat={h} size={h ? 40 : 28} />
+                        </button>
+                      ))}
+                    </div>
+                    <p aria-live="polite" className="mt-1.5 min-h-[1.2em] text-[12.5px] text-muted">{hatMsg}</p>
+                  </fieldset>
                   <NotifyToggle />
                   <div className="rounded-[10px] border border-line bg-surface p-3 text-[13.5px]">
                     <b className="flex items-center gap-1.5"><LuKeyRound aria-hidden="true" className="size-4 text-link" /> {t("account.passwordTitle")}</b>
