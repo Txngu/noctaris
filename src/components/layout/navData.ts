@@ -10,23 +10,11 @@ export type NavItem =
 
 export const NAV: NavItem[] = [
   { label: "nav.new", to: "/neuheiten" },
-  // Sealed products directly in the main bar – visitors looking for boosters / boxes must see it at once.
-  {
-    label: "nav.sealed",
-    to: "/sealed",
-    columns: [{ title: "nav.sealed", to: "/sealed", links: [{ label: "nav.sealedAll", to: "/sealed" }, ...GAMES.map((g) => ({ label: `games.${g}`, to: `/sealed?spiel=${g}` }))] }],
-  },
-  // Each with a game menu: hover → pick the game → straight to that game's tab (no detour over the page).
-  {
-    label: "nav.singles",
-    to: "/einzelkarten",
-    columns: [{ title: "nav.singles", to: "/einzelkarten", links: [{ label: "singles.all", to: "/einzelkarten" }, ...GAMES.map((g) => ({ label: `games.${g}`, to: `/einzelkarten?spiel=${g}` }))] }],
-  },
-  {
-    label: "nav.graded",
-    to: "/graded",
-    columns: [{ title: "nav.graded", to: "/graded", links: [{ label: "singles.all", to: "/graded" }, ...GAMES.map((g) => ({ label: `games.${g}`, to: `/graded?spiel=${g}` }))] }],
-  },
+  // Sealed products, Single cards and Graded cards are plain categories (no drop-down): the game is chosen with the
+  // game tabs on the page itself (owner, 19 Dec 2026).
+  { label: "nav.sealed", to: "/sealed" },
+  { label: "nav.singles", to: "/einzelkarten" },
+  { label: "nav.graded", to: "/graded" },
   {
     label: "db.nav",
     to: "/karten",
