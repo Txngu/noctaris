@@ -10,8 +10,6 @@ import { Link, navigate } from "../../lib/router";
 import { useStore } from "../../lib/store";
 import { Logo } from "./Logo";
 import { MobileMenu } from "./MobileMenu";
-import { useAuth } from "../../lib/auth";
-import { Avatar, hatOf } from "../shop/GameBadge";
 
 function SearchBox({ className, autoFocus }: { className?: string; autoFocus?: boolean }) {
   const { t, lang } = useI18n();
@@ -141,7 +139,6 @@ function HeaderAction({ to, icon, label, badge }: { to: string; icon: ReactNode;
 export function Header() {
   const { t } = useI18n();
   const { cartCount, wishlist } = useStore();
-  const { user } = useAuth();
   const [menu, setMenu] = useState(false);
   const [mobileSearch, setMobileSearch] = useState(false);
 
@@ -173,7 +170,7 @@ export function Header() {
             <LuSearch className="size-[22px]" />
           </button>
           <span className="hidden sm:contents">
-            <HeaderAction to="/konto" icon={user ? <Avatar initial={(user.email ?? "?").charAt(0).toUpperCase()} hat={hatOf(user.user_metadata)} size={hatOf(user.user_metadata) ? 34 : 26} className="-my-1.5" /> : <LuUser className="size-[22px]" />} label={t("header.account")} />
+            <HeaderAction to="/konto" icon={<LuUser className="size-[22px]" />} label={t("header.account")} />
             <HeaderAction to="/wunschliste" icon={<LuHeart className="size-[22px]" />} label={t("header.wishlist")} badge={wishlist.length || undefined} />
           </span>
           <HeaderAction to="/warenkorb" icon={<LuShoppingCart className="size-[22px]" />} label={t("header.cart")} badge={cartCount} />
