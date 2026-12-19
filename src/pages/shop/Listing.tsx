@@ -1,7 +1,8 @@
 import type { Game } from "../../data/types";
 import { GameTabs } from "../../components/shop/GameTabs";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuArrowRight, LuSlidersHorizontal, LuX, LuFilter, LuSearch } from "react-icons/lu";
+import { LuArrowRight, LuSlidersHorizontal, LuX, LuFilter, LuSearch, LuLayoutGrid, LuList } from "react-icons/lu";
+import { SingleTile, SingleRow } from "../../components/shop/SingleCard";
 import { useI18n, pick } from "../../lib/i18n";
 import { useQuery } from "../../data/useQuery";
 import { fetchScope, scopeKey, type Scope } from "../../data/shop";
@@ -22,6 +23,8 @@ import { LogoMark } from "../../components/layout/Logo";
 import { cn } from "../../lib/cn";
 
 export type ListingConfig = {
+  /** Catalogue banner (Single cards / Graded / Sealed): game-page colours. */
+  catalog?: boolean;
   /** Orange "legendary" look instead of purple (Graded Cards). */
   legendary?: boolean;
   scope: Scope;
@@ -84,13 +87,16 @@ export function Listing({ config }: { config: ListingConfig }) {
   const [grades, setGrades] = useState<string[]>(init("grades", []));
   const [sort, setSort] = useState<Sort>(init("sort", "best"));
   const [page, setPage] = useState(init("page", 1));
+  // Graded cards look like Single cards (same tiles, toolbar and filter panel) – owner, 19 Dec 2026.
+  const cardLook = !!config.legendary;
+  const [view, setView] = useState<"grid" | "list">(init("view", "grid"));
   useEffect(() => {
     if (q.status !== "ok") return; // remember only real choices, not the state while loading
     try {
-      sessionStorage.setItem(listKey, JSON.stringify({ price, priceOn: price[1] > 0 && (price[0] > 0 || price[1] < maxPrice), sets, kinds, langs, brands, search, games, avail, graders, grades, sort, page }));
+      sessionStorage.setItem(listKey, JSON.stringify({ price, priceOn: price[1] > 0 && (price[0] > 0 || price[1] < maxPrice), sets, kinds, langs, brands, search, games, avail, graders, grades, sort, page, view }));
       sessionStorage.setItem(RETURN_KEY, JSON.stringify({ to: window.location.hash.slice(1), title: document.title }));
     } catch { /* storage full / private mode */ }
-  }, [q.status, maxPrice, listKey, price, sets, kinds, langs, brands, search, games, avail, graders, grades, sort, page]);
+  }, [q.status, maxPrice, listKey, price, sets, kinds, langs, brands, search, games, avail, graders, grades, sort, page, view]);
   useEffect(() => {
     const sk = `noc-scroll:${window.location.hash}`;
     const y = Number(sessionStorage.getItem(sk) ?? 0);
@@ -203,6 +209,13 @@ export function Listing({ config }: { config: ListingConfig }) {
         <p className="flex items-center gap-2 text-[16px] font-bold"><LuFilter className="size-[18px]" /> {t("list.filter")}</p>
         {activeCount > 0 && <button onClick={reset} className="text-[13px] font-semibold text-link underline-offset-2 hover:underline">{t("list.reset")}</button>}
       </div>
+      {cardLook && (
+        <label className="relative mb-4 block">
+          <span className="sr-only">{t("singles.searchName")}</span>
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("singles.searchName")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10" />
+          <LuSearch className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
+        </label>
+      )}
       {all.length > 0 && (
         <FilterGroup title={t("list.price")}>
           <PriceRange min={0} max={maxPrice} value={price[1] ? price : [0, maxPrice]} onChange={setPrice} />
@@ -283,6 +296,7 @@ export function Listing({ config }: { config: ListingConfig }) {
           text={config.text}
           art={config.sealedTypes ? sealedArt : config.art}
           artShape={config.sealedTypes ? "box" : "card"}
+          catalog={config.catalog ? { game: config.scope.game && config.scope.game !== "accessories" ? config.scope.game : null } : undefined}
         />
       )}
       {config.legendary && <SinglesTabs active="graded" />}
@@ -315,8 +329,8 @@ export function Listing({ config }: { config: ListingConfig }) {
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[16px] font-bold">{q.status === "ok" ? t("list.count", { n: filtered.length }) : " "}</p>
-            <label className="relative order-last w-full sm:order-none sm:w-auto sm:min-w-[220px] sm:flex-1 md:max-w-xs">
+            <p className="text-[16px] font-bold">{q.status === "ok" ? (cardLook ? t("singles.found", { n: filtered.length }) : t("list.count", { n: filtered.length })) : " "}</p>
+            {<label className={cn("relative order-last w-full sm:order-none sm:w-auto sm:min-w-[220px] sm:flex-1 md:max-w-xs", cardLook && "lg:hidden")}>
               <span className="sr-only">{t("list.searchHere")}</span>
               <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
               <input
@@ -326,14 +340,14 @@ export function Listing({ config }: { config: ListingConfig }) {
                 placeholder={t("list.searchHere")}
                 className="h-11 w-full rounded-[8px] border border-line bg-surface pl-9 pr-3 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10"
               />
-            </label>
+            </label>}
             <div className="flex items-center gap-2">
               <button onClick={() => setDrawer(true)} className={cn(button({ variant: "outline", size: "sm" }), "lg:hidden")}>
                 <LuSlidersHorizontal className="size-4" /> {t("list.filter")}
                 {activeCount > 0 && <span className="grid size-5 place-items-center rounded-full bg-brand text-[11px] text-white">{activeCount}</span>}
               </button>
-              <span className="hidden text-[13.5px] text-muted sm:inline">{t("list.sortBy")}</span>
-              <Select label={t("list.sortBy")} value={sort} onChange={(v) => setSort(v as Sort)} className="w-48">
+              {!cardLook && <span className="hidden text-[13.5px] text-muted sm:inline">{t("list.sortBy")}</span>}
+              <Select label={t("list.sortBy")} value={sort} onChange={(v) => setSort(v as Sort)} className={cardLook ? "w-44" : "w-48"}>
                 <option value="best">{t("list.sortBest")}</option>
                 <option value="new">{t("list.sortNew")}</option>
                 <option value="priceAsc">{t("list.sortPriceAsc")}</option>
@@ -341,6 +355,15 @@ export function Listing({ config }: { config: ListingConfig }) {
                 <option value="name">{t("list.sortName")}</option>
                 <option value="avail">{t("list.sortAvail")}</option>
               </Select>
+              {cardLook && (
+                <div className="flex gap-1" role="radiogroup" aria-label="View">
+                  {([["grid", LuLayoutGrid, t("singles.grid")], ["list", LuList, t("singles.list")]] as const).map(([v, Icon, label]) => (
+                    <button key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)} className={cn("flex h-11 items-center gap-1.5 rounded-[8px] border px-3 text-[13.5px] font-semibold", view === v ? "border-brand bg-brand text-white" : "border-line bg-surface hover:border-brand/40")}>
+                      <Icon className="size-4" /> <span className="hidden sm:inline">{label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -374,9 +397,15 @@ export function Listing({ config }: { config: ListingConfig }) {
             )}
             {shown.length > 0 && (
               <>
+                {cardLook ? (view === "grid" ? (
+                  <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">{shown.map((p) => <li key={p.id} className="flex"><SingleTile p={p} /></li>)}</ul>
+                ) : (
+                  <ul className="space-y-2">{shown.map((p) => <li key={p.id}><SingleRow p={p} /></li>)}</ul>
+                )) : (
                 <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
                   {shown.map((p) => <li key={p.id} className="flex"><ProductTile product={p} className="w-full" /></li>)}
                 </ul>
+                )}
                 <Pagination page={page} pages={pages} onChange={(n) => { setPage(n); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
               </>
             )}
