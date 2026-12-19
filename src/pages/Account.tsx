@@ -1,6 +1,6 @@
 import { NotifyToggle } from "../components/NotifyToggle";
 import { useEffect, useState, type FormEvent } from "react";
-import { LuBookOpen, LuLibrary, LuLogOut, LuLoaderCircle, LuShieldAlert, LuHeart, LuEye, LuEyeOff } from "react-icons/lu";
+import { LuBookOpen, LuLibrary, LuLogOut, LuLoaderCircle, LuShieldAlert, LuHeart, LuEye, LuEyeOff, LuChevronRight, LuKeyRound, LuShoppingCart, LuTruck } from "react-icons/lu";
 import { supabase } from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
 import { useAuth, type AuthCode } from "../lib/auth";
@@ -8,6 +8,8 @@ import { Link } from "../lib/router";
 import { button } from "../components/ui/Button";
 import { cn } from "../lib/cn";
 import { MyOrders } from "./shop/Track";
+import { PageHero } from "../components/layout/PageHero";
+import { useStore } from "../lib/store";
 
 const input =
   "h-12 w-full rounded-[8px] border border-line bg-surface px-3.5 text-[15px] outline-none transition focus:border-brand/60 focus:ring-4 focus:ring-brand/10";
@@ -94,43 +96,111 @@ export function Account() {
     setPassword("");
   };
 
-  return (
-    <section className="container-x py-12 md:py-16">
-      <div className="mx-auto max-w-md">
-        <h1 className="text-[30px] font-extrabold tracking-tight">{t("auth.title")}</h1>
+  const { cart, wishlist } = useStore();
+  const cartCount = cart.reduce((n, l) => n + l.qty, 0);
+  const count = (n: number) => (n === 1 ? t("account.item") : t("account.items", { n }));
+  const [pwSent, setPwSent] = useState(false);
+  const sendPasswordLink = async () => {
+    if (!user?.email || busy || cool.reset > 0) return;
+    setBusy(true);
+    const r = await requestReset(user.email);
+    setBusy(false);
+    if (r.ok) { setPwSent(true); setCool((c) => ({ ...c, reset: 60 })); }
+  };
+  const signedIn = ready && !!user && !recovery;
+  // Initial for the avatar: first letter of the e-mail name.
+  const initial = (user?.email ?? "?").trim().charAt(0).toUpperCase();
+  const shortcuts = [
+    { to: "/sammlung", icon: LuLibrary, title: t("db.collection"), text: t("account.collectionText") },
+    { to: "/wunschliste", icon: LuHeart, title: t("wish.title"), text: t("account.wishText"), meta: wishlist.length ? count(wishlist.length) : undefined },
+    { to: "/binder", icon: LuBookOpen, title: t("binder.title"), text: t("account.bindersText") },
+    { to: "/warenkorb", icon: LuShoppingCart, title: t("header.cart"), text: t("account.cartText"), meta: cartCount ? count(cartCount) : undefined },
+  ];
 
-        {!ready ? (
-          <div className="mt-6 h-40 animate-pulse rounded-tile bg-sunken" />
-        ) : user && recovery ? (
-          <NewPassword />
-        ) : user ? (
-          <div className="mt-6 rounded-tile border border-line bg-surface p-6 shadow-tile">
-            <p className="text-[14.5px] text-muted">{t("auth.signedInAs", { email: user.email ?? "" })}</p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <Link to="/sammlung" className={button()}>
-                <LuLibrary className="size-[18px]" /> {t("db.collection")}
-              </Link>
-              <Link to="/wunschliste" className={button({ variant: "outline" })}>
-                <LuHeart className="size-[18px]" /> {t("wish.title")}
-              </Link>
-              {isAdmin && (
-                <Link to="/admin" className={button({ variant: "outline" })}>
-                  <LuShieldAlert className="size-[18px]" /> Admin
-                </Link>
-              )}
-              <Link to="/binder" className={button({ variant: "outline" })}>
-                <LuBookOpen className="size-[18px]" /> {t("binder.title")}
-              </Link>
-              <button onClick={signOut} className={button({ variant: "outline" })}>
-                <LuLogOut className="size-[18px]" /> {t("auth.signOut")}
-              </button>
-            </div>
-            <div className="mt-5"><NotifyToggle /></div>
+  return (
+    <>
+      <PageHero
+        crumbs={[{ label: t("auth.title") }]}
+        titleA={signedIn ? `${t("account.welcome")}` : ""}
+        titleB={signedIn ? "" : t("auth.title")}
+        catalog={{ game: null }}
+        back={false}
+        compact
+      >
+        {signedIn && (
+          <div className="flex flex-wrap items-center gap-3">
+            <span aria-hidden="true" className="grid size-11 place-items-center rounded-full bg-white/15 text-[18px] font-extrabold text-white ring-1 ring-white/25">{initial}</span>
+            <span className="min-w-0 text-[14.5px] text-white/85">{t("auth.signedInAs", { email: user?.email ?? "" })}</span>
+            <button onClick={signOut} className="ml-auto inline-flex h-10 items-center gap-2 rounded-[8px] border border-white/25 bg-white/10 px-3.5 text-[14px] font-semibold text-white transition hover:bg-white/20 sm:ml-2">
+              <LuLogOut className="size-[18px]" /> {t("auth.signOut")}
+            </button>
           </div>
-        ) : null}
-        {ready && user && !recovery && <MyOrders />}
-        {!ready || user ? null : (
-          <form onSubmit={submit} noValidate className="mt-6 space-y-4 rounded-tile border border-line bg-surface p-6 shadow-tile">
+        )}
+      </PageHero>
+
+      <section className="container-x py-8 md:py-10">
+        {!ready ? (
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="h-48 animate-pulse rounded-tile bg-sunken" />
+            <div className="h-72 animate-pulse rounded-tile bg-sunken" />
+          </div>
+        ) : user && recovery ? (
+          <div className="mx-auto max-w-md"><NewPassword /></div>
+        ) : user ? (
+          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <MyOrders className="" />
+            <aside className="space-y-6 lg:sticky lg:top-[130px]">
+              <nav aria-labelledby="acc-shortcuts">
+                <h2 id="acc-shortcuts" className="text-[20px] font-extrabold tracking-tight">{t("account.shortcuts")}</h2>
+                <ul className="mt-3 divide-y divide-line overflow-hidden rounded-tile border border-line bg-surface">
+                  {shortcuts.map(({ to, icon: Icon, title, text, meta }) => (
+                    <li key={to}>
+                      <Link to={to} className="group flex items-center gap-3 px-4 py-3 transition hover:bg-sunken/60 focus-visible:bg-sunken/60">
+                        <Icon aria-hidden="true" className="size-5 shrink-0 text-link" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[14.5px] font-bold">{title}</span>
+                          <span className="block text-[12.5px] text-muted">{text}</span>
+                        </span>
+                        {meta && <span className="shrink-0 rounded-full bg-tint px-2 py-0.5 text-[12px] font-semibold text-tint-ink">{meta}</span>}
+                        <LuChevronRight aria-hidden="true" className="size-4 shrink-0 text-faint transition group-hover:translate-x-0.5 group-hover:text-ink" />
+                      </Link>
+                    </li>
+                  ))}
+                  {isAdmin && (
+                    <li>
+                      <Link to="/admin" className="group flex items-center gap-3 bg-tint/40 px-4 py-3 transition hover:bg-tint/70">
+                        <LuShieldAlert aria-hidden="true" className="size-5 shrink-0 text-link" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[14.5px] font-bold">Admin</span>
+                          <span className="block text-[12.5px] text-muted">{t("account.adminText")}</span>
+                        </span>
+                        <LuChevronRight aria-hidden="true" className="size-4 shrink-0 text-faint" />
+                      </Link>
+                    </li>
+                  )}
+                </ul>
+              </nav>
+
+              <section aria-labelledby="acc-settings">
+                <h2 id="acc-settings" className="text-[20px] font-extrabold tracking-tight">{t("account.settings")}</h2>
+                <div className="mt-3 space-y-3">
+                  <NotifyToggle />
+                  <div className="rounded-[10px] border border-line bg-surface p-3 text-[13.5px]">
+                    <b className="flex items-center gap-1.5"><LuKeyRound aria-hidden="true" className="size-4 text-link" /> {t("account.passwordTitle")}</b>
+                    <p className="mt-0.5 text-muted">{t("account.passwordText", { email: user.email ?? "" })}</p>
+                    <button type="button" onClick={() => void sendPasswordLink()} disabled={busy || cool.reset > 0} className={cn(button({ variant: "outline", size: "sm" }), "mt-2.5")}>
+                      {busy && <LuLoaderCircle className="size-4 animate-spin" />}
+                      {cool.reset > 0 ? t("auth.resendIn", { s: cool.reset }) : t("account.passwordSend")}
+                    </button>
+                    <p aria-live="polite" className="mt-1.5 text-[12.5px] text-ok">{pwSent ? t("account.passwordSent") : ""}</p>
+                  </div>
+                </div>
+              </section>
+            </aside>
+          </div>
+        ) : (
+          <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,440px)_1fr] lg:gap-16">
+          <form onSubmit={submit} noValidate className="space-y-4 rounded-tile border border-line bg-surface p-6 shadow-tile">
             <h2 className="text-[18px] font-bold">{t(`auth.title_${mode}`)}</h2>
             {mode === "forgot" && <p className="text-[13.5px] leading-relaxed text-muted">{t("auth.forgotText")}</p>}
             <label className="block">
@@ -178,9 +248,26 @@ export function Account() {
               )}
             </div>
           </form>
+            <div className="lg:pt-6">
+              <h2 className="text-[20px] font-extrabold tracking-tight">{t("account.whyTitle")}</h2>
+              <ul className="mt-4 space-y-4">
+                {[
+                  { icon: LuTruck, text: t("account.why1") },
+                  { icon: LuShoppingCart, text: t("account.why2") },
+                  { icon: LuLibrary, text: t("account.why3") },
+                  { icon: LuHeart, text: t("account.why4") },
+                ].map(({ icon: Icon, text }) => (
+                  <li key={text} className="flex items-start gap-3 text-[15px]">
+                    <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-link" />
+                    <span>{text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         )}
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
 

@@ -5,7 +5,7 @@ import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
 import { useLocation } from "../../lib/router";
 import { PageHero } from "../../components/layout/PageHero";
-import { button } from "../../components/ui/Button";
+import { button, ButtonLink } from "../../components/ui/Button";
 import { formatPrice } from "../../lib/format";
 import { cn } from "../../lib/cn";
 
@@ -57,7 +57,7 @@ const link = (code: string | null, own: string | null, s: Settings | null) =>
   !code ? null : own || (s?.tracking_url_template ? s.tracking_url_template.replaceAll("{code}", encodeURIComponent(code)) : null);
 
 /** Account page: the customer's own orders (RLS: only their own). */
-export function MyOrders() {
+export function MyOrders({ className = "mt-8" }: { className?: string } = {}) {
   const { t } = useI18n();
   const { user } = useAuth();
   const [list, setList] = useState<(Tracked & { total_cents: number })[] | null>(null);
@@ -81,11 +81,11 @@ export function MyOrders() {
   }, [user]);
   if (!user) return null;
   return (
-    <section className="mt-8" aria-labelledby="my-orders">
+    <section className={className} aria-labelledby="my-orders">
       <h2 id="my-orders" className="text-[20px] font-extrabold tracking-tight">{t("track.myOrders")}</h2>
       {err ? <p className="mt-3 text-[14px] text-sale">{t("track.error")}</p>
         : !list ? <div className="mt-3 h-24 animate-pulse rounded-tile bg-sunken" />
-        : !list.length ? <p className="mt-3 text-[14px] text-muted">{t("track.noOrders")}</p>
+        : !list.length ? <div className="mt-3 rounded-tile border border-dashed border-line px-5 py-8 text-center"><p className="text-[14.5px] text-muted">{t("track.noOrders")}</p><ButtonLink to="/einzelkarten" variant="outline" className="mt-4">{t("cart.continue")}</ButtonLink></div>
         : <div className="mt-3 space-y-3">{list.map((o) => <OrderStatus key={o.number} o={o} total={o.total_cents} />)}</div>}
     </section>
   );
