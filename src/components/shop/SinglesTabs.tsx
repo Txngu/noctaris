@@ -1,13 +1,12 @@
 // Game row for Single cards and Graded cards: All games · Pokémon · … · Graded Cards.
 // Games without cards are hidden (the selected one always stays).
-import { LuAward } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { Link, navigate } from "../../lib/router";
 import { useQuery } from "../../data/useQuery";
 import { fetchSinglesAll } from "../../data/shop";
 import { useSettings } from "../../data/useSettings";
 import { GAMES, type Game } from "../../data/types";
-import { GAME_STYLE } from "../db/games";
+import { GameBadge, SlabIcon } from "./GameBadge";
 import { cn } from "../../lib/cn";
 
 export function SinglesTabs({ active, counts }: { active: Game | null | "graded"; counts?: { all: number; per: (g: Game) => number; graded: number } }) {
@@ -31,12 +30,9 @@ export function SinglesTabs({ active, counts }: { active: Game | null | "graded"
       <div role="tablist" aria-label={t("list.game")} className="no-scrollbar flex min-w-0 flex-1 gap-2.5 overflow-x-auto pb-1 pt-0.5">
         {[null, ...games].map((g) => {
           const isOn = active === g;
-          const style = g ? GAME_STYLE[g as keyof typeof GAME_STYLE] : null;
           return (
             <button key={g ?? "all"} role="tab" aria-selected={isOn} onClick={() => navigate(g ? `/einzelkarten?spiel=${g}` : "/einzelkarten")} className={cn(tab, isOn ? on : off)}>
-              <span className="grid size-9 place-items-center rounded-full text-[11px] font-extrabold text-white" style={{ background: style?.bg ?? "linear-gradient(150deg,var(--t-special-rarity),var(--t-primary))" }}>
-                {g ? (style!.mark.match(/[A-Za-zé]/g) ?? []).slice(0, 2).join("").toUpperCase() : "★"}
-              </span>
+              <GameBadge game={g} />
               <span>
                 <span className="block text-[14px] font-bold leading-tight">{g ? t(`games.${g}`) : t("singles.all")}</span>
                 <span className={cn("text-[12px]", isOn ? "opacity-80" : "text-muted")}>{ok ? t("singles.cardsCount", { n: g ? c!.per(g) : c!.all }) : " "}</span>
@@ -47,7 +43,7 @@ export function SinglesTabs({ active, counts }: { active: Game | null | "graded"
       </div>
       {/* Graded cards have their own page – kept outside the scrolling row so it is always visible. */}
       <Link to="/graded" aria-current={active === "graded" ? "page" : undefined} className={cn(tab, active === "graded" ? on : off)}>
-        <span className={cn("grid size-9 place-items-center rounded-full", active === "graded" ? "bg-white/20" : "bg-sunken text-link")}><LuAward className="size-5" /></span>
+        <span aria-hidden="true" className={cn("grid size-9 place-items-center rounded-full", active === "graded" ? "bg-white/20" : "bg-sunken text-link")}><SlabIcon className="size-5" /></span>
         <span>
           <span className="block text-[14px] font-bold leading-tight">{t("singles.gradedTab")}</span>
           <span className={cn("text-[12px]", active === "graded" ? "opacity-80" : "text-muted")}>{ok ? t("singles.cardsCount", { n: c.graded }) : " "}</span>
