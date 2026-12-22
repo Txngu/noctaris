@@ -64,6 +64,9 @@ const PAGE = 50;
 
 const input = "h-10 w-full rounded-[8px] border border-line bg-surface px-3 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10";
 
+/** Columns the database fills in itself (generated columns) – never sent on insert/update. */
+const DB_FILLED = ["search_text", "alias_norm", "diff"];
+
 export const slugify = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 
@@ -367,9 +370,14 @@ export function AdminTable({ res }: { res: Resource }) {
     setSaving(true);
     setSaveErr("");
     const payload = res.beforeSave ? res.beforeSave({ ...edit }) : { ...edit };
-    // Only send real columns of this table (embedded/joined values stay out).
-    const allowed = new Set([pk, ...res.fields.filter((f) => f.type !== "readonly" && f.type !== "custom").map((f) => f.key), ...Object.keys(res.defaults ?? {}), ...Object.keys(res.beforeSave ? res.beforeSave({ ...edit }) : {})]);
-    const clean = Object.fromEntries(Object.entries(payload).filter(([k, v]) => allowed.has(k) && !(isNew && k === pk && (v == null || v === ""))));
+    // Only send real, writable columns of this table (embedded/joined values stay out).
+    // beforeSave returns the whole row – only the keys it ADDS or CHANGES count as extra columns; otherwise every
+    // loaded column was sent back, incl. generated ones (bug 22 Dec 2026: 'column "search_text" can only be updated to DEFAULT').
+    const computed = Object.keys(payload).filter((k) => !(k in edit) || payload[k] !== edit[k]);
+    const allowed = new Set([pk, ...res.fields.filter((f) => f.type !== "readonly" && f.type !== "custom").map((f) => f.key), ...Object.keys(res.defaults ?? {}), ...computed]);
+    for (const k of DB_FILLED) allowed.delete(k);
+    // The key itself is only sent for new rows that bring their own key (identity keys refuse any value on update).
+    const clean = Object.fromEntries(Object.entries(payload).filter(([k, v]) => allowed.has(k) && !(k === pk && (!isNew || v == null || v === ""))));
     const { error } = isNew
       ? await supabase.from(res.table).insert(clean)
       : await supabase.from(res.table).update(clean).eq(pk, edit[pk] as string);
