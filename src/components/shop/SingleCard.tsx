@@ -1,4 +1,6 @@
-// Card-style tiles shared by Single cards and Graded cards (same look on both pages, owner 19 Dec 2026).
+// Single cards and Graded cards: catalogue tile (grid view) and catalogue table (list view).
+// Redesign 22 Dec 2026: the card artwork carries the colour; text in a fixed order – name, set · number,
+// language, rarity · condition, price + cart. Thin borders instead of shadows, full names instead of codes.
 import { useState } from "react";
 import { LuShoppingCart, LuHeart, LuCheck } from "react-icons/lu";
 import { useI18n, pick } from "../../lib/i18n";
@@ -6,9 +8,9 @@ import { Link } from "../../lib/router";
 import { useStore } from "../../lib/store";
 import { formatPrice } from "../../lib/format";
 import { productImage, canBuy, type Product } from "../../data/types";
+import { CONDITION_DOT, languageName, rarityName, variantLabel } from "../../data/cardLabels";
 import { LangFlag } from "../ui/LangFlag";
-import { FinishBadge, FinishSheen, finishOf } from "../ui/Finish";
-import { term } from "../../data/terms";
+import { FinishSheen, finishOf } from "../ui/Finish";
 import { CardImage } from "../ui/CardImage";
 import { cn } from "../../lib/cn";
 
@@ -23,66 +25,150 @@ function useSingleActions(p: Product) {
   };
 }
 
-function Chips({ p }: { p: Product }) {
+/** "Brilliant Stars · TG23/TG30" */
+const setLine = (p: Product) => [p.set_name, p.card_number].filter(Boolean).join(" · ");
+
+/** Flag + full language name ("German", "Japanese" …) in the website language. */
+export function CardLanguage({ code, className }: { code: string | null | undefined; className?: string }) {
+  const { lang } = useI18n();
+  const name = languageName(code, lang);
+  if (!name) return null;
   return (
-    <span className="flex flex-wrap gap-1">
-      {p.condition && <span className="rounded-[5px] bg-ok/12 px-1.5 py-0.5 text-[11px] font-bold text-ok">{p.condition}</span>}
-      {p.card_language && <LangFlag code={p.card_language} className="rounded-[5px] bg-sunken px-1.5 py-0.5 text-[11px] text-muted" />}
-      {p.grader && <span className="rounded-[5px] bg-tint px-1.5 py-0.5 text-[11px] font-bold text-tint-ink">{p.grader} {p.grade}</span>}
-      {p.variant && <FinishBadge finish={finishOf(p.variant)} label={finishOf(p.variant) ? null : p.variant} />}
+    <span className={cn("inline-flex items-center gap-1.5", className)}>
+      <LangFlag code={code} showCode={false} />
+      <span>{name}</span>
     </span>
   );
 }
 
-export function SingleTile({ p }: { p: Product }) {
-  const { t, lang } = useI18n();
-  const a = useSingleActions(p);
-  const name = pick(p, "name", lang);
+/** Condition with its grade colour: "● Near Mint". Graded cards: grader + grade. */
+export function CardCondition({ p, className }: { p: Product; className?: string }) {
+  const { t } = useI18n();
+  if (p.kind === "graded") return p.grader ? <span className={className}>{p.grader} {p.grade}</span> : null;
+  if (!p.condition) return null;
+  const full = t(`condName.${p.condition}`);
   return (
-    <article className="group relative flex w-full min-w-0 flex-col rounded-tile border border-line bg-surface p-2.5 shadow-tile transition hover:shadow-pop">
-      <button onClick={a.toggleWish} aria-pressed={a.wished} aria-label={a.wished ? t("product.wishRemove") : t("product.wishAdd")} className="absolute right-2 top-2 z-10 grid size-8 place-items-center rounded-full bg-surface/90 hover:bg-surface">
-        <LuHeart className={cn("size-[17px]", a.wished && "fill-brand text-link")} />
-      </button>
-      <Link to={`/produkt/${p.slug}`} tabIndex={-1} aria-hidden="true">
-        <span className="relative block overflow-hidden rounded-[4.5%/3.2%] transition-transform duration-300 group-hover:-translate-y-0.5">
-          <CardImage src={productImage(p)} alt="" fit="cover" className="aspect-[63/88]" />
-          <FinishSheen finish={finishOf(p.variant)} />
-        </span>
+    <span className={cn("inline-flex items-center gap-1.5", className)}>
+      <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", CONDITION_DOT[p.condition] ?? "bg-faint")} />
+      {full !== `condName.${p.condition}` ? full : p.condition}
+    </span>
+  );
+}
+
+function CartButton({ p, name, className }: { p: Product; name: string; className?: string }) {
+  const { t } = useI18n();
+  const a = useSingleActions(p);
+  return (
+    <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`}
+      className={cn("relative z-10 grid size-9 shrink-0 place-items-center rounded-[6px] transition disabled:cursor-not-allowed disabled:bg-sunken disabled:text-faint motion-reduce:transition-none", a.added ? "bg-ok text-white" : "bg-accent text-on-accent hover:bg-accent-hover", className)}>
+      {a.added ? <LuCheck className="size-[18px]" /> : <LuShoppingCart className="size-[18px]" />}
+    </button>
+  );
+}
+
+function WishButton({ p, className }: { p: Product; className?: string }) {
+  const { t } = useI18n();
+  const a = useSingleActions(p);
+  return (
+    <button onClick={a.toggleWish} aria-pressed={a.wished} aria-label={a.wished ? t("product.wishRemove") : t("product.wishAdd")}
+      className={cn("relative z-10 grid size-8 place-items-center rounded-full text-ink transition hover:text-link", className)}>
+      <LuHeart className={cn("size-[17px]", a.wished && "fill-brand text-link")} />
+    </button>
+  );
+}
+
+export function SingleTile({ p, eager }: { p: Product; eager?: boolean }) {
+  const { lang } = useI18n();
+  const name = pick(p, "name", lang);
+  const rarity = p.kind === "graded" ? (p.cert_number ? `Cert #${p.cert_number}` : null) : rarityName(p.rarity, p.game, lang);
+  const variant = variantLabel(p.variant);
+  return (
+    <article className="group relative flex w-full min-w-0 flex-col rounded-[8px] border border-line bg-surface p-2.5 transition-colors hover:border-brand/40 motion-reduce:transition-none">
+      <WishButton p={p} className="absolute right-3.5 top-3.5 bg-surface/90 shadow-[0_1px_3px_rgba(42,15,46,0.18)]" />
+      <Link to={`/produkt/${p.slug}`} tabIndex={-1} aria-hidden="true" className="relative block overflow-hidden rounded-[4.5%/3.2%] bg-sunken">
+        <CardImage src={productImage(p)} alt="" eager={eager} fit="contain" className="aspect-[63/88]" />
+        <FinishSheen finish={finishOf(p.variant)} />
+        {variant && <span className="absolute bottom-1.5 left-1.5 rounded-[4px] bg-night/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-night-ink">{variant}</span>}
       </Link>
-      <div className="mt-2.5 flex flex-1 flex-col px-0.5">
-        <h3 className="line-clamp-1 text-[13.5px] font-bold"><Link to={`/produkt/${p.slug}`} className="after:absolute after:inset-0 hover:text-link">{name}{p.card_number ? ` (${p.card_number})` : ""}</Link></h3>
-        <p className="line-clamp-1 text-[12px] text-muted">{p.set_name ?? " "}</p>
-        <p className="line-clamp-1 text-[12px] text-faint">{p.kind === "graded" ? (p.cert_number ? `Cert #${p.cert_number}` : " ") : term("rarity", p.rarity, lang, p.game) ?? " "}</p>
-        <div className="mt-1.5"><Chips p={p} /></div>
-        <div className="mt-auto flex items-end justify-between pt-2">
-          <span className="min-w-0 truncate text-[16px] font-extrabold tracking-tight">{formatPrice(p.price_cents, lang)}</span>
-          <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("relative z-10 grid size-9 place-items-center rounded-[8px] transition disabled:bg-line disabled:text-faint", a.added ? "bg-ok text-white" : "bg-accent text-on-accent hover:bg-accent-hover")}>
-            {a.added ? <LuCheck className="size-[18px]" /> : <LuShoppingCart className="size-[18px]" />}
-          </button>
+      <div className="mt-2.5 flex flex-1 flex-col gap-1 px-0.5 text-[12.5px]">
+        <h3 className="line-clamp-2 min-h-[2.6em] text-[14px] font-bold leading-[1.3]">
+          <Link to={`/produkt/${p.slug}`} className="after:absolute after:inset-0 hover:text-link">{name}</Link>
+        </h3>
+        <p className="line-clamp-1 text-muted">{setLine(p) || "\u00a0"}</p>
+        <p className="line-clamp-1 min-h-[1.4em]">{p.card_language ? <CardLanguage code={p.card_language} /> : "\u00a0"}</p>
+        <p className="flex min-h-[1.4em] flex-wrap items-center gap-x-1.5 text-muted">
+          {rarity && <span>{rarity}</span>}
+          {rarity && (p.condition || p.grader) && <span aria-hidden="true">·</span>}
+          <CardCondition p={p} className="text-ink" />
+        </p>
+        <div className="mt-auto flex items-center justify-between gap-2 pt-1.5">
+          <span className="min-w-0 truncate text-[17px] font-extrabold tracking-tight">{formatPrice(p.price_cents, lang)}</span>
+          <CartButton p={p} name={name} />
         </div>
       </div>
     </article>
   );
 }
 
-export function SingleRow({ p }: { p: Product }) {
+/**
+ * List view: a catalogue table for comparing and buying several cards quickly.
+ * Wide screens: one row per card with column headings; phones: compact rows (thumbnail, name, details, price).
+ */
+export function SinglesTable({ items }: { items: Product[] }) {
   const { t, lang } = useI18n();
-  const a = useSingleActions(p);
-  const name = pick(p, "name", lang);
+  const th = "px-2 py-2.5 text-left text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted";
   return (
-    <article className="relative grid grid-cols-[56px_1fr_auto] items-center gap-3 rounded-[12px] border border-line bg-surface p-2.5 sm:grid-cols-[56px_2fr_1fr_1fr_auto_auto]">
-      <CardImage src={productImage(p)} alt="" fit="cover" className="aspect-[63/88] w-14 rounded-[4px]" />
-      <div className="min-w-0">
-        <Link to={`/produkt/${p.slug}`} className="line-clamp-1 text-[14px] font-bold hover:text-link">{name}{p.card_number ? ` (${p.card_number})` : ""}</Link>
-        <p className="line-clamp-1 text-[12.5px] text-muted">{p.set_name}</p>
-      </div>
-      <p className="hidden text-[13px] text-muted sm:block">{p.kind === "graded" ? (p.cert_number ? `Cert #${p.cert_number}` : "") : term("rarity", p.rarity, lang, p.game)}</p>
-      <div className="hidden sm:block"><Chips p={p} /></div>
-      <span className="text-[15px] font-extrabold">{formatPrice(p.price_cents, lang)}</span>
-      <button onClick={a.add} disabled={!a.ok} aria-label={`${t("product.addToCart")}: ${name}`} className={cn("hidden size-9 place-items-center rounded-[8px] disabled:bg-line sm:grid", a.added ? "bg-ok text-white" : "bg-accent text-on-accent hover:bg-accent-hover")}>
-        {a.added ? <LuCheck className="size-[18px]" /> : <LuShoppingCart className="size-[18px]" />}
-      </button>
-    </article>
+    <div className="overflow-hidden rounded-[8px] border border-line bg-surface">
+      <table className="w-full border-collapse text-[13px]">
+        <thead className="hidden border-b border-line bg-sunken/60 md:table-header-group">
+          <tr>
+            <th className={cn(th, "w-[64px] pl-3")}><span className="sr-only">{t("pdp.photo")}</span></th>
+            <th className={th}>{t("singles.colCard")}</th>
+            <th className={cn(th, "hidden xl:table-cell")}>{t("list.set")}</th>
+            <th className={th}>{t("singles.rarity")}</th>
+            <th className={th}>{t("singles.language")}</th>
+            <th className={th}>{t("singles.condition")}</th>
+            <th className={cn(th, "hidden 2xl:table-cell")}>{t("singles.colVariant")}</th>
+            <th className={cn(th, "text-right")}>{t("singles.colQty")}</th>
+            <th className={cn(th, "text-right")}>{t("list.price")}</th>
+            <th className={cn(th, "w-[52px] pr-3")}><span className="sr-only">{t("product.addToCart")}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((p) => {
+            const name = pick(p, "name", lang);
+            const rarity = p.kind === "graded" ? (p.cert_number ? `Cert #${p.cert_number}` : "") : rarityName(p.rarity, p.game, lang) ?? "";
+            return (
+              <tr key={p.id} className="relative border-b border-line last:border-0 hover:bg-sunken/40">
+                <td className="py-2 pl-3 pr-2 align-middle">
+                  <CardImage src={productImage(p)} alt="" fit="contain" className="aspect-[63/88] w-11 rounded-[3px] bg-sunken" />
+                </td>
+                <td className="min-w-0 px-2 py-2 align-middle">
+                  <Link to={`/produkt/${p.slug}`} className="line-clamp-2 font-bold hover:text-link">{name}</Link>
+                  <span className="block text-[12px] text-muted">
+                    {p.card_number}
+                    <span className="xl:hidden">{p.card_number && p.set_name ? " · " : ""}{p.set_name}</span>
+                  </span>
+                  {/* phones: the details under the name */}
+                  <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-muted md:hidden">
+                    {rarity && <span>{rarity}</span>}
+                    <CardLanguage code={p.card_language} />
+                    <CardCondition p={p} className="text-ink" />
+                  </span>
+                </td>
+                <td className="hidden px-2 py-2 align-middle text-muted xl:table-cell">{p.set_name}</td>
+                <td className="hidden px-2 py-2 align-middle md:table-cell">{rarity}</td>
+                <td className="hidden whitespace-nowrap px-2 py-2 align-middle md:table-cell"><CardLanguage code={p.card_language} /></td>
+                <td className="hidden whitespace-nowrap px-2 py-2 align-middle md:table-cell"><CardCondition p={p} /></td>
+                <td className="hidden px-2 py-2 align-middle text-muted 2xl:table-cell">{variantLabel(p.variant) ?? "—"}</td>
+                <td className="hidden px-2 py-2 text-right align-middle tabular-nums md:table-cell">{p.stock}</td>
+                <td className="whitespace-nowrap px-2 py-2 text-right align-middle text-[14.5px] font-extrabold tabular-nums">{formatPrice(p.price_cents, lang)}</td>
+                <td className="py-2 pl-2 pr-3 align-middle"><CartButton p={p} name={name} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
-

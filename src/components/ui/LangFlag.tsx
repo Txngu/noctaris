@@ -3,15 +3,8 @@ import { useI18n } from "../../lib/i18n";
 import { langCode, langLabel } from "../db/games";
 import { cn } from "../../lib/cn";
 
-/** Normalise card-language codes from products, sets and collections ("EN", "jp", "zh-tw" …). */
-export function langKey(code: string | null | undefined): string {
-  const c = (code ?? "").trim().toLowerCase();
-  if (c === "jp" || c === "jpn") return "ja";
-  if (c === "kr") return "ko";
-  if (c === "zh-hant") return "zh-tw";
-  if (c === "zh-hans" || c === "cn") return "zh-cn";
-  return c;
-}
+export { langKey } from "../../data/langKey";
+import { langKey } from "../../data/langKey";
 
 /**
  * Small flags (simplified, drawn here – emoji flags don't show on Windows).

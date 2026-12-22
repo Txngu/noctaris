@@ -58,3 +58,10 @@ export function term(kind: keyof typeof TABLES, value: string | null | undefined
   const v = row?.[lang === "de" ? 0 : 1];
   return v ?? (value === "Pokemon" ? "Pokémon" : value);
 }
+
+/** German / French name of a Pokémon rarity given in English (any letter case), or null when not in the list. */
+export function rarityTranslation(english: string, lang: Lang): string | null {
+  if (lang === "en") return null;
+  const key = Object.keys(RARITY).find((k) => k.toLowerCase() === english.toLowerCase());
+  return key ? RARITY[key][lang === "de" ? 0 : 1] : null;
+}

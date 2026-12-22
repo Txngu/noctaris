@@ -8,7 +8,7 @@ import { GAME_SELECTED } from "../db/games";
 import type { TcgGame } from "../../data/catalog";
 
 const BASE =
-  "flex h-14 shrink-0 flex-col justify-center rounded-[10px] border px-4 text-left transition-colors focus-visible:outline-offset-2 motion-reduce:transition-none";
+  "flex h-10 shrink-0 flex-col justify-center rounded-[6px] border px-4 text-left transition-colors focus-visible:outline-offset-2 motion-reduce:transition-none";
 const OFF = "border-line bg-surface text-ink hover:border-brand/50 hover:text-link";
 const ON_BRAND = "border-brand bg-brand text-on-brand";
 

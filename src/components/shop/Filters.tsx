@@ -26,7 +26,7 @@ export function CheckList({
   searchPlaceholder,
   initial = 6,
 }: {
-  options: { value: string; label: string; count: number }[];
+  options: { value: string; label: string; count: number; icon?: ReactNode }[];
   selected: string[];
   onToggle: (v: string) => void;
   searchPlaceholder?: string;
@@ -58,7 +58,7 @@ export function CheckList({
             <li key={o.value}>
               <label className={cn("flex cursor-pointer items-start gap-2.5 rounded-md py-1 text-[13.5px] hover:text-link", o.count === 0 && !on && "opacity-45")}>
                 <input type="checkbox" checked={on} onChange={() => onToggle(o.value)} className="mt-0.5 size-4 shrink-0 rounded accent-brand" />
-                <span className="flex-1 leading-snug">{o.label}</span>
+                <span className="flex flex-1 items-center gap-1.5 leading-snug">{o.icon}{o.label}</span>
                 <span className="text-[12px] text-faint">({o.count})</span>
               </label>
             </li>
