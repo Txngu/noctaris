@@ -4,7 +4,7 @@ import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
 import { useQuery } from "../../data/useQuery";
 import { localName, type TcgGame } from "../../data/catalog";
-import { GAME_STYLE, GAME_PATTERN as PATTERN } from "../db/games";
+import { GAME_STYLE, GAME_PATTERN as PATTERN, NOCTARIS_BANNER } from "../db/games";
 import { CardImage } from "../ui/CardImage";
 import { cn } from "../../lib/cn";
 import { BackButton } from "../ui/BackButton";
@@ -73,53 +73,88 @@ async function fetchShowcase(db: SupabaseClient, game: TcgGame, lang: string): P
 }
 
 
-export function GameHero({ game, productCount }: { game: TcgGame; productCount?: number }) {
+/** Shop sections shown as the big buttons; the current one is highlighted on list pages. */
+export type HeroSection = "sealed" | "singles" | "sets" | "new" | "preorders";
+
+/**
+ * Game banner = the top of every shop page for a game (owner, 22 Dec 2026): the overview (/spiel/<game>) and the
+ * section pages (Sealed, Single cards, New, Pre-orders) share it; on a section page its button is highlighted.
+ * `game = null` → the same banner for all games (Noctaris colours). Switching games: the game row below the banner.
+ */
+export function GameHero({ game, productCount, active }: { game: TcgGame | null; productCount?: number; active?: HeroSection }) {
   const { t, lang } = useI18n();
-  const q = useQuery(`showcase-${game}-${lang}`, (db) => fetchShowcase(db, game, lang));
-  const s = GAME_STYLE[game];
+  const q = useQuery(game ? `showcase-${game}-${lang}` : "showcase-none", (db) => (game ? fetchShowcase(db, game, lang) : Promise.resolve(null)));
+  const s = game ? GAME_STYLE[game] : null;
   const data = q.status === "ok" ? q.data : null;
   // Bright backdrops (Pokémon yellow) need dark text to stay readable.
   const light = game === "pokemon";
-  const links = [
-    { to: `/spiel/${game}/sealed`, label: t("nav.sealed"), icon: LuPackage },
-    { to: `/einzelkarten?spiel=${game}`, label: t("nav.singles"), icon: LuLayers },
-    { to: `/karten/${game}`, label: t("db.nav"), icon: LuDatabase },
-    { to: `/neuheiten?spiel=${game}`, label: t("nav.new"), icon: LuSparkles },
-    { to: `/pre-orders?spiel=${game}`, label: t("nav.preorders"), icon: LuClock },
+  const qs = game ? `?spiel=${game}` : "";
+  const links: { key: HeroSection; to: string; label: string; icon: typeof LuPackage }[] = [
+    { key: "sealed", to: `/sealed${qs}`, label: t("nav.sealed"), icon: LuPackage },
+    { key: "singles", to: `/einzelkarten${qs}`, label: t("nav.singles"), icon: LuLayers },
+    { key: "sets", to: game ? `/karten/${game}` : "/karten", label: t("db.nav"), icon: LuDatabase },
+    { key: "new", to: `/neuheiten${qs}`, label: t("nav.new"), icon: LuSparkles },
+    { key: "preorders", to: `/pre-orders${qs}`, label: t("nav.preorders"), icon: LuClock },
   ];
+  const btn = (on: boolean) =>
+    active === undefined || on
+      ? light ? "bg-[#2a1700] text-[#ffd75e] hover:bg-[#3d2300] shadow-[0_8px_20px_-12px_rgba(0,0,0,0.55)]" : "bg-white text-[#14122b] hover:bg-white/90 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.55)]"
+      : light ? "bg-[#2a1700]/10 text-[#2a1700] ring-1 ring-inset ring-[#2a1700]/25 hover:bg-[#2a1700]/20" : "bg-white/10 text-white ring-1 ring-inset ring-white/30 hover:bg-white/20";
+  const activeLabel = active ? links.find((l) => l.key === active)?.label : undefined;
+  const showCards = !!game && (!!data?.featured || !!data?.cards.length || q.status === "loading");
 
   return (
-    <section className={cn("relative isolate overflow-hidden", light ? "text-[#2a1700]" : "text-white")} style={{ background: s.bg }}>
-      <div className="absolute inset-0 -z-10" style={PATTERN[game]} aria-hidden="true" />
+    <section className={cn("relative isolate overflow-hidden", light ? "text-[#2a1700]" : "text-white")} style={{ background: s?.bg ?? NOCTARIS_BANNER.bg }}>
+      <div className="absolute inset-0 -z-10" style={game ? PATTERN[game] : NOCTARIS_BANNER.pattern} aria-hidden="true" />
       {!light && <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(8,6,25,0.45),rgba(8,6,25,0.1)_55%,transparent)]" aria-hidden="true" />}
       <div className="absolute inset-x-0 bottom-0 -z-10 h-1/2 bg-gradient-to-t from-black/30 to-transparent" aria-hidden="true" />
-      <div className="container-x grid items-center gap-6 py-7 md:grid-cols-[1.1fr_0.9fr] md:py-10">
+      <div className={cn("container-x grid items-center gap-6 py-7 md:py-10", showCards && "md:grid-cols-[1.1fr_0.9fr]")}>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <BackButton fallback="/" tone={light ? "onBright" : "onDark"} />
           <nav aria-label="Breadcrumb" className={cn("flex items-center gap-1.5 text-[13px]", light ? "text-[#2a1700]/70" : "text-white/75")}>
             <Link to="/" className="hover:underline">{t("list.home")}</Link>
             <LuChevronRight className="size-3.5" />
-            <Link to="/sealed" className="hover:underline">{t("nav.games")}</Link>
-            <LuChevronRight className="size-3.5" />
-            <span className={light ? "text-[#2a1700]" : "text-white"}>{t(`games.${game}`)}</span>
+            {game ? (
+              <>
+                <Link to="/sealed" className="hover:underline">{t("nav.games")}</Link>
+                <LuChevronRight className="size-3.5" />
+                {activeLabel ? <Link to={`/spiel/${game}`} className="hover:underline">{t(`games.${game}`)}</Link> : <span className={light ? "text-[#2a1700]" : "text-white"}>{t(`games.${game}`)}</span>}
+              </>
+            ) : (
+              <span>{t("singles.all")}</span>
+            )}
+            {activeLabel && (
+              <>
+                <LuChevronRight className="size-3.5" />
+                <span className={light ? "text-[#2a1700]" : "text-white"}>{activeLabel}</span>
+              </>
+            )}
           </nav>
           </div>
-          <h1 className={cn("mt-4 text-[44px] leading-[0.95] md:text-[64px]", !light && "drop-shadow-[0_2px_12px_rgba(0,0,0,0.25)]", s.markClass)} style={s.serif ? { fontFamily: '"Cinzel", Georgia, serif' } : undefined}>
-            {s.mark}
-          </h1>
-          <p className={cn("mt-3 max-w-xl text-[15.5px] leading-relaxed", light ? "text-[#2a1700]/85" : "text-white/90")}>{t(`gameHero.${game}`)}</p>
+          {game && s ? (
+            <h1 className={cn("mt-4 text-[44px] leading-[0.95] md:text-[64px]", !light && "drop-shadow-[0_2px_12px_rgba(0,0,0,0.25)]", s.markClass)} style={s.serif ? { fontFamily: '"Cinzel", Georgia, serif' } : undefined}>
+              {activeLabel && <span className="sr-only">{activeLabel} – </span>}
+              {s.mark}
+            </h1>
+          ) : (
+            <h1 className="display mt-4 text-[40px] leading-[0.95] md:text-[56px]">
+              {activeLabel && <span className="sr-only">{activeLabel} – </span>}
+              {t("singles.all")}
+            </h1>
+          )}
+          <p className={cn("mt-3 max-w-xl text-[15.5px] leading-relaxed", light ? "text-[#2a1700]/85" : "text-white/90")}>{t(game ? `gameHero.${game}` : "gameHero.all")}</p>
           {(data?.stats || productCount != null) && (
             <p className={cn("mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-semibold", light ? "text-[#2a1700]/75" : "text-white/80")}>
               {productCount != null && <span>{t(productCount === 1 ? "gameHero.product1" : "gameHero.products", { n: productCount })}</span>}
               {data?.stats && data.stats.set_count > 0 && <span>{t("gameHero.inDb", { sets: data.stats.set_count.toLocaleString(lang), cards: data.stats.card_count.toLocaleString(lang) })}</span>}
             </p>
           )}
-          {/* The ways into this game – big and solid so nobody misses them (sealed, singles, card sets, new, pre-orders) */}
+          {/* The ways into this game – the current section is the solid one (sealed, singles, card sets, new, pre-orders) */}
           <ul className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {links.map(({ to, label, icon: Icon }, i) => (
-              <li key={to} className={i === 0 ? "col-span-2 sm:col-span-1" : undefined}>
-                <Link to={to} className={cn("flex h-14 items-center gap-2.5 rounded-[10px] px-4 text-[15px] font-bold shadow-[0_8px_20px_-12px_rgba(0,0,0,0.55)] transition active:scale-[0.98]", light ? "bg-[#2a1700] text-[#ffd75e] hover:bg-[#3d2300]" : "bg-white text-[#14122b] hover:bg-white/90")}>
+            {links.map(({ key, to, label, icon: Icon }, i) => (
+              <li key={key} className={i === 0 ? "col-span-2 sm:col-span-1" : undefined}>
+                <Link to={to} aria-current={active === key ? "page" : undefined} className={cn("flex h-14 items-center gap-2.5 rounded-[10px] px-4 text-[15px] font-bold transition active:scale-[0.98] motion-reduce:transition-none", btn(active === key))}>
                   <Icon className="size-5 shrink-0" /> <span className="leading-tight">{label}</span>
                 </Link>
               </li>
@@ -127,7 +162,7 @@ export function GameHero({ game, productCount }: { game: TcgGame; productCount?:
           </ul>
         </div>
 
-        {data?.featured ? (
+        {!showCards ? null : data?.featured ? (
           // Pokémon: only cards we really have, linked to their product page, with our price.
           <div className="relative hidden h-[320px] md:block">
             {data.featured.map((c, i, all) => {
@@ -138,10 +173,22 @@ export function GameHero({ game, productCount }: { game: TcgGame; productCount?:
                   className="group absolute top-1/2 aspect-[63/88] h-[86%] rounded-[4.5%/3.2%] shadow-[0_28px_50px_-16px_rgba(0,0,0,0.6)] transition-[filter] duration-200 hover:brightness-110 focus-visible:outline-2"
                   style={{ right: `${spots[i]}%`, transform: `translateY(-50%) rotate(${tilt[i]}deg)`, zIndex: i === 1 ? 2 : 1 }}>
                   <CardImage src={c.image} alt={c.name} fit="cover" className="size-full rounded-[inherit] bg-transparent" />
-                  <span className="absolute -bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-accent px-2.5 py-1 text-[12.5px] font-extrabold text-on-accent shadow-lg">
-                    {formatPrice(c.price_cents, lang)}
-                  </span>
                   <span className="sr-only">{c.name} · {t("gameHero.inStock", { n: c.stock })}</span>
+                </Link>
+              );
+            })}
+            {/* Prices in their own layer above all cards, at each card's top edge – never hidden behind another card. */}
+            {data.featured.map((c, i, all) => {
+              const spots = all.length === 3 ? [44, 22, 0] : all.length === 2 ? [30, 4] : [16];
+              const tilt = all.length === 3 ? [-10, 2, 11] : all.length === 2 ? [-6, 7] : [3];
+              const half = 0.43 * 320; // half the card height (86 % of the 320 px box)
+              const w = (0.86 * 320 * 63) / 88; // card width
+              const rad = (tilt[i] * Math.PI) / 180;
+              return (
+                <Link key={`p-${c.slug}`} to={`/produkt/${c.slug}`} tabIndex={-1} aria-hidden="true"
+                  className="absolute z-10 whitespace-nowrap rounded-full bg-accent px-3 py-1.5 text-[14px] font-extrabold text-on-accent shadow-[0_6px_16px_-6px_rgba(0,0,0,0.55)] ring-2 ring-white/80 transition hover:bg-accent-hover"
+                  style={{ right: `calc(${spots[i]}% + ${w / 2 - half * Math.sin(rad)}px)`, top: `calc(50% - ${half * Math.cos(rad)}px)`, transform: "translate(50%, -70%)" }}>
+                  {formatPrice(c.price_cents, lang)}
                 </Link>
               );
             })}
@@ -165,7 +212,7 @@ export function GameHero({ game, productCount }: { game: TcgGame; productCount?:
         )}
       </div>
 
-      {data && data.sets.length > 0 && (
+      {!active && data && data.sets.length > 0 && (
         <div className={cn("border-t", light ? "border-[#2a1700]/10 bg-[#2a1700]/10" : "border-white/15 bg-black/15")}>
           <div className="container-x flex items-center gap-3 overflow-x-auto py-3 no-scrollbar">
             <span className={cn("shrink-0 text-[12px] font-bold uppercase tracking-[0.14em]", light ? "text-[#2a1700]/70" : "text-white/70")}>{t("gameHero.latestSets")}</span>

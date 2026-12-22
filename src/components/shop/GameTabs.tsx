@@ -20,8 +20,9 @@ async function sealedCounts(db: import("@supabase/supabase-js").SupabaseClient) 
 
 export function GameTabs({ base, active }: { base: string; active: Game | null }) {
   const { t } = useI18n();
-  const q = useQuery(`gametabs:${base}`, sealedCounts);
-  const counts = q.status === "ok" ? q.data : undefined;
+  // Counts are sealed products – only shown on the Sealed pages (New / Pre-orders use the row without numbers).
+  const q = useQuery(`gametabs:${base}`, (db) => (base === "/sealed" ? sealedCounts(db) : Promise.resolve(null)));
+  const counts = q.status === "ok" && q.data ? q.data : undefined;
   // Always all 5 games, also when one has no products yet (owner, 22 Dec 2026).
   const games = GAMES;
   const total = counts ? [...counts.values()].reduce((a, b) => a + b, 0) : null;
@@ -37,7 +38,7 @@ export function GameTabs({ base, active }: { base: string; active: Game | null }
               on={active === g}
               onClick={() => navigate(g ? `${base}?spiel=${g}` : base)}
               label={g ? t(`games.${g}`) : t("singles.all")}
-              sub={n != null ? t("list.productsCount", { n }) : "\u00a0"}
+              sub={base !== "/sealed" ? undefined : n != null ? t("list.productsCount", { n }) : "\u00a0"}
             />
           );
         })}
