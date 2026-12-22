@@ -1,4 +1,4 @@
-import { thumbOf } from "../lib/productImages";
+import { shownRef, thumbOf } from "../lib/productImages";
 export type Game = "pokemon" | "onepiece" | "magic" | "yugioh" | "lorcana" | "digimon" | "riftbound" | "accessories";
 // Games the shop sells (Lorcana and Digimon were removed in Dec 2026 – their names stay in the types for old data).
 export const GAMES: Game[] = ["pokemon", "onepiece", "magic", "yugioh", "riftbound"];
@@ -64,9 +64,17 @@ export type Product = {
   card_image_lang?: string | null;
 };
 
-/** Product image: own photo first, else the card image from the database. */
-/** Small version for lists, search, cart and previews (own photos have a thumbnail since Dec 2026). */
-export const productImage = (p: Pick<Product, "images" | "card_image">) => thumbOf(p.images?.[0]) ?? p.card_image ?? null;
+/**
+ * Small product picture for lists, search, cart and previews.
+ * Single cards linked to the card database: the card's picture, unless the admin chose an own thumbnail
+ * (owner, 22 Dec 2026 – the photos of the copy are behind the camera icon). Everything else: own photo first,
+ * else the card picture.
+ */
+export const productImage = (p: { images?: string[] | null; card_image?: string | null; kind?: string | null }) => {
+  const first = p.images?.[0];
+  if (p.kind === "single" && p.card_image) return shownRef(first) ? thumbOf(first) : p.card_image;
+  return thumbOf(first) ?? p.card_image ?? null;
+};
 
 /** Full product for the product page. */
 export type ProductFull = Product & {

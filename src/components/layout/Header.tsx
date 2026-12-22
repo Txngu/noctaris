@@ -3,7 +3,7 @@ import { LuSearch, LuUser, LuHeart, LuShoppingCart, LuMenu, LuLoaderCircle } fro
 import { pick, useI18n } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
 import { fetchSuggestions, type Suggestion } from "../../data/shop";
-import { thumbOf } from "../../lib/productImages";
+import { productImage } from "../../data/types";
 import { formatPrice } from "../../lib/format";
 import { cn } from "../../lib/cn";
 import { Link, navigate } from "../../lib/router";
@@ -80,7 +80,7 @@ function SearchBox({ className, autoFocus }: { className?: string; autoFocus?: b
           ) : (
             <ul className="max-h-[60vh] overflow-auto py-1">
               {res.items.map((p, i) => {
-                const img = thumbOf(p.images?.[0]) ?? p.images?.[0] ?? p.card_image;
+                const img = productImage(p);
                 return (
                   <li key={p.slug} role="option" aria-selected={i === active}>
                     <button type="button" onMouseEnter={() => setActive(i)} onClick={() => go(`/produkt/${p.slug}`)}

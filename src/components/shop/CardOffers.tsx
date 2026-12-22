@@ -16,7 +16,7 @@ import { useMyCards } from "../db/useMyCards";
 import { useIsAdmin } from "../../lib/useIsAdmin";
 import { navigate } from "../../lib/router";
 import { supabase } from "../../lib/supabase";
-import { imageFiles, mainOf, thumbOf, uploadProductPhoto } from "../../lib/productImages";
+import { frontBack, imageFiles, mainOf, ownThumbOf, uploadProductPhoto } from "../../lib/productImages";
 
 const COND_ORDER = ["MT", "NM", "EX", "GD", "LP", "PL", "PO", "MP", "HP", "DMG"];
 /** Pokémon EU cards exist in these three printings at Noctaris. */
@@ -60,8 +60,9 @@ function PhotoButton({ offer, label }: { offer: Product; label: string }) {
   const admin = useIsAdmin();
   const [open, setOpen] = useState(false);
   const [images, setImages] = useState(offer.images ?? []);
-  const src = mainOf(images[0]);
-  const thumb = thumbOf(images[0]);
+  // Front and back of this copy (marked in Admin → Images; without marks the first photo is the front).
+  const { front, back } = frontBack(images);
+  const src = mainOf(front);
   // Hover preview: drawn in a layer on top of the page (portal, fixed position) – inside the offers table it was
   // cut off by the table's scroll box and only the bottom of the photo showed (owner screenshot, 22 Dec 2026).
   const camRef = useRef<HTMLButtonElement>(null);
@@ -116,16 +117,23 @@ function PhotoButton({ offer, label }: { offer: Product; label: string }) {
         createPortal(
           <span
             aria-hidden="true"
-            className="pointer-events-none fixed z-[60] w-44 rounded-[10px] border border-line bg-surface p-1.5 shadow-pop"
+            className={cn("pointer-events-none fixed z-[60] rounded-[10px] border border-line bg-surface p-1.5 shadow-pop", back ? "w-80" : "w-44")}
             style={
               peek.top > 280
                 ? { left: peek.left + peek.width / 2, top: peek.top - 8, transform: "translate(-50%, -100%)" }
                 : { left: peek.left + peek.width / 2, top: peek.bottom + 8, transform: "translateX(-50%)" }
             }
           >
-            <span className="relative block overflow-hidden rounded-[6px] bg-sunken">
-              <img src={thumb ?? src} alt="" className="mx-auto block max-h-60 w-full object-contain" />
-              <FinishSheen finish={finishOf(offer.variant)} />
+            <span className={cn("grid gap-1.5", back ? "grid-cols-2" : "grid-cols-1")}>
+              {[front, back].filter(Boolean).map((u, k) => (
+                <span key={k} className="block">
+                  <span className="relative block overflow-hidden rounded-[6px] bg-sunken">
+                    <img src={ownThumbOf(u) ?? ""} alt="" className="mx-auto block max-h-60 w-full object-contain" />
+                    {k === 0 && <FinishSheen finish={finishOf(offer.variant)} />}
+                  </span>
+                  {back && <span className="mt-1 block text-center text-[11px] font-semibold text-muted">{k === 0 ? t("pdp.front") : t("pdp.back")}</span>}
+                </span>
+              ))}
             </span>
           </span>,
           document.body,
@@ -136,7 +144,14 @@ function PhotoButton({ offer, label }: { offer: Product; label: string }) {
             <LuX className="size-6" />
           </button>
           <figure onClick={(e) => e.stopPropagation()} className="flex max-h-full flex-col items-center gap-3">
-            <img src={src} alt={label} className="max-h-[80dvh] max-w-full rounded-[10px] object-contain" />
+            <span className={cn("grid max-h-[80dvh] items-center gap-3", back ? "grid-cols-2" : "grid-cols-1")}>
+              {[front, back].filter(Boolean).map((u, k) => (
+                <span key={k} className="flex flex-col items-center gap-1.5">
+                  <img src={mainOf(u) ?? ""} alt={`${label} – ${k === 0 ? t("pdp.front") : t("pdp.back")}`} className="max-h-[74dvh] max-w-full rounded-[10px] object-contain" />
+                  {back && <span className="text-[12.5px] font-semibold text-white/80">{k === 0 ? t("pdp.front") : t("pdp.back")}</span>}
+                </span>
+              ))}
+            </span>
             <figcaption className="text-[13.5px] text-white/80">{label} · {t("pdp.realPhoto")}</figcaption>
           </figure>
         </div>
