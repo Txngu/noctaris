@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LuCamera, LuCheck, LuShoppingCart, LuX, LuCameraOff, LuCircleDashed, LuImagePlus, LuPencil } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
@@ -61,6 +62,19 @@ function PhotoButton({ offer, label }: { offer: Product; label: string }) {
   const [images, setImages] = useState(offer.images ?? []);
   const src = mainOf(images[0]);
   const thumb = thumbOf(images[0]);
+  // Hover preview: drawn in a layer on top of the page (portal, fixed position) – inside the offers table it was
+  // cut off by the table's scroll box and only the bottom of the photo showed (owner screenshot, 22 Dec 2026).
+  const camRef = useRef<HTMLButtonElement>(null);
+  const [peek, setPeek] = useState<DOMRect | null>(null);
+  const canHover = typeof window !== "undefined" && window.matchMedia?.("(hover: hover)").matches;
+  const showPeek = () => { if (canHover && camRef.current) setPeek(camRef.current.getBoundingClientRect()); };
+  const hidePeek = () => setPeek(null);
+  useEffect(() => {
+    if (!peek) return;
+    window.addEventListener("scroll", hidePeek, true);
+    window.addEventListener("resize", hidePeek);
+    return () => { window.removeEventListener("scroll", hidePeek, true); window.removeEventListener("resize", hidePeek); };
+  }, [peek]);
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -77,9 +91,14 @@ function PhotoButton({ offer, label }: { offer: Product; label: string }) {
     );
   }
   return (
-    <span className="group/photo relative inline-flex gap-1">
+    <span className="relative inline-flex gap-1">
       <button
-        onClick={() => setOpen(true)}
+        ref={camRef}
+        onMouseEnter={showPeek}
+        onMouseLeave={hidePeek}
+        onFocus={showPeek}
+        onBlur={hidePeek}
+        onClick={() => { hidePeek(); setOpen(true); }}
         aria-label={`${t("pdp.photo")}: ${label}`}
         className="grid size-9 place-items-center rounded-[8px] border border-line bg-surface text-link transition hover:border-brand/50 hover:bg-tint"
       >
@@ -91,13 +110,26 @@ function PhotoButton({ offer, label }: { offer: Product; label: string }) {
           <LuPencil className="size-[16px]" />
         </button>
       )}
-      {/* Hover preview (pointer devices only) – the small picture, so it appears at once */}
-      <span className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden w-40 -translate-x-1/2 overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 opacity-0 shadow-pop transition-opacity [@media(hover:hover)]:block group-hover/photo:opacity-100">
-        <span className="relative block overflow-hidden rounded-[6px]">
-          <img src={thumb ?? src} alt="" className="aspect-[63/88] w-full object-cover" />
-          <FinishSheen finish={finishOf(offer.variant)} />
-        </span>
-      </span>
+      {/* Hover preview (pointer devices only): the whole photo (not cropped to a card shape), above the button,
+          or below it when there is no room above. */}
+      {peek &&
+        createPortal(
+          <span
+            aria-hidden="true"
+            className="pointer-events-none fixed z-[60] w-44 rounded-[10px] border border-line bg-surface p-1.5 shadow-pop"
+            style={
+              peek.top > 280
+                ? { left: peek.left + peek.width / 2, top: peek.top - 8, transform: "translate(-50%, -100%)" }
+                : { left: peek.left + peek.width / 2, top: peek.bottom + 8, transform: "translateX(-50%)" }
+            }
+          >
+            <span className="relative block overflow-hidden rounded-[6px] bg-sunken">
+              <img src={thumb ?? src} alt="" className="mx-auto block max-h-60 w-full object-contain" />
+              <FinishSheen finish={finishOf(offer.variant)} />
+            </span>
+          </span>,
+          document.body,
+        )}
       {open && (
         <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-[70] grid place-items-center bg-night/90 p-4" onClick={() => setOpen(false)}>
           <button aria-label={t("header.close")} className="absolute right-4 top-4 grid size-11 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20">
