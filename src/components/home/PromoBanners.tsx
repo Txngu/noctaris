@@ -29,7 +29,7 @@ function DeckBoxes() {
       <div className={`${box} bottom-[16%] right-[38%] h-[46%] w-[34%] bg-gradient-to-br from-night-3 to-night`}>
         <div className="absolute inset-x-0 top-[22%] h-px bg-white/10" />
       </div>
-      <div className={`${box} bottom-[10%] right-[10%] h-[62%] w-[38%] bg-gradient-to-br from-special to-brand`}>
+      <div className={`${box} bottom-[10%] right-[10%] h-[62%] w-[38%] bg-gradient-to-br from-brand to-night-3`}>
         <div className="absolute inset-x-0 top-[20%] h-px bg-white/25" />
         <svg viewBox="0 0 64 64" className="absolute left-1/2 top-[52%] size-10 -translate-x-1/2 -translate-y-1/2 opacity-40">
           <path fill="#fff" d="M32 4l3.6 24.4L60 32l-24.4 3.6L32 60l-3.6-24.4L4 32l24.4-3.6z" />
