@@ -1,7 +1,23 @@
 # CLAUDE.md — Noctaris TCG shop
 
-Read this file and `.claude/knowledge/lessons.md` before any work in this repo. Load the other knowledge files when the task needs them (§6).
-The owner speaks German/English, is not a developer and wants **short, simple answers** and step-by-step instructions.
+The owner speaks German/English, is not a developer and wants **short, simple answers** and step-by-step instructions. The owner never has to remind you of anything below — it applies to **every** task automatically.
+
+## 0. Every task, automatically (no reminder needed)
+1. **Lessons first:** read `.claude/knowledge/lessons.md` before changing anything, and check the task against it.
+2. **Load only the knowledge the task needs** (not every file):
+
+| Task touches… | Read |
+|---|---|
+| UI, pages, components, texts | `knowledge/design-standards.md` |
+| auth, RLS, SQL, payments, stock, uploads, secrets | `knowledge/security.md` |
+| code structure, tests, reviews, scripts, queries | `knowledge/engineering.md` |
+| Excel import, inventory, storage places | `knowledge/excel-workbooks.md` |
+| choosing or doubting a skill | `knowledge/skills-guide.md` |
+
+3. **Pick the skills for the task yourself** using the table in §5 (multi-step → `noctaris-plan`; bug → `systematic-debugging`; logic → `test-driven-development`; SQL → `supabase-postgres-best-practices` + `supabase`; React → `react-best-practices` / `composition-patterns`; UI → `web-design-guidelines` + `ui-ux-pro-max` checks; texts → `taste-copywriting`). Don't wait to be asked.
+4. **Respect what exists:** no change to working functionality, prices, data or the Noctaris design/branding unless the task asks for it; reuse existing components and rules (§4).
+5. **Verify before reporting** (`verification-before-completion`): run the checks in §4 "Testing", grep that every edit really landed, and report Verified / Static inspection / Assumptions / Not checked.
+6. **Learn:** if something went wrong, surprised you, or the owner had to correct you, add one line to `lessons.md` (symptom → cause → rule) in the same delivery. Remove lines that are no longer true.
 
 ## 1. What this project is
 - Online TCG shop (Pokémon, Yu-Gi-Oh, One Piece, Magic, Riftbound) + card database ("Card Sets"), customer collections, Digital Binders, events/conventions, admin.
@@ -45,7 +61,7 @@ The owner speaks German/English, is not a developer and wants **short, simple an
 
 **UI / UX (premium, not generic)**
 - Use the existing design tokens (`text-ink`, `text-muted`, `bg-surface`, `bg-sunken`, `border-line`, `text-link`, `bg-ok`, `text-sale`, `text-low`, night colours). No new palettes, no random gradients/glow/glassmorphism, no raw theme hex in components (game banners keep game colours from `GAME_STYLE`).
-- Buy buttons purple (brand), add/collect actions use the palette accent; Graded page stays orange; follow `claude/Website Decisions.md` in the claude.ai project.
+- Brand colours (designer Sophie, Dec 2026; palette `public/themes/noctaris-brand.json`): Aubergine #2A0F2E + Blush #F6ECF4 lead (~70%), Plum #6B2D73 brand moments (~20%), Legendary orange #FF8A1F only for buy buttons / sale / rare (~8%, always Aubergine text on it), Orchid #C77DBA small details only (~2%). Never: white text on orange, orange text on light backgrounds, Orchid next to orange, small orange text on Plum, Plum text on Aubergine, lots of orange. Graded uses the same plum look as Singles. Follow `claude/Website Decisions.md` in the claude.ai project.
 - Mobile layouts designed, not shrunk. Keyboard + screen-reader basics: labels, `aria-label` on icon buttons, visible focus, semantic buttons/links, `aria-live` for async results.
 - Catalogue state (filters/sort/page/scroll) must survive Back, Forward and reload.
 
@@ -87,4 +103,4 @@ Conflicts: this file > Noctaris design system > skills. Supabase-CLI migrations,
 - Knowledge (`.claude/knowledge/`): `lessons.md` (mistakes not to repeat — always), `excel-workbooks.md` (the two inventory workbooks), `security.md` (auth/RLS/payments/secrets checklist), `engineering.md` (React architecture, code review checklist, tests, scripts, queries, shop invariants, report format), `design-standards.md` (UI rules and AI-tells to avoid), `skills-guide.md` (skill routing and conflicts). Project decisions also in the claude.ai project docs.
 
 ## 7. Keep the knowledge current
-After each task: if something went wrong or was surprising, add one line to `.claude/knowledge/lessons.md` (symptom → cause → rule). If the owner decided something, note it in the decisions doc. Keep entries short; remove ones that are no longer true.
+See §0 step 6. Owner decisions (design, policies) also go into the matching knowledge file (e.g. design-standards) and the claude.ai project docs. Keep entries short.

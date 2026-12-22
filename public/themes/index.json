@@ -1,6 +1,11 @@
 {
-  "default": "my-mix",
+  "default": "noctaris-brand",
   "themes": [
+    {
+      "id": "noctaris-brand",
+      "name": "Noctaris brand",
+      "file": "noctaris-brand.json"
+    },
     {
       "id": "my-mix",
       "name": "My mix",
