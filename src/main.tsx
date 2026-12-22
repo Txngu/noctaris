@@ -16,6 +16,10 @@ import { ThemeProvider } from "./lib/theme";
 import { PaletteProvider } from "./theme/PaletteProvider";
 import { StoreProvider } from "./lib/store";
 import { AuthProvider } from "./lib/auth";
+import { startHeroCards } from "./data/heroCards";
+
+// Home page: ask for the banner cards before React renders (audit 22 Dec 2026 – no placeholder flash).
+if (["", "#", "#/"].includes(location.hash)) void startHeroCards();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

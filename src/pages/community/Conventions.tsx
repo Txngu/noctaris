@@ -13,14 +13,11 @@ import { matchesSearch } from "../../shared/searchText.mjs";
 
 const loc = (lang: Lang) => (lang === "en" ? "en-GB" : `${lang}-LU`);
 const TAGS = ["tcg", "comiccon", "gaming", "collector"] as const;
-const TAG_STYLE: Record<string, string> = {
-  tcg: "bg-[#dcecff] text-[#1d5fb8] dark:bg-[#132f55] dark:text-[#8cc0ff]",
-  comiccon: "bg-[#ffe9dc] text-[#b4501d] dark:bg-[#4a2614] dark:text-[#ffb48c]",
-  gaming: "bg-[#ece4ff] text-[#5a2be0] dark:bg-[#2b1d66] dark:text-[#c6b4ff]",
-  collector: "bg-[#ddf5e6] text-[#137a3a] dark:bg-[#123d24] dark:text-[#7ee2a5]",
-};
+// Brand colours only (Sophie's guide, Dec 2026): tags differ by icon + label, all use the soft brand tint.
+const TAG_STYLE: Record<string, string> = { tcg: "bg-tint text-tint-ink", comiccon: "bg-tint text-tint-ink", gaming: "bg-tint text-tint-ink", collector: "bg-tint text-tint-ink" };
 const TAG_ICON = { tcg: LuSwords, comiccon: LuDrama, gaming: LuGamepad2, collector: LuGem } as const;
-const MONTH_COLORS = ["#8b8aa6", "#16a34a", "#8b5cf6", "#3b82f6", "#6d3bf5", "#22b8cf", "#a78bfa", "#16a34a", "#8b5cf6", "#f97316", "#06b6d4", "#3b82f6"];
+/** Map pins and month dots: the palette's brand colour (read at runtime so it follows the active palette). */
+const pinColor = () => getComputedStyle(document.documentElement).getPropertyValue("--t-primary").trim() || "#6B2D73";
 const SAVED_KEY = "noctaris-saved-cons";
 
 function dateRange(c: Convention, lang: Lang) {
@@ -71,11 +68,11 @@ function ConMap({ items, lang }: { items: Convention[]; lang: Lang }) {
     const pts: [number, number][] = [];
     for (const c of items) {
       if (c.lat == null || c.lng == null) continue;
-      const color = MONTH_COLORS[new Date(c.starts_on).getMonth()];
+      const color = pinColor();
       const icon = L.divIcon({
         className: "",
         iconSize: [0, 0],
-        html: `<div style="transform:translate(-14px,-36px);display:flex;align-items:center;gap:6px"><svg width="28" height="36" viewBox="0 0 28 36"><path d="M14 0C6.3 0 0 6.1 0 13.7 0 24 14 36 14 36s14-12 14-22.3C28 6.1 21.7 0 14 0z" fill="${color}"/><circle cx="14" cy="13.5" r="5.5" fill="#fff"/></svg><span style="background:#fff;border-radius:8px;padding:3px 7px;font:600 11.5px/1.2 'Plus Jakarta Sans',sans-serif;color:#12122a;box-shadow:0 2px 8px rgba(18,18,42,.15);white-space:nowrap">${c.city}<br><span style="font-weight:500;color:#5f5e76">${new Date(c.starts_on).toLocaleDateString(loc(lang), { month: "short" })}</span></span></div>`,
+        html: `<div style="transform:translate(-14px,-36px);display:flex;align-items:center;gap:6px"><svg width="28" height="36" viewBox="0 0 28 36"><path d="M14 0C6.3 0 0 6.1 0 13.7 0 24 14 36 14 36s14-12 14-22.3C28 6.1 21.7 0 14 0z" fill="${color}"/><circle cx="14" cy="13.5" r="5.5" fill="#fff"/></svg><span style="background:#fff;border-radius:8px;padding:3px 7px;font:600 11.5px/1.2 'Plus Jakarta Sans',sans-serif;color:#2A0F2E;box-shadow:0 2px 8px rgba(42,15,46,.15);white-space:nowrap">${c.city}<br><span style="font-weight:500;color:#5E4463">${new Date(c.starts_on).toLocaleDateString(loc(lang), { month: "short" })}</span></span></div>`,
       });
       L.marker([c.lat, c.lng], { icon, title: c.name }).bindPopup(`<b>${c.name}</b><br>${dateRange(c, lang)}`).addTo(layer.current);
       pts.push([c.lat, c.lng]);
@@ -85,7 +82,7 @@ function ConMap({ items, lang }: { items: Convention[]; lang: Lang }) {
   }, [L, items, lang]);
 
   return (
-    <div className="relative overflow-hidden rounded-tile border border-line bg-[#eef0fb] shadow-tile dark:bg-[#1b1a35]">
+    <div className="relative overflow-hidden rounded-tile border border-line bg-sunken shadow-tile">
       <div className="absolute left-4 top-4 z-[500] rounded-[10px] bg-surface/95 px-3 py-2 shadow-tile">
         <p className="flex items-center gap-1.5 text-[14px] font-bold"><LuMapPin className="size-4 text-link" /> {t("conv.mapTitle")}</p>
         <p className="text-[12px] text-muted">{t("conv.mapSub")}</p>
@@ -147,7 +144,7 @@ export function Conventions() {
             {byMonth.map((n, m) => (
               <li key={m} className="relative">
                 <button onClick={() => setMonth((cur) => (cur === m ? null : m))} aria-pressed={month === m} className={cn("flex w-[64px] flex-col items-center rounded-[10px] py-2 transition", month === m ? "bg-tint" : "hover:bg-sunken")}>
-                  <span className="size-3 rounded-full ring-4 ring-surface" style={{ background: MONTH_COLORS[m], opacity: n ? 1 : 0.35 }} />
+                  <span className="size-3 rounded-full ring-4 ring-surface" style={{ background: "var(--t-primary)", opacity: n ? 1 : 0.35 }} />
                   <span className="mt-2 text-[13px] font-bold capitalize">{new Date(year, m, 1).toLocaleDateString(loc(lang), { month: "short" }).replace(".", "")}</span>
                   <span className="text-[11.5px] text-muted">{t("conv.events", { n })}</span>
                 </button>
@@ -201,7 +198,7 @@ export function Conventions() {
               const isSaved = saved.includes(c.id);
               return (
                 <article key={c.id} className="grid grid-cols-[120px_1fr] gap-4 rounded-tile border border-line bg-surface p-3 shadow-tile sm:grid-cols-[150px_1fr]">
-                  <div className="relative overflow-hidden rounded-[10px] bg-[linear-gradient(150deg,#3a1f8a,#0b0a16)]">
+                  <div className="relative overflow-hidden rounded-[10px] bg-[linear-gradient(150deg,var(--t-primary),var(--t-night))]">
                     {c.image_url ? <CardImage src={c.image_url} alt="" fit="cover" className="absolute inset-0 size-full" /> : <LogoMark className="absolute -bottom-6 -right-6 size-28 text-white opacity-25" />}
                   </div>
                   <div className="min-w-0">

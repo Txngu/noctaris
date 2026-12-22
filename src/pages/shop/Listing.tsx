@@ -285,7 +285,7 @@ export function Listing({ config }: { config: ListingConfig }) {
   const sealedArt = useMemo(() => (q.status === "ok" ? [...q.data].filter((p) => p.stock > 0 && p.images?.length).sort((a, b) => b.price_cents - a.price_cents).slice(0, 3).map((p) => ({ src: p.images![0], alt: "" })) : []), [q]);
 
   return (
-    <div className={config.legendary ? "legendary-scope" : undefined}>
+    <div>
       {config.heroGame ? (
         <GameHero game={config.heroGame} productCount={q.status === "ok" ? all.length : undefined} />
       ) : (

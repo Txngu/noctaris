@@ -65,7 +65,7 @@ function Compare({ rows }: { rows: Row[] }) {
       <p className="mt-1 text-[14.5px] text-muted">{t("cond.compareIntro")}</p>
       <div role="tablist" aria-label={t("cond.scale")} className="mt-4 flex flex-wrap gap-2">
         {LEVELS.map((l) => (
-          <button key={l} role="tab" aria-selected={lv === l} onClick={() => setLv(l)} className={cn("flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13.5px] font-bold transition", lv === l ? "border-transparent text-white shadow-tile" : "border-line bg-surface hover:border-brand/40", lv === l && (TONE[l] ?? "bg-brand"))}>
+          <button key={l} role="tab" aria-selected={lv === l} onClick={() => setLv(l)} className={cn("flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13.5px] font-bold transition", lv === l ? "border-transparent shadow-tile" : "border-line bg-surface hover:border-brand/40", lv === l && (TONE[l] ?? TONE_DEFAULT))}>
             {l}
           </button>
         ))}
@@ -139,7 +139,18 @@ function Glossary() {
   );
 }
 
-const TONE: Record<string, string> = { MT: "bg-[#15803d]", NM: "bg-ok", EX: "bg-[#4fa36a]", GD: "bg-[#c9a227]", LP: "bg-[#d97b2b]", PL: "bg-[#dc5f2b]", PO: "bg-sale" };
+// Fixed grade colours (approved). Text colour per grade so every chip reads at ≥ 4.5:1 (audit B-5):
+// dark (Aubergine) text on the light grades, white on the dark ones; NM/PO use palette tokens that get lighter in dark mode.
+const TONE: Record<string, string> = {
+  MT: "bg-[#15803d] text-white",
+  NM: "bg-ok text-white dark:text-night",
+  EX: "bg-[#4fa36a] text-night",
+  GD: "bg-[#c9a227] text-night",
+  LP: "bg-[#d97b2b] text-night",
+  PL: "bg-[#dc5f2b] text-night",
+  PO: "bg-sale text-white dark:text-night",
+};
+const TONE_DEFAULT = "bg-brand text-on-brand";
 
 /** Noctaris' own condition scale – texts come from admin (only confirmed ones are public). */
 export function ConditionGuide() {
@@ -167,7 +178,7 @@ export function ConditionGuide() {
               {rows.map((r, i) => (
                 <li key={r.code}>
                   <a href={`#cond-${r.code}`} onClick={(e) => { e.preventDefault(); document.getElementById(`cond-${r.code}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-semibold shadow-tile hover:border-brand/40">
-                    <span className={cn("grid size-6 place-items-center rounded-full text-[10.5px] font-extrabold text-white", TONE[r.code] ?? "bg-brand")}>{i + 1}</span>
+                    <span className={cn("grid size-6 place-items-center rounded-full text-[10.5px] font-extrabold", TONE[r.code] ?? TONE_DEFAULT)}>{i + 1}</span>
                     {r.code} · {pick(r, "name", lang)}
                   </a>
                 </li>
@@ -178,7 +189,7 @@ export function ConditionGuide() {
                 <li key={r.code} id={`cond-${r.code}`} className="scroll-mt-40">
                  <details open className="group rounded-tile border border-line bg-surface p-5 shadow-tile md:p-6">
                   <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 [&::-webkit-details-marker]:hidden">
-                    <span className={cn("grid h-12 min-w-12 place-items-center rounded-[12px] px-2 text-[17px] font-extrabold text-white", TONE[r.code] ?? "bg-brand")}>{r.code}</span>
+                    <span className={cn("grid h-12 min-w-12 place-items-center rounded-[12px] px-2 text-[17px] font-extrabold", TONE[r.code] ?? TONE_DEFAULT)}>{r.code}</span>
                     <div>
                       <h2 className="text-[20px] font-extrabold tracking-tight">{pick(r, "name", lang)}</h2>
                       {pick(r, "summary", lang) && <p className="text-[14.5px] text-muted">{pick(r, "summary", lang)}</p>}

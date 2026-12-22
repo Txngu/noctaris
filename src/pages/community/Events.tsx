@@ -188,12 +188,12 @@ export function Events() {
             const Icon = s.icon;
             return (
               <li key={ty} className="w-[240px] shrink-0 lg:w-auto">
-                <button onClick={() => { setType(ty); window.scrollTo({ top: 300, behavior: "smooth" }); }} className="group relative isolate flex h-[150px] w-full flex-col justify-end overflow-hidden rounded-tile p-4 text-left text-white shadow-tile">
+                <button onClick={() => { setType(ty); window.scrollTo({ top: 300, behavior: "smooth" }); }} className="group relative isolate flex h-[150px] w-full flex-col justify-end overflow-hidden rounded-tile p-4 text-left text-night-ink shadow-tile">
                   <span className="absolute inset-0 -z-10" style={{ background: s.tile }} />
-                  <LogoMark className="absolute -right-8 -top-8 -z-10 size-36 text-white opacity-15 transition-transform duration-700 group-hover:rotate-45" />
+                  <LogoMark className="absolute -right-9 -top-9 -z-10 size-28 text-night-ink opacity-10 transition-transform duration-700 group-hover:rotate-45 motion-reduce:transition-none" />
                   <span className="absolute left-4 top-4 grid size-10 place-items-center rounded-full bg-white text-night"><Icon className="size-5" /></span>
                   <span className="text-[16px] font-bold">{t(`ev.${ty}`)}</span>
-                  <span className="pr-10 text-[12.5px] leading-snug text-white/85">{t(`ev.${text}`)}</span>
+                  <span className="pr-10 text-[12.5px] leading-snug text-night-ink/85">{t(`ev.${text}`)}</span>
                   <span className="absolute bottom-4 right-4 grid size-8 place-items-center rounded-full bg-white text-night"><LuArrowRight className="size-4" /></span>
                 </button>
               </li>

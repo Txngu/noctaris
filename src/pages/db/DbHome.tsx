@@ -26,7 +26,8 @@ function GameTile({ id, stats }: { id: TcgGame; stats?: GameStats }) {
       <span className="absolute inset-0 -z-10 bg-gradient-to-t from-black/70 via-black/25 to-transparent" />
       <LogoMark className="absolute -right-10 -top-10 -z-10 size-48 text-white opacity-[0.12] transition-transform duration-700 group-hover:rotate-45" />
       <span
-        className={`text-[26px] leading-none drop-shadow-sm ${s.markClass}`}
+        /* yellow top of the Pokémon tile → dark name, same rule as the Pokémon banner (audit B-1) */
+        className={`text-[26px] leading-none ${id === "pokemon" ? "text-[#2a1700]" : "drop-shadow-sm"} ${s.markClass}`}
         style={s.serif ? { fontFamily: '"Cinzel", Georgia, serif' } : undefined}
       >
         {s.mark}

@@ -41,7 +41,6 @@
   --color-ok: var(--t-success);
   --color-sale: var(--t-danger);
   --color-low: var(--t-warning);
-  --color-new: #14b8a6;
   /* Status colours that stay readable on the dark "night" areas */
   --color-ok-soft: color-mix(in srgb, var(--t-success) 55%, white);
   --color-sale-soft: color-mix(in srgb, var(--t-danger) 55%, white);
@@ -58,8 +57,8 @@
   --radius-tile: 12px;
   --radius-banner: 16px;
 
-  --shadow-tile: 0 1px 2px rgb(18 18 42 / 0.04), 0 4px 14px rgb(18 18 42 / 0.05);
-  --shadow-pop: 0 12px 40px rgb(18 18 42 / 0.14), 0 2px 6px rgb(18 18 42 / 0.06);
+  --shadow-tile: 0 1px 2px rgb(42 15 46 / 0.04), 0 4px 14px rgb(42 15 46 / 0.05);
+  --shadow-pop: 0 12px 40px rgb(42 15 46 / 0.14), 0 2px 6px rgb(42 15 46 / 0.06);
   --shadow-brand: 0 6px 18px color-mix(in srgb, var(--t-primary) 28%, transparent);
   --shadow-accent: 0 6px 18px color-mix(in srgb, var(--t-accent) 32%, transparent);
 
@@ -80,9 +79,9 @@
   --t-accent: #FF8A1F;
   --t-accent-hover: #F07A0C;
   --t-success: #2F7D4F;
-  --t-warning: #A2600F;
+  --t-warning: #8F5409;
   --t-danger: #B83A3A;
-  --t-muted: #806A84;
+  --t-muted: #765F7A;
   --t-special-rarity: #C77DBA;
   --t-legendary-highlight: #FF8A1F;
   --t-link: #6B2D73;
@@ -184,10 +183,6 @@
   a:hover > .nav-new::after, a:focus-visible > .nav-new::after { opacity: 1; transform: none; }
   @media (prefers-reduced-motion: reduce) { .nav-new, .nav-new::after { transition: none; } }
 
-  /* Graded Cards: same plum look as Singles. Orange only for buy buttons, sale and rare labels
-     (designer brand guide, Dec 2026: "Save orange for one thing", orange text on light is hard to read).
-     The class stays as a hook for small graded-only details. */
-  .legendary-scope { }
   .hero-glow { background: radial-gradient(90% 120% at 78% 40%, var(--t-tint) 0%, var(--t-surface-secondary) 40%, var(--t-background) 100%); }
   .foil-text { background-image: var(--t-foil); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .foil-edge { position: relative; }

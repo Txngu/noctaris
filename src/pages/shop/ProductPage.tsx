@@ -254,7 +254,7 @@ function ReviewForm({ productId, onDone }: { productId: string; onDone: () => vo
       <div className="flex items-center gap-1" role="radiogroup" aria-label={t("pdp.rating")}>
         {[1, 2, 3, 4, 5].map((n) => (
           <button type="button" key={n} role="radio" aria-checked={rating === n} aria-label={`${n}`} onClick={() => setRating(n)}>
-            <LuStar className={cn("size-6", n <= rating ? "fill-[#f5a524] text-[#f5a524]" : "text-line")} />
+            <LuStar className={cn("size-6", n <= rating ? "fill-accent text-accent" : "text-line")} />
           </button>
         ))}
       </div>

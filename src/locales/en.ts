@@ -204,7 +204,7 @@ const en: Dict = {
     kicker: "Card Sets",
     title1: "Every set.",
     title2: "Every card.",
-    intro: "Browse sets and cards from seven trading card games, check prices in euros and manage your own collection.",
+    intro: "Browse sets and cards from five trading card games, check prices in euros and manage your own collection.",
     sets: "Sets",
     cards: "Cards",
     noData: "No data yet",

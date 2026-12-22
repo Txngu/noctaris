@@ -207,7 +207,7 @@ const de = {
     kicker: "Kartensets",
     title1: "Alle Sets.",
     title2: "Alle Karten.",
-    intro: "Durchsuche Sets und Karten von sieben Sammelkartenspielen, sieh dir Preise in Euro an und verwalte deine eigene Sammlung.",
+    intro: "Durchsuche Sets und Karten von fünf Sammelkartenspielen, sieh dir Preise in Euro an und verwalte deine eigene Sammlung.",
     sets: "Sets",
     cards: "Karten",
     noData: "Noch keine Daten",

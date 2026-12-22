@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { LuStar, LuSearch, LuLoaderCircle, LuRotateCcw, LuPencil, LuX } from "react-icons/lu";
+import { resetHeroCards } from "../../../data/heroCards";
 import { supabase } from "../../../lib/supabase";
 import { CardImage } from "../../../components/ui/CardImage";
 import { button } from "../../../components/ui/Button";
@@ -63,6 +64,7 @@ export function Featured() {
     const { error } = await supabase.from("featured_slots").upsert({ position: pos, card_id: cardId, updated_at: new Date().toISOString() }, { onConflict: "position" });
     setBusy(false);
     if (error) return setErr(error.message);
+    resetHeroCards(); // the home banner on this device loads the new pick (other visitors: the slot fingerprint changed)
     setEditing(null); setHits(null); setTerm(""); void load();
   };
   const reset = async (pos: number) => {
@@ -70,7 +72,7 @@ export function Featured() {
     setBusy(true);
     const { error } = await supabase.from("featured_slots").delete().eq("position", pos);
     setBusy(false);
-    if (error) setErr(error.message); else void load();
+    if (error) setErr(error.message); else { resetHeroCards(); void load(); }
   };
 
   return (

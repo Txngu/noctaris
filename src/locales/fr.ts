@@ -204,7 +204,7 @@ const fr: Dict = {
     kicker: "Sets de cartes",
     title1: "Tous les sets.",
     title2: "Toutes les cartes.",
-    intro: "Parcours les sets et cartes de sept jeux, consulte les prix en euros et gère ta propre collection.",
+    intro: "Parcours les sets et cartes de cinq jeux, consulte les prix en euros et gère ta propre collection.",
     sets: "Sets",
     cards: "Cartes",
     noData: "Pas encore de données",
