@@ -14,7 +14,7 @@ const TILES: Tile[] = [
   { key: "magic", title: "games.magic", to: "/spiel/magic", bg: "linear-gradient(155deg,#5b74e8 0%,#2a3394 55%,#0f1240 100%)" },
   { key: "yugioh", title: "games.yugioh", to: "/spiel/yugioh", bg: "linear-gradient(155deg,#b38cff 0%,#6b2fd6 55%,#2a0c63 100%)" },
   { key: "riftbound", title: "games.riftbound", to: "/spiel/riftbound", bg: "linear-gradient(155deg,#3fd1c4 0%,#1c5f7a 55%,#0a1b2e 100%)" },
-  { key: "accessories", title: "nav.accessories", to: "/zubehoer", bg: "linear-gradient(155deg,#4a4766 0%,#22203a 55%,#0c0b17 100%)" },
+  { key: "accessories", title: "nav.accessories", to: "/zubehoer", bg: "linear-gradient(155deg,var(--t-primary) 0%,var(--t-night-3) 55%,var(--t-night) 100%)" },
 ];
 
 export function CategoryTiles() {
@@ -37,7 +37,7 @@ export function CategoryTiles() {
                   <span className="block text-[17px] font-bold leading-tight tracking-tight lg:text-[18px]">{t(tile.title)}</span>
                   <span className="mt-1 block text-[12.5px] leading-snug text-white/80">{t(`tiles.${tile.key}`)}</span>
                 </span>
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-[#12122a] transition-transform group-hover:translate-x-0.5">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-night transition-transform group-hover:translate-x-0.5">
                   <LuArrowRight className="size-4" />
                 </span>
               </span>

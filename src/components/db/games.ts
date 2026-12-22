@@ -12,6 +12,20 @@ export const GAME_STYLE: Record<TcgGame, { bg: string; mark: string; markClass: 
   riftbound: { bg: "linear-gradient(150deg,#3fd1c4 0%,#1c5f7a 55%,#0a1b2e 100%)", mark: "RIFTBOUND", markClass: "font-bold tracking-[0.14em]" },
 };
 
+/**
+ * Selected game button (Single cards, Graded, Sealed rows): one solid colour from the game's own banner colours
+ * (approved exception: games keep their colours) + text that stays readable on it (all ≥ 6.5:1).
+ */
+export const GAME_SELECTED: Record<TcgGame, string> = {
+  pokemon: "bg-[#f3a514] border-[#f3a514] text-[#2a1700]",
+  onepiece: "bg-[#b3243a] border-[#b3243a] text-white",
+  magic: "bg-[#2a3394] border-[#2a3394] text-white",
+  yugioh: "bg-[#6b2fd6] border-[#6b2fd6] text-white",
+  riftbound: "bg-[#1c5f7a] border-[#1c5f7a] text-white",
+  lorcana: "bg-[#2f6f8f] border-[#2f6f8f] text-white",
+  digimon: "bg-[#2f6fd6] border-[#2f6fd6] text-white",
+};
+
 /** Short code customers see for a card language. Japanese is "JP" (the data keeps the ISO code "ja"). */
 export function langCode(code: string | null | undefined) {
   const c = String(code ?? "").trim().toLowerCase();

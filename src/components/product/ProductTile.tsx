@@ -23,7 +23,7 @@ function Badge({ product }: { product: Product }) {
     cls = "bg-tint text-tint-ink";
   } else if (product.is_new) {
     label = t("product.new");
-    cls = "bg-new text-white";
+    cls = "bg-special text-night"; // Orchid tag + Aubergine text (Sophie's guide: "Keep Orchid small", 5.9:1)
   }
   if (!label) return null;
   return <span className={cn("absolute left-3 top-3 z-10 rounded-[6px] px-2 py-1 text-[11.5px] font-bold leading-none", cls)}>{label}</span>;

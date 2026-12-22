@@ -6,24 +6,25 @@ import { ART } from "../../data/art";
 import { ButtonLink } from "../ui/Button";
 import { CardImage } from "../ui/CardImage";
 import { LogoMark } from "../layout/Logo";
-import { useQuery } from "../../data/useQuery";
-import { fetchHeroCards } from "../../data/catalog";
+import { useHeroCards } from "../../data/heroCards";
 import { Link } from "../../lib/router";
 
 type Card = { src: string; alt: string; to?: string };
 type Slide = { key: string; to: string; cards: Card[] };
 
-// Text comes from i18n (hero.*, hero.s2*, hero.s3*). Artwork is placeholder card art.
+// Text comes from i18n (hero.*, hero.s2*, hero.s3*). Slide 1 shows the featured cards (Admin → Featured cards,
+// empty slots automatic) – never placeholder art; slides 2 and 3 keep their fixed placeholder artwork.
 const SLIDES: Slide[] = [
-  { key: "", to: "/sealed", cards: [ART.mew, ART.charizard, ART.pikachu] },
+  { key: "", to: "/sealed", cards: [] },
   { key: "s2", to: "/einzelkarten", cards: [ART.blackLotus, ART.charizard, ART.theOneRing] },
   { key: "s3", to: "/events", cards: [ART.pikachu, ART.blackLotus, ART.mew] },
 ];
 
 /** The hero's placeholder scene: a soft dusk backdrop and a fan of three cards. */
-function Scene({ cards, active }: { cards: Card[]; active: boolean }) {
+function Scene({ cards, active }: { cards: Card[] | null; active: boolean }) {
   // 3 cards: left, middle (biggest), right · 2 cards: left + right · 1 card: middle.
-  const slots = cards.length >= 3 ? [0, 1, 2] : cards.length === 2 ? [0, 2] : [1];
+  const n = cards?.length ?? 0;
+  const slots = n >= 3 ? [0, 1, 2] : n === 2 ? [0, 2] : [1];
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
       {/* backdrop */}
@@ -33,14 +34,22 @@ function Scene({ cards, active }: { cards: Card[]; active: boolean }) {
 
       {/* card fan */}
       <div className="absolute right-[4%] top-1/2 hidden h-[78%] w-[46%] -translate-y-1/2 lg:block xl:right-[7%]">
-        {cards.slice(0, 3).map((c, k) => {
+        {/* still loading: three neutral card shapes in the same places (no wrong cards, no layout shift) */}
+        {cards === null && [0, 1, 2].map((i) => (
+          <div
+            key={i}
+            className={cn("absolute top-1/2 aspect-[63/88] h-[88%] rounded-[4.5%/3.2%] bg-surface/55 ring-1 ring-line", i === 0 && "left-[6%]", i === 1 && "left-1/2 z-10 h-full", i === 2 && "right-[6%]")}
+            style={{ transform: `translate(${i === 1 ? "-50%" : "0"}, -50%) rotate(${[-11, 4, 13][i]}deg)`, opacity: active ? 1 : 0 }}
+          />
+        ))}
+        {(cards ?? []).slice(0, 3).map((c, k) => {
           const i = slots[k];
-          const img = <CardImage src={c.src} alt={c.alt} eager className="size-full rounded-[inherit] bg-transparent" fit="cover" />;
+          const img = <CardImage src={c.src} alt={c.alt} label={c.alt} eager className="size-full rounded-[inherit] bg-transparent" fit="cover" />;
           return (
           <div
             key={k}
             className={cn(
-              "absolute top-1/2 aspect-[63/88] h-[88%] rounded-[4.5%/3.2%] shadow-[0_30px_60px_-12px_rgb(40_20_110/0.45)] transition-all duration-700 ease-out",
+              "absolute top-1/2 aspect-[63/88] h-[88%] rounded-[4.5%/3.2%] shadow-[0_30px_60px_-12px_rgb(42_15_46/0.45)] transition-all duration-700 ease-out",
               i === 0 && "left-[6%] z-0",
               i === 1 && "left-1/2 z-10 h-full",
               i === 2 && "right-[6%] z-0",
@@ -63,17 +72,15 @@ function Scene({ cards, active }: { cards: Card[]; active: boolean }) {
 
 export function Hero() {
   const { t } = useI18n();
-  // Slide 1: featured cards picked in admin – or our most expensive cards in stock (≥ €75, no bulk, no gold).
-  // Slides 2 and 3 keep their cards from other games.
-  const hero = useQuery("hero-cards", (db) => fetchHeroCards(db));
-  const picks = hero.status === "ok" ? hero.data : [];
-  const cardsOf = (n: number): Card[] => {
-    if (n !== 0 || !picks.length) return SLIDES[n].cards;
+  // Slide 1: featured cards (admin slots first, empty slots automatic). Until they are known: neutral shapes.
+  const hero = useHeroCards();
+  const cardsOf = (n: number): Card[] | null => {
+    if (n !== 0) return SLIDES[n].cards;
+    if (hero.status !== "ok") return hero.status === "loading" ? null : [];
     // first pick = the big card in the middle
-    const c = picks.map((p) => ({ src: p.src, alt: p.alt, to: p.to }));
+    const c = hero.cards.map((p) => ({ src: p.src, alt: p.alt, to: p.to }));
     return c.length >= 3 ? [c[1], c[0], c[2]] : c;
   };
-
 
   const [i, setI] = useState(0);
   const paused = useRef(false);

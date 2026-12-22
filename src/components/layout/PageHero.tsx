@@ -74,7 +74,7 @@ export function PageHero({
           {art.slice(0, 3).map((c, i) => (
             <span
               key={i}
-              className={artShape === "box" ? "absolute top-1/2 aspect-square h-[70%] rounded-[12px] bg-white/90 p-2 shadow-[0_24px_44px_-14px_rgb(40_20_110/0.35)] dark:bg-white/10" : "absolute top-1/2 aspect-[63/88] h-[86%] rounded-[4.5%/3.2%] shadow-[0_24px_44px_-14px_rgb(40_20_110/0.45)]"}
+              className={artShape === "box" ? "absolute top-1/2 aspect-square h-[70%] rounded-[12px] bg-white/90 p-2 shadow-[0_24px_44px_-14px_rgb(42_15_46/0.35)] dark:bg-white/10" : "absolute top-1/2 aspect-[63/88] h-[86%] rounded-[4.5%/3.2%] shadow-[0_24px_44px_-14px_rgb(42_15_46/0.45)]"}
               style={{
                 right: `${(artShape === "box" ? [52, 26, 0] : [46, 22, 0])[i] ?? 0}%`,
                 transform: `translateY(-50%) rotate(${(artShape === "box" ? [-4, 0, 4] : [-9, 3, 12])[i] ?? 0}deg)`,

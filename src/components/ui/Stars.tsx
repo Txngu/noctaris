@@ -8,7 +8,7 @@ export function Stars({ value, count, label }: { value: number; count?: number; 
         <span className="flex text-line">
           {Array.from({ length: 5 }, (_, i) => <LuStar key={i} className="size-[13px] fill-current" />)}
         </span>
-        <span className="absolute inset-0 flex overflow-hidden text-[#f5a524]" style={{ width: `${(value / 5) * 100}%` }}>
+        <span className="absolute inset-0 flex overflow-hidden text-accent" style={{ width: `${(value / 5) * 100}%` }}>
           {Array.from({ length: 5 }, (_, i) => <LuStar key={i} className="size-[13px] shrink-0 fill-current" />)}
         </span>
       </span>

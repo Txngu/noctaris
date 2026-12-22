@@ -4,8 +4,7 @@ import { useI18n } from "../../lib/i18n";
 import { navigate } from "../../lib/router";
 import { GAMES, NOT_SEALED, type Game } from "../../data/types";
 import { useQuery } from "../../data/useQuery";
-import { GameBadge } from "./GameBadge";
-import { cn } from "../../lib/cn";
+import { GameTab } from "./GameTab";
 
 /** Sealed products per game – counted for ALL games, so the numbers stay when a game tab is open. */
 async function sealedCounts(db: import("@supabase/supabase-js").SupabaseClient) {
@@ -23,23 +22,23 @@ export function GameTabs({ base, active }: { base: string; active: Game | null }
   const { t } = useI18n();
   const q = useQuery(`gametabs:${base}`, sealedCounts);
   const counts = q.status === "ok" ? q.data : undefined;
-  const games = GAMES.filter((g) => !counts || (counts.get(g) ?? 0) > 0 || active === g);
+  // Always all 5 games, also when one has no products yet (owner, 22 Dec 2026).
+  const games = GAMES;
   const total = counts ? [...counts.values()].reduce((a, b) => a + b, 0) : null;
   return (
     <div className="container-x relative z-10 -mt-5">
-      <div role="tablist" aria-label={t("list.game")} className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 pt-0.5">
+      <div role="tablist" aria-label={t("list.game")} className="no-scrollbar flex gap-2 overflow-x-auto pb-1 pt-0.5">
         {([null, ...games] as (Game | null)[]).map((g) => {
-          const on = active === g;
           const n = g ? counts?.get(g) : total;
           return (
-            <button key={g ?? "all"} role="tab" aria-selected={on} onClick={() => navigate(g ? `${base}?spiel=${g}` : base)}
-              className={cn("flex shrink-0 items-center gap-3 rounded-[12px] border px-3.5 py-2.5 text-left shadow-tile transition", on ? "border-brand bg-brand text-on-brand" : "border-line bg-surface hover:border-brand/40")}>
-              <GameBadge game={g} />
-              <span>
-                <span className="block text-[14px] font-bold leading-tight">{g ? t(`games.${g}`) : t("singles.all")}</span>
-                {n != null && <span className={cn("text-[12px]", on ? "opacity-80" : "text-muted")}>{t("list.productsCount", { n })}</span>}
-              </span>
-            </button>
+            <GameTab
+              key={g ?? "all"}
+              game={g}
+              on={active === g}
+              onClick={() => navigate(g ? `${base}?spiel=${g}` : base)}
+              label={g ? t(`games.${g}`) : t("singles.all")}
+              sub={n != null ? t("list.productsCount", { n }) : "\u00a0"}
+            />
           );
         })}
       </div>

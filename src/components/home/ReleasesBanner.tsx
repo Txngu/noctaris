@@ -22,7 +22,7 @@ function Showcase() {
             key={p.id}
             src={productImage(p)}
             alt={pick(p, "name", lang)}
-            className={cn("aspect-square w-1/3 max-w-[230px] bg-transparent drop-shadow-[0_18px_22px_rgb(18_18_42/0.25)]", i === 1 && "-mb-2")}
+            className={cn("aspect-square w-1/3 max-w-[230px] bg-transparent drop-shadow-[0_18px_22px_rgb(42_15_46/0.25)]", i === 1 && "-mb-2")}
           />
         ))}
       </div>
@@ -35,7 +35,7 @@ function Showcase() {
       {cards.map((c, i) => (
         <span
           key={i}
-          className="absolute bottom-[-12%] aspect-[63/88] h-[112%] rounded-[4.5%/3.2%] shadow-[0_24px_40px_-10px_rgb(40_20_110/0.4)]"
+          className="absolute bottom-[-12%] aspect-[63/88] h-[112%] rounded-[4.5%/3.2%] shadow-[0_24px_40px_-10px_rgb(42_15_46/0.4)]"
           style={{ right: `${8 + i * 22}%`, transform: `rotate(${[10, -2, -12][i]}deg)`, zIndex: i === 1 ? 2 : 1 }}
         >
           <CardImage src={c.src} alt="" className="size-full rounded-[inherit] bg-transparent" fit="cover" />
