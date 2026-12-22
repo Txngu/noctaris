@@ -1,6 +1,8 @@
 import { NotifyToggle } from "../components/NotifyToggle";
 import { useEffect, useState, type FormEvent } from "react";
 import { LuBookOpen, LuLibrary, LuLogOut, LuLoaderCircle, LuShieldAlert, LuHeart, LuEye, LuEyeOff, LuChevronRight, LuKeyRound, LuShoppingCart, LuTruck } from "react-icons/lu";
+import { AddressFields, Field, addressErrors, emptyAddress, type Address } from "../components/shop/AddressForm";
+import { SavedAddress } from "../components/account/SavedAddress";
 import { supabase } from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
 import { useAuth, type AuthCode } from "../lib/auth";
@@ -23,6 +25,12 @@ export function Account() {
   const [mode, setMode] = useState<Mode>("in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Sign-up only: password twice, name + address (the address names are the customer's name), billing same or own.
+  const [password2, setPassword2] = useState("");
+  const [ship, setShip] = useState<Address>(emptyAddress);
+  const [bill, setBill] = useState<Address>(emptyAddress);
+  const [sameBilling, setSameBilling] = useState(true);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   // Separate waiting times for "send reset link" and "resend confirmation" (Supabase also limits e-mails server-side).
@@ -54,6 +62,12 @@ export function Account() {
     if (busy) return;
     if (!validEmail) return setMsg({ kind: "error", text: t("auth.badEmail") });
     if (mode !== "forgot" && password.length < 8) return setMsg({ kind: "error", text: t("auth.short") });
+    if (mode === "up") {
+      const errs = { ...addressErrors(ship, "ship", t("cart.required")), ...(sameBilling ? {} : addressErrors(bill, "bill", t("cart.required"))) };
+      if (password2 !== password) errs.password2 = t("auth.mismatch");
+      setFieldErrors(errs);
+      if (Object.keys(errs).length) return setMsg({ kind: "error", text: errs.password2 && Object.keys(errs).length === 1 ? t("auth.mismatch") : t("auth.fillIn") });
+    }
     setBusy(true);
     setMsg(null);
     const mail = email.trim();
@@ -71,10 +85,19 @@ export function Account() {
       setPassword("");
       return;
     }
-    const r = await signUp(mail, password);
+    const clean = (a: Address) => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+    const r = await signUp(mail, password, {
+      first_name: ship.first_name.trim(),
+      last_name: ship.last_name.trim(),
+      full_name: `${ship.first_name} ${ship.last_name}`.trim(),
+      phone: ship.phone.trim(),
+      shipping_address: clean(ship),
+      billing_address: sameBilling ? null : clean(bill),
+    });
     setBusy(false);
     if (!r.ok) return setMsg({ kind: "error", text: errText(r.code, r.message) });
     setPassword("");
+    setPassword2("");
     if (r.session) return; // confirmation switched off in Supabase → already signed in
     setCool((c) => ({ ...c, confirm: 60 }));
     setMsg({ kind: "ok", text: t("auth.checkMail"), resend: true });
@@ -185,6 +208,7 @@ export function Account() {
                 <h2 id="acc-settings" className="text-[20px] font-extrabold tracking-tight">{t("account.settings")}</h2>
                 <div className="mt-3 space-y-3">
                   <NotifyToggle />
+                  <SavedAddress />
                   <div className="rounded-[10px] border border-line bg-surface p-3 text-[13.5px]">
                     <b className="flex items-center gap-1.5"><LuKeyRound aria-hidden="true" className="size-4 text-link" /> {t("account.passwordTitle")}</b>
                     <p className="mt-0.5 text-muted">{t("account.passwordText", { email: user.email ?? "" })}</p>
@@ -200,7 +224,7 @@ export function Account() {
           </div>
         ) : (
           /* Signed out: sign-in form + "why an account" as one block, centred on the page (owner, 22 Dec 2026). */
-          <div className="mx-auto grid w-full max-w-[440px] items-center gap-10 lg:max-w-[880px] lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] lg:gap-14">
+          <div className={cn("mx-auto grid w-full items-center gap-10", mode === "up" ? "max-w-[760px]" : "max-w-[440px] lg:max-w-[880px] lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] lg:gap-14")}>
           <form onSubmit={submit} noValidate className="w-full space-y-4 rounded-tile border border-line bg-surface p-6 shadow-tile">
             <h2 className="text-[18px] font-bold">{t(`auth.title_${mode}`)}</h2>
             {mode === "forgot" && <p className="text-[13.5px] leading-relaxed text-muted">{t("auth.forgotText")}</p>}
@@ -215,12 +239,40 @@ export function Account() {
                   <PasswordInput value={password} onChange={setPassword} autoComplete={mode === "in" ? "current-password" : "new-password"} />
                 </label>
                 {mode === "up" && <span className="mt-1 block text-[12.5px] text-faint">{t("auth.passwordHint")}</span>}
+                {mode === "up" && (
+                  <label className="mt-3 block">
+                    <span className="mb-1.5 block text-[13.5px] font-semibold">{t("auth.password2")}</span>
+                    <PasswordInput value={password2} onChange={(v) => { setPassword2(v); if (fieldErrors.password2) setFieldErrors(({ password2: _, ...rest }) => rest); }} autoComplete="new-password" />
+                    {fieldErrors.password2 && <span className="mt-1 block text-[12.5px] text-sale">{fieldErrors.password2}</span>}
+                  </label>
+                )}
                 {mode === "in" && (
                   <button type="button" onClick={() => switchMode("forgot")} className="mt-1.5 text-[13px] font-semibold text-link hover:underline">
                     {t("auth.forgot")}
                   </button>
                 )}
               </div>
+            )}
+            {mode === "up" && (
+              <fieldset className="space-y-3 border-t border-line pt-4">
+                <legend className="sr-only">{t("auth.addressTitle")}</legend>
+                <div>
+                  <p className="text-[15px] font-bold">{t("auth.addressTitle")}</p>
+                  <p className="text-[13px] text-muted">{t("auth.addressSub")}</p>
+                </div>
+                <AddressFields a={ship} set={setShip} errors={fieldErrors} prefix="ship" />
+                <Field label={t("cart.phone")} type="tel" value={ship.phone} onChange={(v) => setShip({ ...ship, phone: v })} autoComplete="tel" />
+                <label className="flex cursor-pointer items-center gap-2.5 pt-1 text-[14px]">
+                  <input type="checkbox" checked={sameBilling} onChange={(e) => setSameBilling(e.target.checked)} className="size-[18px] accent-brand" />
+                  {t("cart.billingSame")}
+                </label>
+                {!sameBilling && (
+                  <div className="border-t border-line pt-3">
+                    <p className="mb-3 text-[15px] font-bold">{t("auth.billingTitle")}</p>
+                    <AddressFields a={bill} set={setBill} errors={fieldErrors} prefix="bill" />
+                  </div>
+                )}
+              </fieldset>
             )}
             {msg && (
               <div role="status" className={cn("rounded-[8px] px-3 py-2 text-[13.5px] leading-relaxed", msg.kind === "error" ? "bg-sale/10 text-sale" : "bg-ok/10 text-ok")}>
@@ -249,7 +301,7 @@ export function Account() {
               )}
             </div>
           </form>
-            <div>
+            <div className={mode === "up" ? "hidden" : undefined}>
               <h2 className="text-[20px] font-extrabold tracking-tight">{t("account.whyTitle")}</h2>
               <ul className="mt-4 space-y-4">
                 {[

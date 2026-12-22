@@ -28,6 +28,7 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
       sealedTypes: true,
       gameTabs: "/sealed",
       catalog: true,
+      heroSection: "sealed",
     };
   }
   let m = matchPath("/spiel/:game/sealed", path);
@@ -44,6 +45,7 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
       sealedTypes: true,
       gameTabs: "/sealed",
       catalog: true,
+      heroSection: "sealed",
     };
   }
   m = matchPath("/spiel/:game", path);
@@ -99,6 +101,9 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
       art: g ? GAME_ART[g] : path === "/graded" ? GAME_ART.singles : GAME_ART.pokemon,
       legendary: path === "/graded",
       catalog: path === "/graded",
+      // Game banner with the section highlighted; graded cards belong to Single cards. Deals keep the plain banner.
+      heroSection: path === "/neuheiten" ? "new" : path === "/pre-orders" ? "preorders" : path === "/graded" ? "singles" : undefined,
+      gameTabs: path === "/neuheiten" || path === "/pre-orders" ? path : undefined,
     };
   }
   if (path === "/suche") {

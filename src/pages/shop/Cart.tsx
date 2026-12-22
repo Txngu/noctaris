@@ -19,12 +19,10 @@ import { StateNotice } from "../../components/ui/StateNotice";
 import { TrustRow } from "../../components/home/TrustRow";
 import { ButtonLink, button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
+import { ADDRESS_REQUIRED, AddressFields, Field, emptyAddress, toAddress, type Address } from "../../components/shop/AddressForm";
 
-const EU = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"];
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-type Address = { first_name: string; last_name: string; company: string; vat_id: string; street: string; extra: string; zip: string; city: string; country: string; phone: string };
-const emptyAddress = (): Address => ({ first_name: "", last_name: "", company: "", vat_id: "", street: "", extra: "", zip: "", city: "", country: "LU", phone: "" });
 const DRAFT_KEY = "noctaris-checkout";
 /** The pieces sent to the payment page (removed from the cart once the payment is confirmed). */
 const CHECKOUT_KEY = "noctaris-paying";
@@ -63,51 +61,6 @@ function Box({ icon, title, sub, side, children, className }: { icon: ReactNode;
   );
 }
 
-function Field({ label, value, onChange, error, required, type = "text", placeholder, autoComplete, className }: {
-  label: string; value: string; onChange: (v: string) => void; error?: string; required?: boolean; type?: string; placeholder?: string; autoComplete?: string; className?: string;
-}) {
-  return (
-    <label className={cn("block", className)}>
-      <span className="mb-1 block text-[13px] font-semibold">{label}{required && <span className="text-link"> *</span>}</span>
-      <input
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        aria-invalid={!!error}
-        className={cn("h-11 w-full rounded-[8px] border bg-surface px-3 text-[14px] outline-none transition focus:border-brand/60 focus:ring-4 focus:ring-brand/10", error ? "border-sale" : "border-line")}
-      />
-      {error && <span className="mt-1 block text-[12px] text-sale">{error}</span>}
-    </label>
-  );
-}
-
-function AddressFields({ a, set, errors, prefix }: { a: Address; set: (a: Address) => void; errors: Record<string, string>; prefix: string }) {
-  const { t, lang } = useI18n();
-  const names = useMemo(() => new Intl.DisplayNames([lang], { type: "region" }), [lang]);
-  const f = (k: keyof Address) => (v: string) => set({ ...a, [k]: v });
-  const e = (k: string) => errors[`${prefix}.${k}`];
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <Field label={t("cart.firstName")} required value={a.first_name} onChange={f("first_name")} error={e("first_name")} autoComplete="given-name" />
-      <Field label={t("cart.lastName")} required value={a.last_name} onChange={f("last_name")} error={e("last_name")} autoComplete="family-name" />
-      <Field label={t("cart.street")} required value={a.street} onChange={f("street")} error={e("street")} autoComplete="address-line1" />
-      <Field label={t("cart.extra")} value={a.extra} onChange={f("extra")} placeholder={t("cart.extraPh")} autoComplete="address-line2" />
-      <div className="grid grid-cols-[110px_1fr] gap-3">
-        <Field label={t("cart.zip")} required value={a.zip} onChange={f("zip")} error={e("zip")} autoComplete="postal-code" />
-        <Field label={t("cart.city")} required value={a.city} onChange={f("city")} error={e("city")} autoComplete="address-level2" />
-      </div>
-      <label className="block">
-        <span className="mb-1 block text-[13px] font-semibold">{t("cart.country")}<span className="text-link"> *</span></span>
-        <select value={a.country} onChange={(ev) => set({ ...a, country: ev.target.value })} autoComplete="country" className="h-11 w-full rounded-[8px] border border-line bg-surface px-3 text-[14px] outline-none focus:border-brand/60">
-          {EU.map((c) => ({ c, n: names.of(c) ?? c })).sort((x, y) => x.n.localeCompare(y.n, lang)).map(({ c, n }) => <option key={c} value={c}>{n}</option>)}
-        </select>
-      </label>
-    </div>
-  );
-}
-
 export function Cart() {
   const { t, lang } = useI18n();
   const { cart, setQty, removeFromCart, clearCart, cartNotices, dismissCartNotices, addCartNotices } = useStore();
@@ -138,6 +91,27 @@ export function Cart() {
   useEffect(() => {
     if (user?.email && !email) setEmail(user.email);
   }, [user, email]);
+  // Signed in: fill the address from the account (shop38.sql) – only fields that are still empty, never over what was typed.
+  useEffect(() => {
+    if (!user || !supabase) return;
+    let alive = true;
+    void supabase.from("profiles").select("first_name,last_name,phone,shipping_address,billing_address").eq("id", user.id).maybeSingle().then(({ data, error }) => {
+      if (!alive || error || !data) return; // before shop38.sql the columns don't exist → the form simply stays empty
+      const d = data as { first_name: string | null; last_name: string | null; phone: string | null; shipping_address: unknown; billing_address: unknown };
+      const fill = (cur: Address, saved: Address) => Object.fromEntries(Object.entries(cur).map(([k, v]) => [k, (v as string).trim() ? v : (saved as Record<string, string>)[k] ?? v])) as Address;
+      const savedShip = toAddress(d.shipping_address);
+      if (!savedShip.first_name) savedShip.first_name = d.first_name ?? "";
+      if (!savedShip.last_name) savedShip.last_name = d.last_name ?? "";
+      if (!savedShip.phone) savedShip.phone = d.phone ?? "";
+      setShip((cur) => (ADDRESS_REQUIRED.some((k) => cur[k].trim()) ? cur : fill(cur, savedShip)));
+      if (d.billing_address) {
+        setBill((cur) => (ADDRESS_REQUIRED.some((k) => cur[k].trim()) ? cur : fill(cur, toAddress(d.billing_address))));
+        if (!draft.ship) setSameBilling(false);
+      }
+    });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
   useEffect(() => {
     try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ email, ship, bill, sameBilling, asCompany, rateCode })); } catch { /* ignore */ }
   }, [email, ship, bill, sameBilling, asCompany, rateCode]);

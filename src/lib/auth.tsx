@@ -43,7 +43,8 @@ type Auth = {
   notice: LinkNotice;
   clearNotice: () => void;
   signIn: (email: string, password: string) => Promise<AuthResult>;
-  signUp: (email: string, password: string) => Promise<AuthResult>;
+  /** `profile` = name, phone and addresses from the sign-up form (saved into the profile by the database, shop38.sql). */
+  signUp: (email: string, password: string, profile?: Record<string, unknown>) => Promise<AuthResult>;
   resendConfirmation: (email: string) => Promise<AuthResult>;
   requestReset: (email: string) => Promise<AuthResult>;
   setNewPassword: (password: string) => Promise<AuthResult>;
@@ -167,12 +168,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       return mapError(error);
     },
-    signUp: async (email, password) => {
+    signUp: async (email, password, profile) => {
       if (!supabase) return { ok: false, code: "offline" };
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: `${base()}?auth=signup` },
+        options: { emailRedirectTo: `${base()}?auth=signup`, data: profile },
       });
       if (error) return mapError(error);
       // With confirmation switched off Supabase signs in right away; otherwise there is no session yet.

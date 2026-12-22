@@ -10,7 +10,8 @@ import { availability, graderOf, gradeOf, type Product } from "../../data/types"
 import { langLabel } from "../../components/db/games";
 import { SinglesTabs } from "../../components/shop/SinglesTabs";
 import { makeMatcher, usePokedex } from "../../data/pokedex";
-import { GameHero } from "../../components/shop/GameHero";
+import { GameHero, type HeroSection } from "../../components/shop/GameHero";
+import { StickyPanel } from "../../components/shop/StickyPanel";
 import type { TcgGame } from "../../data/catalog";
 import { PageHero } from "../../components/layout/PageHero";
 import { ProductTile, ProductTileSkeleton } from "../../components/product/ProductTile";
@@ -38,6 +39,8 @@ export type ListingConfig = {
   initialKinds?: string[];
   /** Game landing page: the game's own hero instead of the standard banner. */
   heroGame?: TcgGame;
+  /** Section page: the game banner with this section highlighted (owner, 22 Dec 2026). */
+  heroSection?: HeroSection;
   /** Sealed pages: chips for each product type, and the heading follows the chosen type. */
   sealedTypes?: boolean;
   /** Same chips for another set of product types (e.g. the Accessories page), in this order. */
@@ -288,6 +291,8 @@ export function Listing({ config }: { config: ListingConfig }) {
     <div>
       {config.heroGame ? (
         <GameHero game={config.heroGame} productCount={q.status === "ok" ? all.length : undefined} />
+      ) : config.heroSection ? (
+        <GameHero game={config.scope.game && config.scope.game !== "accessories" ? (config.scope.game as TcgGame) : null} active={config.heroSection} />
       ) : (
         <PageHero
           crumbs={chips && kinds.length === 1 ? [...config.crumbs, { label: kindPlural(kinds[0]) }] : config.crumbs}
@@ -303,7 +308,7 @@ export function Listing({ config }: { config: ListingConfig }) {
       {config.gameTabs && <GameTabs base={config.gameTabs} active={(config.scope.game as Game | undefined) ?? null} />}
 
       <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr] lg:py-8">
-        <aside className="hidden self-start rounded-tile border border-line bg-surface p-5 shadow-tile lg:sticky lg:top-[130px] lg:max-h-[calc(100vh-150px)] lg:overflow-y-auto lg:overscroll-contain lg:block">{panel}</aside>
+        <StickyPanel className="hidden lg:block">{panel}</StickyPanel>
 
         <div className="min-w-0">
           {chips && sealedKinds.length > 0 && (
