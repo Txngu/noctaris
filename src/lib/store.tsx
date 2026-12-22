@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "./auth";
 import { supabase } from "./supabase";
+import { applyDiff } from "../shared/cartMerge.mjs";
 
 /**
  * Guests: cart and wishlist live in localStorage (kept between visits).
@@ -51,18 +52,23 @@ function save(key: string, value: unknown) {
   }
 }
 
-/** Bring the account cart from `before` to `after` (only the lines that changed). */
-async function writeCart(userId: string, before: CartLine[], after: CartLine[]) {
-  if (!supabase) return;
+/** Bring the account cart from `before` to `after` (only the lines that changed). Returns false if the database refused. */
+async function writeCart(userId: string, before: CartLine[], after: CartLine[]): Promise<boolean> {
+  if (!supabase) return false;
   const gone = before.filter((b) => !after.some((a) => a.productId === b.productId)).map((b) => b.productId);
   const changed = after.filter((a) => before.find((b) => b.productId === a.productId)?.qty !== a.qty);
-  if (gone.length) await supabase.from("cart_items").delete().eq("user_id", userId).in("product_id", gone);
+  if (gone.length) {
+    const { error } = await supabase.from("cart_items").delete().eq("user_id", userId).in("product_id", gone);
+    if (error) return false;
+  }
   if (changed.length) {
-    await supabase.from("cart_items").upsert(
+    const { error } = await supabase.from("cart_items").upsert(
       changed.map((l) => ({ user_id: userId, product_id: l.productId, qty: Math.min(999, l.qty), updated_at: new Date().toISOString() })),
       { onConflict: "user_id,product_id" },
     );
+    if (error) return false;
   }
+  return true;
 }
 
 /** Only sensible lines: one per product, whole numbers 1–999 (a broken or edited localStorage can't break the cart). */
@@ -95,78 +101,122 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const on = (e: StorageEvent) => {
       if (e.key !== "noctaris-cart" || e.newValue == null) return;
-      try { const next = cleanLines(JSON.parse(e.newValue)); setCart((c) => (sameCart(c, next) ? c : next)); } catch { /* ignore */ }
+      try { const next = cleanLines(JSON.parse(e.newValue)); setCart((c) => (sameCart(c, next) ? c : next)); } catch { /* ignore */ } // saved again here too (harmless: same target)
     };
     window.addEventListener("storage", on);
     return () => window.removeEventListener("storage", on);
   }, []);
 
   // ─── Account cart ───────────────────────────────────────────
+  // Signed in, the account cart (cart_items) is the truth and this browser keeps a copy.
+  // Rules that stop removed items from coming back (bug 19 Dec 2026):
+  //  • every sync step runs one after the other (queue) – a slow reload can't overwrite a newer change;
+  //  • a change made in this browser that is not yet in the account ("dirty") always wins over the account copy;
+  //  • a write only counts as saved when the database confirmed it, otherwise it is tried again.
   const [cartNotices, setCartNotices] = useState<CartNotice[]>([]);
-  const synced = useRef<CartLine[] | null>(null); // last state known to be in the account (null = not loaded)
+  const synced = useRef<CartLine[] | null>(null); // last state confirmed in the account (null = not loaded)
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
+  const dirty = useRef(false); // local change not yet confirmed by the account
+  const ver = useRef(0); // counts the customer's own cart changes
+  const initialCart = useRef(cart); // the browser copy at page load (base for changes made before the account loaded)
+  const fromServer = useRef(false); // the next cart change came from the account, not from the customer
+  const mounted = useRef(false);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueue = (job: () => Promise<void>) => { queue.current = queue.current.then(job, job); };
   const lastUser = useRef<string | null>(null);
+  const userId = user?.id ?? null;
+
+  const push = async (uid: string) => {
+    if (!synced.current || !dirty.current) return;
+    const target = cartRef.current;
+    if (await writeCart(uid, synced.current, target)) {
+      synced.current = target;
+      if (cartRef.current === target) dirty.current = false;
+    }
+  };
+
   useEffect(() => {
     if (!supabase) return;
     // Signed out after being signed in → the cart stays in the account, not on this browser.
-    if (!user) {
-      if (lastUser.current) setCart([]);
+    if (!userId) {
+      if (lastUser.current) { fromServer.current = true; setCart([]); }
       lastUser.current = null;
       synced.current = null;
+      dirty.current = false;
       return;
     }
-    lastUser.current = user.id;
+    lastUser.current = userId;
     let alive = true;
     const loadAndMerge = async () => {
+      const startCart = cartRef.current;
+      const startVer = ver.current;
       const { data, error } = await supabase!.from("cart_items").select("product_id,qty");
       if (error || !alive) return;
       const server = (data ?? []).map((r: { product_id: string; qty: number }) => ({ productId: r.product_id, qty: r.qty }));
-      // The account cart is the truth. Only a GUEST cart (filled before logging in) is added to it, once.
-      // A local copy of this account's cart is not merged: items bought (or removed on another device) stay gone.
       const owner = load<string | null>(OWNER, null);
-      const local = owner === "guest" || owner == null ? cleanLines(load("noctaris-cart", [])) : [];
-      const merged = new Map<string, number>();
-      for (const l of [...server, ...local]) merged.set(l.productId, Math.max(merged.get(l.productId) ?? 0, l.qty));
+      const guest = owner === "guest" || owner == null;
+      let merged: CartLine[];
+      if (guest) {
+        // A GUEST cart (filled before logging in) is added to the account cart once (larger quantity wins).
+        const m = new Map<string, number>(server.map((l): [string, number] => [l.productId, l.qty]));
+        for (const l of cleanLines(startCart)) m.set(l.productId, Math.max(m.get(l.productId) ?? 0, l.qty));
+        merged = [...m].map(([productId, qty]) => ({ productId, qty }));
+      } else if (dirty.current) {
+        // Changes made here and not yet saved: apply exactly those changes to the fresh account cart
+        // (a removed item stays removed, items added on another device stay too).
+        merged = applyDiff(server, synced.current ?? initialCart.current, startCart);
+      } else {
+        merged = server; // the account cart is the truth
+      }
       // Check against current stock/status.
-      const ids = [...merged.keys()];
+      const ids = merged.map((l) => l.productId);
       const notices: CartNotice[] = [];
       if (ids.length) {
         const { data: prods } = await supabase!.from("products").select("id,stock,status").in("id", ids);
-        const byId = new Map((prods ?? []).map((p: { id: string; stock: number; status: string }) => [p.id, p]));
-        for (const id of ids) {
-          const p = byId.get(id);
-          const want = merged.get(id)!;
+        type P = { id: string; stock: number; status: string };
+        const byId = new Map<string, P>(((prods ?? []) as P[]).map((p): [string, P] => [p.id, p]));
+        merged = merged.flatMap((l): CartLine[] => {
+          const p = byId.get(l.productId);
           if (!p || p.status === "draft" || p.status === "coming_soon" || (p.status === "active" && p.stock <= 0)) {
-            merged.delete(id);
-            notices.push({ productId: id, kind: "removed" });
-          } else if (p.status === "active" && want > p.stock) {
-            merged.set(id, p.stock);
-            notices.push({ productId: id, kind: "reduced", qty: p.stock });
+            notices.push({ productId: l.productId, kind: "removed" });
+            return [];
           }
-        }
+          if (p.status === "active" && l.qty > p.stock) {
+            notices.push({ productId: l.productId, kind: "reduced", qty: p.stock });
+            return [{ ...l, qty: p.stock }];
+          }
+          return [l];
+        });
       }
-      const next = [...merged].map(([productId, qty]) => ({ productId, qty }));
       if (!alive) return;
-      await writeCart(user.id, server, next);
-      if (!alive) return;
-      save(OWNER, user.id); // from now on this browser holds a copy of the account cart
-      synced.current = next;
-      setCart((c) => (sameCart(c, next) ? c : next));
+      if (!(await writeCart(userId, server, merged)) || !alive) return;
+      save(OWNER, userId); // from now on this browser holds a copy of the account cart
+      synced.current = merged;
+      // The customer changed the cart while this was running: keep those changes on top.
+      const final = ver.current !== startVer ? applyDiff(merged, startCart, cartRef.current) : merged;
+      dirty.current = !sameCart(final, merged);
+      if (!sameCart(cartRef.current, final)) { fromServer.current = true; setCart(final); }
+      if (dirty.current) enqueue(() => push(userId));
       if (notices.length) setCartNotices(notices);
     };
-    loadAndMerge();
-    // Another device may have changed the cart: reload when the tab gets focus again.
-    const onFocus = () => synced.current && loadAndMerge();
+    enqueue(loadAndMerge);
+    // Another device may have changed the cart: reload when the tab gets focus again (after pending saves).
+    const onFocus = () => { if (synced.current) enqueue(loadAndMerge); };
     window.addEventListener("focus", onFocus);
     return () => { alive = false; window.removeEventListener("focus", onFocus); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+  }, [userId]);
 
-  // Every change while signed in is saved to the account.
+  // Every change made by the customer while signed in is saved to the account (queued, retried until confirmed).
   useEffect(() => {
-    if (!user || !supabase || !synced.current) return;
-    const before = synced.current;
-    synced.current = cart;
-    writeCart(user.id, before, cart).catch(() => undefined);
+    if (!mounted.current) { mounted.current = true; return; }
+    if (fromServer.current) { fromServer.current = false; return; }
+    ver.current += 1;
+    dirty.current = true;
+    if (!userId || !supabase || !synced.current) return; // saved by loadAndMerge as soon as the account cart is loaded
+    const uid = userId;
+    enqueue(() => push(uid));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cart]);
   useEffect(() => {

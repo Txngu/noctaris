@@ -800,7 +800,7 @@ function PageSide(p: {
 
 /** Small square badge like on real binder apps: H = holo, R = reverse holo, 1st = first edition, W = stamped promo. */
 const VARIANT_BADGE: Record<Exclude<Variant, "normal">, { short: string; cls: string }> = {
-  holo: { short: "H", cls: "bg-special text-white" },
+  holo: { short: "H", cls: "bg-special text-night" },
   reverse: { short: "R", cls: "bg-brand text-on-brand" },
   firstEdition: { short: "1st", cls: "bg-legendary text-on-accent" },
   wPromo: { short: "W", cls: "bg-night-3 text-night-ink" },

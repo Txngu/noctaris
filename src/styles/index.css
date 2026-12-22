@@ -6,7 +6,7 @@
 /* ───────────── Design tokens ─────────────
    All colours come from the active palette (public/themes/active-theme.json → --t-* variables,
    light values on :root, dark values on .dark). The values below are only the built-in fallback
-   (Holo Vault) until the palette file has loaded. Components use these names – never raw hex values. */
+   (Noctaris brand colours, designer Sophie, Dec 2026) until the palette file has loaded. Components use these names – never raw hex values. */
 @theme static {
   --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
 
@@ -66,72 +66,72 @@
   --breakpoint-xs: 26rem;
 }
 
-/* Built-in fallback palette: Holo Vault (replaced at runtime by the active palette file). */
+/* Built-in fallback palette: Noctaris brand (replaced at runtime by the active palette file). */
 :root {
-  --t-primary: #572E9E;
-  --t-primary-light: #E7DFFF;
-  --t-primary-dark: #1C0F34;
-  --t-background: #F8F5FF;
+  --t-primary: #6B2D73;
+  --t-primary-light: #F6ECF4;
+  --t-primary-dark: #2A0F2E;
+  --t-background: #F6ECF4;
   --t-surface: #FFFFFF;
-  --t-surface-secondary: #F1ECFD;
-  --t-text-primary: #1C0F34;
-  --t-text-secondary: #584D6E;
-  --t-border: #E5DDF5;
-  --t-accent: #F48424;
-  --t-accent-hover: #DD6F12;
-  --t-success: #15803D;
-  --t-warning: #B45309;
-  --t-danger: #C62828;
-  --t-muted: #8C83A3;
-  --t-special-rarity: #7B3FE4;
+  --t-surface-secondary: #FBF6FA;
+  --t-text-primary: #2A0F2E;
+  --t-text-secondary: #5E4463;
+  --t-border: #E8D7E4;
+  --t-accent: #FF8A1F;
+  --t-accent-hover: #F07A0C;
+  --t-success: #2F7D4F;
+  --t-warning: #A2600F;
+  --t-danger: #B83A3A;
+  --t-muted: #806A84;
+  --t-special-rarity: #C77DBA;
   --t-legendary-highlight: #FF8A1F;
-  --t-link: #572E9E;
-  --t-tint: #E7DFFF;
-  --t-tint-text: #4A2689;
-  --t-on-primary: #FFFFFF;
-  --t-on-accent: #1C0F34;
-  --t-topbar: #572E9E;
-  --t-night: #1C0F34;
-  --t-night-2: #271548;
-  --t-night-3: #331C5C;
-  --t-night-text: #E7DFFF;
+  --t-link: #6B2D73;
+  --t-tint: #F6ECF4;
+  --t-tint-text: #6B2D73;
+  --t-on-primary: #F6ECF4;
+  --t-on-accent: #2A0F2E;
+  --t-topbar: #6B2D73;
+  --t-night: #2A0F2E;
+  --t-night-2: #38163D;
+  --t-night-3: #4A1F51;
+  --t-night-text: #F6ECF4;
   --pal-midnight: #1E1033;
   --pal-royal-violet: #5B2A9E;
   --pal-holo-violet: #9D5CFF;
   --pal-lavender-mist: #E9DFFF;
   --pal-legendary-orange: #FF8A1F;
-  --t-foil: linear-gradient(120deg, #1E1033 0%, #5B2A9E 33%, #9D5CFF 67%, #E9DFFF 100%);
+  --t-foil: linear-gradient(120deg, #2A0F2E 0%, #6B2D73 33%, #C77DBA 67%, #F6ECF4 100%);
   color-scheme: light;
 }
 
 .dark {
-  --t-primary: #572E9E;
-  --t-primary-light: #E7DFFF;
-  --t-primary-dark: #1C0F34;
-  --t-background: #120A22;
-  --t-surface: #1C0F34;
-  --t-surface-secondary: #251446;
-  --t-text-primary: #F3EEFF;
-  --t-text-secondary: #C3B6E3;
-  --t-border: #341E5E;
-  --t-accent: #F48424;
-  --t-accent-hover: #FF9A44;
-  --t-success: #4ADE80;
-  --t-warning: #FBBF24;
-  --t-danger: #F87171;
-  --t-muted: #8D80AD;
-  --t-special-rarity: #9D5CFF;
+  --t-primary: #6B2D73;
+  --t-primary-light: #F6ECF4;
+  --t-primary-dark: #2A0F2E;
+  --t-background: #1E0A21;
+  --t-surface: #2A0F2E;
+  --t-surface-secondary: #38163D;
+  --t-text-primary: #F6ECF4;
+  --t-text-secondary: #D6C0D3;
+  --t-border: #4F2756;
+  --t-accent: #FF8A1F;
+  --t-accent-hover: #FF9C42;
+  --t-success: #6FCF97;
+  --t-warning: #F2C14E;
+  --t-danger: #F08080;
+  --t-muted: #A38BA6;
+  --t-special-rarity: #C77DBA;
   --t-legendary-highlight: #FF8A1F;
-  --t-link: #B795FF;
-  --t-tint: #2C1854;
-  --t-tint-text: #D9C8FF;
-  --t-on-primary: #FFFFFF;
-  --t-on-accent: #1C0F34;
-  --t-topbar: #1E1033;
-  --t-night: #0D0619;
-  --t-night-2: #1C0F34;
-  --t-night-3: #2A1650;
-  --t-night-text: #E7DFFF;
+  --t-link: #C77DBA;
+  --t-tint: #4A1F51;
+  --t-tint-text: #F6ECF4;
+  --t-on-primary: #F6ECF4;
+  --t-on-accent: #2A0F2E;
+  --t-topbar: #2A0F2E;
+  --t-night: #1E0A21;
+  --t-night-2: #2A0F2E;
+  --t-night-3: #4A1F51;
+  --t-night-text: #F6ECF4;
   color-scheme: dark;
 }
 
@@ -176,21 +176,18 @@
   }
   .on-night .fill-brand { fill: var(--color-link); }
 
-  /* "New" in the menu: plain text; on hover it turns orange with a soft glow (owner, 7 Dec 2026). */
-  .nav-new { transition: color .2s ease, text-shadow .2s ease; }
-  a:hover > .nav-new, a:focus-visible > .nav-new { color: var(--t-accent); text-shadow: 0 0 14px color-mix(in srgb, var(--t-accent) 55%, transparent); }
+  /* "New" in the menu: plain text; on hover an orange dot appears (owner 7 Dec 2026; designer Dec 2026:
+     orange text on light backgrounds is hard to read, so orange is a shape here, not the text colour). */
+  .nav-new { position: relative; transition: color .2s ease; }
+  .nav-new::after { content: ""; position: absolute; top: -3px; right: -9px; width: 6px; height: 6px; border-radius: 9999px; background: var(--t-accent); opacity: 0; transform: scale(.4); transition: opacity .2s ease, transform .2s ease; }
+  a:hover > .nav-new, a:focus-visible > .nav-new { color: var(--color-link); }
+  a:hover > .nav-new::after, a:focus-visible > .nav-new::after { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .nav-new, .nav-new::after { transition: none; } }
 
-  /* Orange "legendary" area (Graded Cards): brand colour becomes the accent inside it. */
-  .legendary-scope {
-    --color-brand: var(--t-accent);
-    --color-brand-hover: var(--t-accent-hover);
-    --color-brand-press: color-mix(in srgb, var(--t-accent) 80%, black);
-    --color-on-brand: var(--t-on-accent);
-    --color-link: color-mix(in srgb, var(--t-accent) 74%, var(--t-text-primary));
-    --color-tint: color-mix(in srgb, var(--t-accent) 16%, var(--t-surface));
-    --color-tint-ink: color-mix(in srgb, var(--t-accent) 55%, var(--t-text-primary));
-    --shadow-brand: 0 6px 18px color-mix(in srgb, var(--t-accent) 32%, transparent);
-  }
+  /* Graded Cards: same plum look as Singles. Orange only for buy buttons, sale and rare labels
+     (designer brand guide, Dec 2026: "Save orange for one thing", orange text on light is hard to read).
+     The class stays as a hook for small graded-only details. */
+  .legendary-scope { }
   .hero-glow { background: radial-gradient(90% 120% at 78% 40%, var(--t-tint) 0%, var(--t-surface-secondary) 40%, var(--t-background) 100%); }
   .foil-text { background-image: var(--t-foil); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .foil-edge { position: relative; }
