@@ -2,15 +2,15 @@ import type { Game } from "../../data/types";
 import { GameTabs } from "../../components/shop/GameTabs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuArrowRight, LuSlidersHorizontal, LuX, LuFilter, LuSearch, LuLayoutGrid, LuList } from "react-icons/lu";
-import { SingleTile, SingleRow } from "../../components/shop/SingleCard";
+import { SingleTile, SinglesTable } from "../../components/shop/SingleCard";
 import { useI18n, pick } from "../../lib/i18n";
 import { useQuery } from "../../data/useQuery";
 import { fetchScope, scopeKey, type Scope } from "../../data/shop";
 import { availability, graderOf, gradeOf, type Product } from "../../data/types";
 import { langLabel } from "../../components/db/games";
-import { SinglesTabs } from "../../components/shop/SinglesTabs";
+import { CatalogHeader } from "../../components/shop/CatalogHeader";
 import { makeMatcher, usePokedex } from "../../data/pokedex";
-import { GameHero, type HeroSection } from "../../components/shop/GameHero";
+import { GameHero } from "../../components/shop/GameHero";
 import { StickyPanel } from "../../components/shop/StickyPanel";
 import type { TcgGame } from "../../data/catalog";
 import { PageHero } from "../../components/layout/PageHero";
@@ -39,8 +39,8 @@ export type ListingConfig = {
   initialKinds?: string[];
   /** Game landing page: the game's own hero instead of the standard banner. */
   heroGame?: TcgGame;
-  /** Section page: the game banner with this section highlighted (owner, 22 Dec 2026). */
-  heroSection?: HeroSection;
+  /** Catalogue page: compact header + game row instead of a banner (owner, 22 Dec 2026). */
+  catalogHeader?: { section: string; to: string };
   /** Sealed pages: chips for each product type, and the heading follows the chosen type. */
   sealedTypes?: boolean;
   /** Same chips for another set of product types (e.g. the Accessories page), in this order. */
@@ -291,8 +291,8 @@ export function Listing({ config }: { config: ListingConfig }) {
     <div>
       {config.heroGame ? (
         <GameHero game={config.heroGame} productCount={q.status === "ok" ? all.length : undefined} />
-      ) : config.heroSection ? (
-        <GameHero game={config.scope.game && config.scope.game !== "accessories" ? (config.scope.game as TcgGame) : null} active={config.heroSection} />
+      ) : config.catalogHeader ? (
+        <CatalogHeader game={config.scope.game && config.scope.game !== "accessories" ? config.scope.game : null} section={config.catalogHeader.section} sectionTo={config.catalogHeader.to} />
       ) : (
         <PageHero
           crumbs={chips && kinds.length === 1 ? [...config.crumbs, { label: kindPlural(kinds[0]) }] : config.crumbs}
@@ -304,7 +304,6 @@ export function Listing({ config }: { config: ListingConfig }) {
           catalog={config.catalog ? { game: config.scope.game && config.scope.game !== "accessories" ? config.scope.game : null } : undefined}
         />
       )}
-      {config.legendary && <SinglesTabs active="graded" />}
       {config.gameTabs && <GameTabs base={config.gameTabs} active={(config.scope.game as Game | undefined) ?? null} />}
 
       <div className="container-x grid gap-6 py-6 lg:grid-cols-[260px_1fr] lg:py-8">
@@ -403,9 +402,9 @@ export function Listing({ config }: { config: ListingConfig }) {
             {shown.length > 0 && (
               <>
                 {cardLook ? (view === "grid" ? (
-                  <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">{shown.map((p) => <li key={p.id} className="flex"><SingleTile p={p} /></li>)}</ul>
+                  <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{shown.map((p) => <li key={p.id} className="flex"><SingleTile p={p} /></li>)}</ul>
                 ) : (
-                  <ul className="space-y-2">{shown.map((p) => <li key={p.id}><SingleRow p={p} /></li>)}</ul>
+                  <SinglesTable items={shown} />
                 )) : (
                 <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
                   {shown.map((p) => <li key={p.id} className="flex"><ProductTile product={p} className="w-full" /></li>)}
