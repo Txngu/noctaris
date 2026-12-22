@@ -199,8 +199,9 @@ export function Account() {
             </aside>
           </div>
         ) : (
-          <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,440px)_1fr] lg:gap-16">
-          <form onSubmit={submit} noValidate className="space-y-4 rounded-tile border border-line bg-surface p-6 shadow-tile">
+          /* Signed out: sign-in form + "why an account" as one block, centred on the page (owner, 22 Dec 2026). */
+          <div className="mx-auto grid w-full max-w-[440px] items-center gap-10 lg:max-w-[880px] lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] lg:gap-14">
+          <form onSubmit={submit} noValidate className="w-full space-y-4 rounded-tile border border-line bg-surface p-6 shadow-tile">
             <h2 className="text-[18px] font-bold">{t(`auth.title_${mode}`)}</h2>
             {mode === "forgot" && <p className="text-[13.5px] leading-relaxed text-muted">{t("auth.forgotText")}</p>}
             <label className="block">
@@ -248,7 +249,7 @@ export function Account() {
               )}
             </div>
           </form>
-            <div className="lg:pt-6">
+            <div>
               <h2 className="text-[20px] font-extrabold tracking-tight">{t("account.whyTitle")}</h2>
               <ul className="mt-4 space-y-4">
                 {[

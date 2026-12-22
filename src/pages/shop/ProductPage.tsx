@@ -1,4 +1,4 @@
-import { mainOf, thumbOf } from "../../lib/productImages";
+import { mainOf, ownThumbOf } from "../../lib/productImages";
 import { SINGLES_RETURN_KEY } from "./Singles";
 import { BackButton } from "../../components/ui/BackButton";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -357,7 +357,7 @@ export function ProductPage({ slug }: { slug: string }) {
   const cardSmall = p.card_image ?? card?.card.image_small ?? card?.card.image_large ?? null;
   const cardLarge = p.card_image_large ?? card?.card.image_large ?? null;
   // Own photos: the small picture shows at once, the main picture replaces it when loaded.
-  const ownThumbs = p.images.map((u) => thumbOf(u) ?? u);
+  const ownThumbs = p.images.map((u) => ownThumbOf(u) ?? u); // gallery strip: each photo's own small picture (not the chosen product thumbnail)
   const galleryImages = isCard && cardSmall ? [cardSmall, ...ownThumbs] : ownThumbs;
   const offset = isCard && cardSmall ? 1 : 0;
   const galleryHi: Record<number, string | null> = Object.fromEntries(p.images.map((u, n) => [n + offset, mainOf(u)]));

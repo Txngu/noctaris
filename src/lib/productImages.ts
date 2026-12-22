@@ -6,6 +6,11 @@
  *   https://…/product-images/p/2026-12-14/abc.webp#thumb=p/2026-12-14/abc.thumb.webp
  * Browsers ignore the fragment when loading the main picture, so old pages and other code keep working,
  * and no database change is needed. Photos without "#thumb=" simply use the main picture everywhere.
+ *
+ * Chosen product thumbnail (owner, 22 Dec 2026): the FIRST photo may carry "&show=…" – the picture the shop uses
+ * as the product's thumbnail (lists, search, cart, hover preview) instead of the main photo's own thumbnail,
+ * e.g. the thumbnail of photo 2 or a separately uploaded picture. The photo's own "#thumb=" stays untouched,
+ * so "back to the main picture's thumbnail" is always possible.
  */
 import { supabase } from "./supabase";
 
@@ -19,10 +24,33 @@ export const mainOf = (url: string | null | undefined) => (url ? url.split("#")[
 /** URL of the small picture; the main one when the photo has no thumbnail. */
 export function thumbOf(url: string | null | undefined): string | null {
   if (!url) return null;
+  const show = /[#&]show=([^&]+)/.exec(url);
+  if (show) return refUrl(decodeURIComponent(show[1]));
+  return ownThumbOf(url);
+}
+/** The photo's own small picture (ignores a chosen product thumbnail) – e.g. for the gallery strip. */
+export function ownThumbOf(url: string | null | undefined): string | null {
+  if (!url) return null;
   const m = /#thumb=([^&]+)/.exec(url);
-  if (!m) return url;
-  const path = decodeURIComponent(m[1]);
-  return /^https?:\/\//.test(path) ? path : publicUrl(path);
+  return m ? refUrl(decodeURIComponent(m[1])) : mainOf(url);
+}
+const refUrl = (ref: string) => (/^https?:\/\//.test(ref) ? ref : publicUrl(ref));
+
+/** Reference (storage path or URL) of a photo's own small picture – what "&show=" points to. */
+export function ownThumbRef(url: string): string {
+  const m = /#thumb=([^&]+)/.exec(url);
+  return m ? decodeURIComponent(m[1]) : mainOf(url)!;
+}
+/** The chosen product thumbnail of the first photo, or null when it uses its own. */
+export function shownRef(url: string | null | undefined): string | null {
+  const m = url ? /[#&]show=([^&]+)/.exec(url) : null;
+  return m ? decodeURIComponent(m[1]) : null;
+}
+/** Set (ref) or remove (null) the chosen product thumbnail on a photo URL; its own thumbnail is kept. */
+export function withShown(url: string, ref: string | null): string {
+  const own = /#thumb=([^&]+)/.exec(url)?.[1];
+  const parts = [own ? `thumb=${own}` : null, ref ? `show=${encodeURIComponent(ref)}` : null].filter(Boolean);
+  return parts.length ? `${mainOf(url)}#${parts.join("&")}` : mainOf(url)!;
 }
 export const hasThumb = (url: string | null | undefined) => !!url && /#thumb=/.test(url);
 
@@ -73,12 +101,47 @@ export async function uploadProductPhoto(file: Blob, thumbFile?: Blob | null): P
   return `${publicUrl(`${base}.webp`)}#thumb=${encodeURIComponent(`${base}.thumb.webp`)}`;
 }
 
+// ─── Choosing what each photo is for (admin) ─────────────────────────────
+/** Which picture is the product thumbnail: index of a photo (0 = the main picture's own) or "own" (separate upload). */
+export function thumbSource(list: string[]): number | "own" {
+  const shown = shownRef(list[0]);
+  if (!shown) return 0;
+  const j = list.findIndex((u, k) => k > 0 && ownThumbRef(u) === shown);
+  return j > 0 ? j : "own";
+}
+/** New photo order; the chosen thumbnail stays chosen, whichever photo is first now. */
+export function reorderPhotos(prev: string[], next: string[]): string[] {
+  const keep = shownRef(prev[0]);
+  const clean = next.map((u) => withShown(u, null));
+  if (clean.length && keep && keep !== ownThumbRef(clean[0])) clean[0] = withShown(clean[0], keep);
+  return clean;
+}
+export const makeMainPhoto = (list: string[], i: number) => reorderPhotos(list, [list[i], ...list.filter((_, j) => j !== i)]);
+/** Remove a photo; if it was the thumbnail, the main picture's own thumbnail is used again. */
+export function removePhoto(list: string[], i: number): string[] {
+  const wasThumb = i > 0 && thumbSource(list) === i;
+  const out = reorderPhotos(list, list.filter((_, j) => j !== i));
+  return wasThumb && out.length ? [withShown(out[0], null), ...out.slice(1)] : out;
+}
+/** Use photo i's small picture as the product thumbnail (i = 0: the main picture's own). */
+export const thumbnailFromPhoto = (list: string[], i: number) => list.map((u, k) => (k === 0 ? withShown(u, i === 0 ? null : ownThumbRef(list[i])) : u));
+/** Use a separately uploaded picture (storage path from uploadThumbOnly) as the product thumbnail. */
+export const thumbnailFromUpload = (list: string[], ref: string) => list.map((u, k) => (k === 0 ? withShown(u, ref) : u));
+
+/** Upload a picture that is only used as the product thumbnail; returns its storage path (for withShown). */
+export async function uploadThumbOnly(file: Blob): Promise<string> {
+  check(file);
+  const path = `${newBase()}.thumb.webp`;
+  await put(path, await resizeToWebp(file, THUMB_MAX, 0.8));
+  return path;
+}
+
 /** Give an existing photo its own thumbnail (new file name, so no cache shows the old one). */
 export async function replaceThumb(photoUrl: string, thumbFile: Blob): Promise<string> {
   check(thumbFile);
   const path = `${newBase()}.thumb.webp`;
   await put(path, await resizeToWebp(thumbFile, THUMB_MAX, 0.8));
-  return `${mainOf(photoUrl)}#thumb=${encodeURIComponent(path)}`;
+  return withShown(`${mainOf(photoUrl)}#thumb=${encodeURIComponent(path)}`, shownRef(photoUrl)); // a chosen product thumbnail stays
 }
 
 /** Thumbnail for a photo uploaded before thumbnails existed (the main picture stays untouched). */

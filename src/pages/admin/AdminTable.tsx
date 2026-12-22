@@ -1,8 +1,8 @@
 import { navigate, useLocation } from "../../lib/router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { LuPlus, LuSearch, LuX, LuTrash2, LuLoaderCircle, LuUpload, LuArrowLeft, LuArrowRight, LuDatabase, LuTriangleAlert } from "react-icons/lu";
+import { LuPlus, LuSearch, LuX, LuTrash2, LuLoaderCircle, LuUpload, LuArrowLeft, LuArrowRight, LuDatabase, LuTriangleAlert, LuCheck } from "react-icons/lu";
 import { supabase } from "../../lib/supabase";
-import { addThumbFromMain, hasThumb, imageFiles, mainOf, replaceThumb, thumbOf, uploadProductPhoto } from "../../lib/productImages";
+import { addThumbFromMain, hasThumb, imageFiles, mainOf, makeMainPhoto, ownThumbOf, removePhoto, reorderPhotos, thumbOf, thumbSource as thumbSourceOf, uploadProductPhoto, uploadThumbOnly, thumbnailFromPhoto, thumbnailFromUpload } from "../../lib/productImages";
 import { CardImage } from "../../components/ui/CardImage";
 import { button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
@@ -68,20 +68,18 @@ export const slugify = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 
 /**
- * Pictures of a product. Each photo = main picture (product page) + thumbnail (lists, search, hover preview).
- * Drop photos on the box, paste them (Ctrl+V) or click Upload. The thumbnail is made automatically;
- * "Own thumbnail" replaces it with another picture (e.g. a close-up), "Make thumbnail" adds one to older photos.
+ * Pictures of a product. Drop photos on the box, paste them (Ctrl+V) or click to choose.
+ * The owner decides what each photo is for (22 Dec 2026):
+ *  • "Main picture" – the big picture on the product page (= the first photo; "Make main picture" moves one there);
+ *  • "Thumbnail" – the small picture in lists, search, cart and the hover preview: the main picture's own,
+ *    another photo's ("Use as thumbnail") or a separate upload ("Upload own thumbnail").
+ * Changing the main picture keeps the chosen thumbnail.
  */
 function ImagesEditor({ value, onChange, single }: { value: string[]; onChange: (v: string[]) => void; single?: boolean }) {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [url, setUrl] = useState("");
   const [over, setOver] = useState(false);
-  const move = (i: number, d: number) => {
-    const n = [...value];
-    [n[i], n[i + d]] = [n[i + d], n[i]];
-    onChange(n);
-  };
   const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label); setErr("");
     try { await fn(); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
@@ -92,34 +90,66 @@ function ImagesEditor({ value, onChange, single }: { value: string[]; onChange: 
     for (const f of single ? files.slice(0, 1) : files) urls.push(await uploadProductPhoto(f));
     onChange(single ? urls : [...value, ...urls]);
   });
-  const setAt = (i: number, u: string) => onChange(value.map((x, j) => (j === i ? u : x)));
+
+  const thumbSource = thumbSourceOf(value);
+  const move = (i: number, d: number) => { const n = [...value]; [n[i], n[i + d]] = [n[i + d], n[i]]; onChange(reorderPhotos(value, n)); };
+  const makeMain = (i: number) => onChange(makeMainPhoto(value, i));
+  const remove = (i: number) => onChange(removePhoto(value, i));
+  const useAsThumb = (i: number) => onChange(thumbnailFromPhoto(value, i));
+  const uploadThumb = (f: File) => run("Saving thumbnail…", async () => { const ref = await uploadThumbOnly(f); onChange(thumbnailFromUpload(value, ref)); });
+
+  const tag = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold";
+  const action = "rounded px-1.5 py-0.5 text-left font-semibold text-link hover:bg-surface";
   const canAdd = !single || value.length === 0;
   return (
     <div onPaste={(e) => { const f = imageFiles(e.clipboardData.files); if (f.length && canAdd) { e.preventDefault(); void add(f); } }}>
+      {value.length > 0 && !single && (
+        /* What the shop shows: the main picture + the thumbnail, side by side */
+        <div className="mb-3 flex flex-wrap items-end gap-4 rounded-[10px] border border-line bg-surface p-3 text-[12px]">
+          <figure className="w-28">
+            <CardImage src={ownThumbOf(value[0])} hiSrc={mainOf(value[0])} alt="" className="aspect-square w-full rounded-[6px] bg-sunken" />
+            <figcaption className="mt-1 font-semibold">Main picture</figcaption>
+            <span className="text-faint">product page</span>
+          </figure>
+          <figure className="w-20">
+            <CardImage src={thumbOf(value[0])} alt="" className="aspect-square w-full rounded-[6px] bg-sunken" />
+            <figcaption className="mt-1 font-semibold">Thumbnail</figcaption>
+            <span className="text-faint">{thumbSource === "own" ? "own upload" : thumbSource === 0 ? "from main picture" : `from picture ${thumbSource + 1}`}</span>
+          </figure>
+          <div className="flex flex-col gap-1">
+            <label className={cn(action, "cursor-pointer")}>
+              Upload own thumbnail…
+              <input type="file" accept="image/*" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void uploadThumb(f); }} />
+            </label>
+            {thumbSource !== 0 && <button type="button" onClick={() => useAsThumb(0)} className={action}>Use the main picture's thumbnail</button>}
+            {!hasThumb(value[0]) && value[0].includes("/product-images/") && (
+              <button type="button" onClick={() => void run("Making thumbnail…", async () => { const first = await addThumbFromMain(value[0]); onChange([first, ...value.slice(1)]); })} className={action}>Make small version of the main picture</button>
+            )}
+            <span className="max-w-[260px] text-faint">Thumbnail = lists, search, cart and the photo preview in the shop.</span>
+          </div>
+        </div>
+      )}
       <ul className="flex flex-wrap gap-3">
         {value.map((src, i) => (
-          <li key={src + i} className="w-[188px] rounded-[10px] border border-line bg-sunken p-2 text-[11.5px]">
-            <div className="grid grid-cols-[1fr_64px] items-end gap-2">
-              <figure>
-                <CardImage src={thumbOf(src)} hiSrc={mainOf(src)} alt="" className="aspect-square w-full rounded-[6px] bg-surface" />
-                <figcaption className="mt-0.5 text-faint">{i === 0 ? "Main picture" : `Picture ${i + 1}`}</figcaption>
-              </figure>
-              <figure>
-                <CardImage src={thumbOf(src)} alt="" className="aspect-square w-full rounded-[6px] bg-surface" label={hasThumb(src) ? undefined : "none"} />
-                <figcaption className="mt-0.5 text-faint">Thumbnail</figcaption>
-              </figure>
-            </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1">
-              <label className="cursor-pointer rounded px-1.5 py-0.5 font-semibold text-link hover:bg-surface" title="Use another picture as thumbnail (lists, search, hover preview)">
-                Own thumbnail
-                <input type="file" accept="image/*" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void run("Saving thumbnail…", async () => setAt(i, await replaceThumb(src, f))); }} />
-              </label>
-              {!hasThumb(src) && src.includes("/product-images/") && (
-                <button type="button" onClick={() => void run("Making thumbnail…", async () => setAt(i, await addThumbFromMain(src)))} className="rounded px-1.5 py-0.5 font-semibold text-link hover:bg-surface">Make thumbnail</button>
-              )}
+          <li key={src + i} className={cn("w-[176px] rounded-[10px] border bg-sunken p-2 text-[11.5px]", i === 0 ? "border-brand/50" : "border-line")}>
+            <CardImage src={ownThumbOf(src)} hiSrc={mainOf(src)} alt="" className="aspect-square w-full rounded-[6px] bg-surface" />
+            <p className="mt-1 text-faint">Picture {i + 1}</p>
+            {!single && (
+              <div className="mt-1 flex min-h-[22px] flex-wrap gap-1">
+                {i === 0 && <span className={cn(tag, "bg-brand text-on-brand")}><LuCheck className="size-3" />Main picture</span>}
+                {thumbSource === i && <span className={cn(tag, "bg-tint text-tint-ink")}><LuCheck className="size-3" />Thumbnail</span>}
+              </div>
+            )}
+            {!single && (
+              <div className="mt-1 flex flex-col items-start">
+                {i !== 0 && <button type="button" onClick={() => makeMain(i)} className={action}>Make main picture</button>}
+                {thumbSource !== i && <button type="button" onClick={() => useAsThumb(i)} className={action}>Use as thumbnail</button>}
+              </div>
+            )}
+            <div className="mt-1 flex items-center">
               <span className="ml-auto flex">
                 <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="grid size-6 place-items-center rounded hover:bg-surface disabled:opacity-30" aria-label="Move left"><LuArrowLeft className="size-3.5" /></button>
-                <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} className="grid size-6 place-items-center rounded text-sale hover:bg-surface" aria-label="Remove"><LuX className="size-3.5" /></button>
+                <button type="button" onClick={() => remove(i)} className="grid size-6 place-items-center rounded text-sale hover:bg-surface" aria-label="Remove"><LuX className="size-3.5" /></button>
                 <button type="button" disabled={i === value.length - 1} onClick={() => move(i, 1)} className="grid size-6 place-items-center rounded hover:bg-surface disabled:opacity-30" aria-label="Move right"><LuArrowRight className="size-3.5" /></button>
               </span>
             </div>
@@ -135,7 +165,7 @@ function ImagesEditor({ value, onChange, single }: { value: string[]; onChange: 
         >
           {busy ? <LuLoaderCircle className="size-5 animate-spin" /> : <LuUpload className="size-5 text-link" />}
           <span className="font-semibold">{busy || (single ? "Drop a picture here, paste it (Ctrl+V) or click" : "Drop photos here, paste them (Ctrl+V) or click to choose")}</span>
-          <span className="text-faint">The thumbnail is made automatically. First picture = main picture.</span>
+          <span className="text-faint">A thumbnail is made automatically. You can choose the main picture and the thumbnail above.</span>
           <input type="file" accept="image/*" multiple={!single} className="sr-only" onChange={(e) => { void add(imageFiles(e.target.files)); e.target.value = ""; }} />
         </label>
       )}
