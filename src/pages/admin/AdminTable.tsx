@@ -2,7 +2,7 @@ import { navigate, useLocation } from "../../lib/router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { LuPlus, LuSearch, LuX, LuTrash2, LuLoaderCircle, LuUpload, LuArrowLeft, LuArrowRight, LuDatabase, LuTriangleAlert, LuCheck } from "react-icons/lu";
 import { supabase } from "../../lib/supabase";
-import { addThumbFromMain, hasThumb, imageFiles, mainOf, makeMainPhoto, ownThumbOf, removePhoto, reorderPhotos, thumbOf, thumbSource as thumbSourceOf, uploadProductPhoto, uploadThumbOnly, thumbnailFromPhoto, thumbnailFromUpload } from "../../lib/productImages";
+import { addThumbFromMain, frontBack, hasThumb, imageFiles, mainOf, makeMainPhoto, setSide, sideOf, ownThumbOf, removePhoto, reorderPhotos, thumbOf, thumbSource as thumbSourceOf, uploadProductPhoto, uploadThumbOnly, thumbnailFromPhoto, thumbnailFromUpload } from "../../lib/productImages";
 import { CardImage } from "../../components/ui/CardImage";
 import { button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
@@ -75,7 +75,21 @@ export const slugify = (s: string) =>
  *    another photo's ("Use as thumbnail") or a separate upload ("Upload own thumbnail").
  * Changing the main picture keeps the chosen thumbnail.
  */
-function ImagesEditor({ value, onChange, single }: { value: string[]; onChange: (v: string[]) => void; single?: boolean }) {
+function ImagesEditor({ value, onChange, single, row }: { value: string[]; onChange: (v: string[]) => void; single?: boolean; row?: Row }) {
+  // Single card linked to the card database: the shop thumbnail is the card's picture unless an own one is chosen,
+  // and the photos are the front / back of this copy (behind the camera icon; owner, 22 Dec 2026).
+  const linkedCardId = row && row.kind === "single" && row.card_id ? Number(row.card_id) : null;
+  const [cardPic, setCardPic] = useState<string | null>(null);
+  useEffect(() => {
+    setCardPic(null);
+    if (!linkedCardId || !supabase) return;
+    let alive = true;
+    void supabase.from("tcg_cards").select("image_small,image_large").eq("id", linkedCardId).maybeSingle().then(({ data }) => {
+      const d = data as { image_small: string | null; image_large: string | null } | null;
+      if (alive) setCardPic(d?.image_small ?? d?.image_large ?? null);
+    });
+    return () => { alive = false; };
+  }, [linkedCardId]);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [url, setUrl] = useState("");
@@ -103,7 +117,34 @@ function ImagesEditor({ value, onChange, single }: { value: string[]; onChange: 
   const canAdd = !single || value.length === 0;
   return (
     <div onPaste={(e) => { const f = imageFiles(e.clipboardData.files); if (f.length && canAdd) { e.preventDefault(); void add(f); } }}>
-      {value.length > 0 && !single && (
+      {linkedCardId && (
+        /* Single card: thumbnail = linked card picture (default) or an own picture */
+        <div className="mb-3 rounded-[10px] border border-line bg-surface p-3 text-[12px]">
+          <p className="font-semibold">Thumbnail in the shop <span className="font-normal text-faint">(lists, search, cart)</span></p>
+          <div className="mt-2 flex flex-wrap items-start gap-3" role="radiogroup" aria-label="Thumbnail">
+            {[
+              { key: "card", on: thumbSource !== "own", label: "Linked card picture", pic: cardPic, pick: () => value.length && useAsThumb(0) },
+              { key: "own", on: thumbSource === "own", label: "Own picture", pic: thumbSource === "own" ? thumbOf(value[0]) : null, pick: undefined },
+            ].map((o) => (
+              <div key={o.key} className={cn("w-32 rounded-[8px] border-2 p-1.5", o.on ? "border-brand" : "border-line")}>
+                <CardImage src={o.pic} alt="" label={o.key === "own" && !o.pic ? "none yet" : undefined} className="aspect-[63/88] w-full rounded-[4px] bg-sunken" />
+                {o.pick ? (
+                  <button type="button" role="radio" aria-checked={o.on} onClick={o.pick} className="mt-1 flex w-full items-center gap-1 font-semibold">
+                    {o.on && <LuCheck className="size-3.5 text-link" />}{o.label}
+                  </button>
+                ) : (
+                  <label role="radio" aria-checked={o.on} className={cn("mt-1 flex items-center gap-1 font-semibold", value.length ? "cursor-pointer" : "cursor-not-allowed opacity-60")}>
+                    {o.on && <LuCheck className="size-3.5 text-link" />}{o.on ? "Own picture · change…" : "Upload own picture…"}
+                    <input type="file" accept="image/*" disabled={!value.length} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void uploadThumb(f); }} />
+                  </label>
+                )}
+              </div>
+            ))}
+          </div>
+          {!value.length && <p className="mt-2 text-faint">Add the photos of this copy first – then an own picture can be chosen.</p>}
+        </div>
+      )}
+      {value.length > 0 && !single && !linkedCardId && (
         /* What the shop shows: the main picture + the thumbnail, side by side */
         <div className="mb-3 flex flex-wrap items-end gap-4 rounded-[10px] border border-line bg-surface p-3 text-[12px]">
           <figure className="w-28">
@@ -134,13 +175,26 @@ function ImagesEditor({ value, onChange, single }: { value: string[]; onChange: 
           <li key={src + i} className={cn("w-[176px] rounded-[10px] border bg-sunken p-2 text-[11.5px]", i === 0 ? "border-brand/50" : "border-line")}>
             <CardImage src={ownThumbOf(src)} hiSrc={mainOf(src)} alt="" className="aspect-square w-full rounded-[6px] bg-surface" />
             <p className="mt-1 text-faint">Picture {i + 1}</p>
-            {!single && (
+            {linkedCardId && (
+              <div className="mt-1 flex gap-1" role="group" aria-label={`Picture ${i + 1}: side`}>
+                {(["f", "b"] as const).map((sd) => {
+                  const on = sideOf(src) === sd || (sd === "f" && !sideOf(src) && frontBack(value).front === src);
+                  return (
+                    <button key={sd} type="button" aria-pressed={on} onClick={() => onChange(setSide(value, i, on && sideOf(src) === sd ? null : sd))}
+                      className={cn(tag, on ? "bg-brand text-on-brand" : "border border-line text-muted hover:border-brand/50 hover:text-link")}>
+                      {on && <LuCheck className="size-3" />}{sd === "f" ? "Front" : "Back"}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {!single && !linkedCardId && (
               <div className="mt-1 flex min-h-[22px] flex-wrap gap-1">
                 {i === 0 && <span className={cn(tag, "bg-brand text-on-brand")}><LuCheck className="size-3" />Main picture</span>}
                 {thumbSource === i && <span className={cn(tag, "bg-tint text-tint-ink")}><LuCheck className="size-3" />Thumbnail</span>}
               </div>
             )}
-            {!single && (
+            {!single && !linkedCardId && (
               <div className="mt-1 flex flex-col items-start">
                 {i !== 0 && <button type="button" onClick={() => makeMain(i)} className={action}>Make main picture</button>}
                 {thumbSource !== i && <button type="button" onClick={() => useAsThumb(i)} className={action}>Use as thumbnail</button>}
@@ -216,7 +270,7 @@ function FieldEditor({ f, row, set }: { f: Field; row: Row; set: (patch: Row) =>
     case "tags":
       return <input value={((v as string[]) ?? []).join(", ")} onChange={(e) => set({ [f.key]: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} placeholder="comma, separated" className={input} />;
     case "images":
-      return <ImagesEditor value={(v as string[]) ?? []} onChange={(n) => set({ [f.key]: n })} />;
+      return <ImagesEditor value={(v as string[]) ?? []} onChange={(n) => set({ [f.key]: n })} row={row} />;
     case "image":
       return <ImagesEditor single value={v ? [v as string] : []} onChange={(n) => set({ [f.key]: n[0] ?? null })} />;
     case "readonly":

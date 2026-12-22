@@ -1314,6 +1314,8 @@ const fr: Dict = {
     colPrice: "Prix",
     colStock: "Disponible",
     photo: "Photo de la carte",
+    front: "Recto",
+    back: "Verso",
     noPhoto: "Pas encore de photo de cette carte",
     realPhoto: "Photo de la vraie carte",
     photoNote: "Icône photo : photo de cet exemplaire précis, dès que nous l’avons ajoutée.",

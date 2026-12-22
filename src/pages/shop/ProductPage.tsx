@@ -358,9 +358,12 @@ export function ProductPage({ slug }: { slug: string }) {
   const cardLarge = p.card_image_large ?? card?.card.image_large ?? null;
   // Own photos: the small picture shows at once, the main picture replaces it when loaded.
   const ownThumbs = p.images.map((u) => ownThumbOf(u) ?? u); // gallery strip: each photo's own small picture (not the chosen product thumbnail)
-  const galleryImages = isCard && cardSmall ? [cardSmall, ...ownThumbs] : ownThumbs;
+  // Single cards: only the card picture here – photos of each copy are behind the camera icon in the offers table
+  // (one product page can list several copies, each with its own photos; owner, 22 Dec 2026).
+  const photosInGallery = !(p.kind === "single" && isCard && cardSmall);
+  const galleryImages = isCard && cardSmall ? [cardSmall, ...(photosInGallery ? ownThumbs : [])] : ownThumbs;
   const offset = isCard && cardSmall ? 1 : 0;
-  const galleryHi: Record<number, string | null> = Object.fromEntries(p.images.map((u, n) => [n + offset, mainOf(u)]));
+  const galleryHi: Record<number, string | null> = photosInGallery ? Object.fromEntries(p.images.map((u, n) => [n + offset, mainOf(u)])) : {};
   if (offset) galleryHi[0] = cardLarge;
   // The picture shows another printing language than the card we sell → say so honestly.
   const soldLang = langKey(p.card_language ?? "");

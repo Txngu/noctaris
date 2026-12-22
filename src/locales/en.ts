@@ -1314,6 +1314,8 @@ const en: Dict = {
     colPrice: "Price",
     colStock: "Available",
     photo: "Photo of the card",
+    front: "Front",
+    back: "Back",
     noPhoto: "No photo of this card yet",
     realPhoto: "Photo of the actual card",
     photoNote: "Camera icon: photo of this exact copy, once we have uploaded one.",

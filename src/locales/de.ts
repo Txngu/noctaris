@@ -1317,6 +1317,8 @@ const de = {
     colPrice: "Preis",
     colStock: "Verfügbar",
     photo: "Foto der Karte",
+    front: "Vorderseite",
+    back: "Rückseite",
     noPhoto: "Noch kein Foto dieser Karte",
     realPhoto: "Foto der echten Karte",
     photoNote: "Foto-Symbol: Foto genau dieser Karte, sobald wir eines hochgeladen haben.",

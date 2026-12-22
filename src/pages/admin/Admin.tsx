@@ -204,7 +204,7 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "cert_number", label: "Certificate number", type: "text", showIf: (r) => r.kind === "graded" },
         { key: "card_id", label: "Linked card id", type: "number", showIf: isSingle, help: "Set by the Kartendatenbank search or the linking panel below." },
         { key: "_linking", label: "Card database linking", type: "custom", showIf: (r) => r.kind === "single", render: (r, set) => <LinkFormField row={r} set={set} /> },
-        { key: "images", label: "Images", type: "images", help: "Single cards: the first image is the photo of the real copy (camera icon in the shop)." },
+        { key: "images", label: "Images", type: "images", help: "Single cards linked to a card: mark the Front and Back photo of this copy (camera icon in the shop). The shop thumbnail is the linked card picture unless you choose an own picture." },
         { key: "_private", label: "Internal (only admins see this)", type: "custom", render: (r) => <PrivateBox productId={r.id as string | undefined} /> },
         { key: "description_de", label: "Description (DE)", type: "textarea" },
         { key: "description_fr", label: "Description (FR)", type: "textarea" },

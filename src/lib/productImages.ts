@@ -21,38 +21,72 @@ const THUMB_MAX = 480; // px – lists and previews, ~15–40 KB
 /** URL of the main picture (without the thumbnail note). */
 export const mainOf = (url: string | null | undefined) => (url ? url.split("#")[0] : null);
 
-/** URL of the small picture; the main one when the photo has no thumbnail. */
+// The fragment after "#" holds notes about a photo, all optional, in this order:
+//   thumb=<path>  the photo's own small picture
+//   show=<ref>    (first photo only) the picture used as the product thumbnail instead
+//   side=f|b      single cards: this photo is the Front / Back of the copy (owner, 22 Dec 2026)
+type Frag = { thumb?: string; show?: string; side?: string }; // raw (URL-encoded) values
+function fragOf(url: string): Frag {
+  const i = url.indexOf("#");
+  const out: Frag = {};
+  if (i < 0) return out;
+  for (const part of url.slice(i + 1).split("&")) {
+    const [k, v] = part.split("=");
+    if ((k === "thumb" || k === "show" || k === "side") && v) out[k] = v;
+  }
+  return out;
+}
+function withFrag(url: string, patch: Partial<Record<keyof Frag, string | null>>): string {
+  const f: Frag = { ...fragOf(url) };
+  for (const [k, v] of Object.entries(patch) as [keyof Frag, string | null][]) {
+    if (v) f[k] = v; else delete f[k];
+  }
+  const parts = (["thumb", "show", "side"] as const).filter((k) => f[k]).map((k) => `${k}=${f[k]}`);
+  return parts.length ? `${mainOf(url)}#${parts.join("&")}` : mainOf(url)!;
+}
+const dec = (v: string | undefined) => (v ? decodeURIComponent(v) : null);
+
+/** URL of the small picture; the chosen product thumbnail on the first photo, else the photo's own. */
 export function thumbOf(url: string | null | undefined): string | null {
   if (!url) return null;
-  const show = /[#&]show=([^&]+)/.exec(url);
-  if (show) return refUrl(decodeURIComponent(show[1]));
-  return ownThumbOf(url);
+  const show = dec(fragOf(url).show);
+  return show ? refUrl(show) : ownThumbOf(url);
 }
-/** The photo's own small picture (ignores a chosen product thumbnail) – e.g. for the gallery strip. */
+/** The photo's own small picture (ignores a chosen product thumbnail) – gallery strip, photo previews. */
 export function ownThumbOf(url: string | null | undefined): string | null {
   if (!url) return null;
-  const m = /#thumb=([^&]+)/.exec(url);
-  return m ? refUrl(decodeURIComponent(m[1])) : mainOf(url);
+  const t = dec(fragOf(url).thumb);
+  return t ? refUrl(t) : mainOf(url);
 }
 const refUrl = (ref: string) => (/^https?:\/\//.test(ref) ? ref : publicUrl(ref));
 
-/** Reference (storage path or URL) of a photo's own small picture – what "&show=" points to. */
+/** Reference (storage path or URL) of a photo's own small picture – what "show=" points to. */
 export function ownThumbRef(url: string): string {
-  const m = /#thumb=([^&]+)/.exec(url);
-  return m ? decodeURIComponent(m[1]) : mainOf(url)!;
+  return dec(fragOf(url).thumb) ?? mainOf(url)!;
 }
 /** The chosen product thumbnail of the first photo, or null when it uses its own. */
 export function shownRef(url: string | null | undefined): string | null {
-  const m = url ? /[#&]show=([^&]+)/.exec(url) : null;
-  return m ? decodeURIComponent(m[1]) : null;
+  return url ? dec(fragOf(url).show) : null;
 }
 /** Set (ref) or remove (null) the chosen product thumbnail on a photo URL; its own thumbnail is kept. */
-export function withShown(url: string, ref: string | null): string {
-  const own = /#thumb=([^&]+)/.exec(url)?.[1];
-  const parts = [own ? `thumb=${own}` : null, ref ? `show=${encodeURIComponent(ref)}` : null].filter(Boolean);
-  return parts.length ? `${mainOf(url)}#${parts.join("&")}` : mainOf(url)!;
+export const withShown = (url: string, ref: string | null) => withFrag(url, { show: ref ? encodeURIComponent(ref) : null });
+export const hasThumb = (url: string | null | undefined) => !!url && !!fragOf(url).thumb;
+
+/** Single cards: "f" = front, "b" = back of the copy, null = not marked. */
+export const sideOf = (url: string | null | undefined): "f" | "b" | null => {
+  const s = url ? fragOf(url).side : undefined;
+  return s === "f" || s === "b" ? s : null;
+};
+/** Mark photo i as front / back (only one photo can be each) or clear the mark. */
+export const setSide = (list: string[], i: number, side: "f" | "b" | null) =>
+  list.map((u, k) => (k === i ? withFrag(u, { side }) : side && sideOf(u) === side ? withFrag(u, { side: null }) : u));
+/** Front and back photo of a single card copy. Without marks: the first photo is the front. */
+export function frontBack(list: string[] | null | undefined): { front: string | null; back: string | null } {
+  const l = (list ?? []).filter(Boolean);
+  const back = l.find((u) => sideOf(u) === "b") ?? null;
+  const front = l.find((u) => sideOf(u) === "f") ?? l.find((u) => u !== back) ?? null;
+  return { front, back };
 }
-export const hasThumb = (url: string | null | undefined) => !!url && /#thumb=/.test(url);
 
 function publicUrl(path: string) {
   return supabase!.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
@@ -141,7 +175,7 @@ export async function replaceThumb(photoUrl: string, thumbFile: Blob): Promise<s
   check(thumbFile);
   const path = `${newBase()}.thumb.webp`;
   await put(path, await resizeToWebp(thumbFile, THUMB_MAX, 0.8));
-  return withShown(`${mainOf(photoUrl)}#thumb=${encodeURIComponent(path)}`, shownRef(photoUrl)); // a chosen product thumbnail stays
+  return withFrag(photoUrl, { thumb: encodeURIComponent(path) }); // chosen product thumbnail and front/back mark stay
 }
 
 /** Thumbnail for a photo uploaded before thumbnails existed (the main picture stays untouched). */
