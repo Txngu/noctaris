@@ -104,5 +104,13 @@ export function useQuery<T>(key: string, fn: (db: SupabaseClient) => Promise<T>,
   }, [key, useCache]);
 
   useEffect(() => run(), [run]);
+  // the connection came back: load again what failed (owner, 29 Dec 2026 – no manual reload needed)
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  useEffect(() => {
+    const again = () => { if (stateRef.current.status === "error") run(); };
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [run]);
   return state;
 }

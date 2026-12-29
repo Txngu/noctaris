@@ -1,5 +1,6 @@
 // Account → Settings: the customer's saved shipping / billing address (shop38.sql). Fills the checkout form.
 import { useEffect, useState } from "react";
+import { isNetworkError } from "../../lib/net";
 import { LuLoaderCircle, LuMapPin, LuX } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
@@ -63,7 +64,7 @@ export function SavedAddress() {
       billing_address: edit.same ? null : clean(edit.bill),
     }).eq("id", user.id);
     setBusy(false);
-    if (error) return setFail(error.message);
+    if (error) return setFail(isNetworkError(error) ? t("net.offlineTitle") : t("net.errorText"));
     setSaved({ ship: edit.ship, bill: edit.same ? null : edit.bill });
     setEdit(null);
   };
