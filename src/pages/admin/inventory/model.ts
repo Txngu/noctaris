@@ -1,4 +1,5 @@
 import { numberKey } from "../../../shared/cardNumber.mjs";
+import { looseSetName, opSetMatches, sameCardNumber } from "../../../data/printing";
 /**
  * Excel import – turning sheet rows into products, and matching them against the shop.
  * Pure functions (no React, no database) so they are easy to test.
@@ -464,14 +465,21 @@ export function candidateSets(item: Item, sets: DbSet[]): DbSet[] {
   const codes = codeVariants(item.setCode, item.language);
   const aliased = new Set(aliasSetIds(item.game, item.setCode, item.language));
   if (codes.length) {
-    const byCode = pool.filter((s) => aliased.has(s.id) || codes.some((c) => c === norm(s.code) || c === norm(s.external_id)));
+    // One Piece: "EB04" / "OP14" are parts of the merged database set "OP14-EB04" (owner, 29 Dec 2026)
+    const byCode = pool.filter((s) => aliased.has(s.id) || codes.some((c) => c === norm(s.code) || c === norm(s.external_id)) || (item.game === "onepiece" && opSetMatches(item.setCode, s.code, s.external_id)));
     if (byCode.length) {
       const sister = pool.filter((s) => !byCode.includes(s) && s.code && byCode.some((b) => b.code && (s.code === b.code || s.code!.startsWith(b.code + ":"))));
       return [...byCode, ...sister];
     }
   }
   const name = norm(item.setName);
-  if (name) return pool.filter((s) => norm(s.name) === name || Object.values(s.names ?? {}).some((n) => norm(n) === name));
+  if (name) {
+    const exact = pool.filter((s) => norm(s.name) === name || Object.values(s.names ?? {}).some((n) => norm(n) === name));
+    if (exact.length || item.game === "pokemon") return exact;
+    // other games: a small spelling difference in the set name ("Spiritforge" = "Spiritforged"), only if one set fits
+    const loose = looseSetName(item.setName, pool) ?? looseSetName(item.setCode, pool);
+    return loose ? [loose] : [];
+  }
   return [];
 }
 
@@ -487,8 +495,12 @@ export function candidateCards(item: Item, sets: DbSet[], cardsBySet: Map<number
   const pc = promoCore(item.number);
   const byNumber = n ? sets2.flatMap((s) =>
     (cardsBySet.get(s.id) ?? []).filter((c) => normNumber(c.number) === n || (t != null && tail(c.number) === t) ||
-      (pc != null && PROMO_PREFIX.test(c.number ?? "") && promoCore(c.number) === pc)),
+      (pc != null && PROMO_PREFIX.test(c.number ?? "") && promoCore(c.number) === pc) ||
+      // other games: "LOB-DE001" = "LOB-EN001", "SFD-237" = "237" … (src/data/printing.ts)
+      (item.game !== "pokemon" && sameCardNumber(item.game ?? "", item.number, c.number))),
   ) : [];
+  // Magic: "73★" and "73" are different cards – an exact number wins
+  if (item.game === "magic") { const exact = byNumber.filter((c) => String(c.number ?? "").toUpperCase() === String(item.number ?? "").trim().toUpperCase()); if (exact.length) return exact; }
   if (byNumber.length) return byNumber;
   // Classic Collections reprint old cards with their ORIGINAL number ("UF 108/115", "BS 4/102"), while the card
   // database numbers them 1–30. There every name exists once, so the name decides (top/bottom halves included).

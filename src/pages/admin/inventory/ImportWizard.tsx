@@ -1,4 +1,5 @@
 import { runRestockMails, type RestockRun } from "../tools/restock";
+import { narrowCards } from "../../../data/printing";
 import { useMemo, useState, type ChangeEvent } from "react";
 import {
   LuUpload, LuFileSpreadsheet, LuCircleAlert, LuCircleCheck, LuTriangleAlert, LuLink, LuUnlink, LuEyeOff, LuArrowRight, LuLoaderCircle, LuChevronDown,
@@ -212,7 +213,10 @@ export function ImportWizard() {
     const fileSkus = new Set(items.map((i) => i.sku).filter(Boolean) as string[]);
     return items.map((it) => {
       const cards = it.category === "sealed" || it.category === "accessory" ? [] : candidateCards(it, prep.sets, prep.cardsBySet);
-      const agreeing = cards.filter((c) => namesAgree(it, c));
+      // Other games: version / rarity / short names pick the print (One Piece AA, SP …; Yu-Gi-Oh! rarities; Riftbound Signature …)
+      const agreeing = it.game && it.game !== "pokemon"
+        ? narrowCards(it.game, { name: it.name, rarity: it.rarity, variant: it.variant, number: it.number, setCode: it.setCode }, cards, (c) => namesAgree(it, c))
+        : cards.filter((c) => namesAgree(it, c));
       let card: DbCard | null = null;
       let cardAmbiguous = false;
       if (it.key in cardChoice) card = cards.find((c) => c.id === cardChoice[it.key]) ?? null;
