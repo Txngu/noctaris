@@ -80,6 +80,13 @@ Deno.serve(async (req) => {
       userId = data.user?.id ?? null;
     }
 
+    // Launch countdown (shop41): while the shop is not open yet only admins can pay (to test the checkout).
+    const { data: isOpen, error: oErr } = await db.rpc("shop_is_open");
+    if (!oErr && isOpen === false) {
+      const { data: prof } = userId ? await db.from("profiles").select("is_admin").eq("id", userId).maybeSingle() : { data: null };
+      if (!prof?.is_admin) return json({ error: "not_open" }, 403);
+    }
+
     // Prices and stock always come from the database, never from the browser.
     const ids = [...new Set(body.items.map((i) => i.id))];
     const { data: products, error } = await db.from("products").select("id,name_de,name_fr,name_en,price_cents,stock,status,images").in("id", ids);
