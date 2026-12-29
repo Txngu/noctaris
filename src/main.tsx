@@ -17,9 +17,12 @@ import { PaletteProvider } from "./theme/PaletteProvider";
 import { StoreProvider } from "./lib/store";
 import { AuthProvider } from "./lib/auth";
 import { startHeroCards } from "./data/heroCards";
+import { loadAnalytics } from "./lib/analytics";
 
 // Home page: ask for the banner cards before React renders (audit 22 Dec 2026 – no placeholder flash).
 if (["", "#", "#/"].includes(location.hash)) void startHeroCards();
+// Visitor statistics (Cloudflare Web Analytics) – after the page has loaded, so it never slows the shop down.
+window.addEventListener("load", loadAnalytics, { once: true });
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -12,6 +12,7 @@ import { InventoryDashboard } from "./inventory/InventoryDashboard";
 import { ImportWizard } from "./inventory/ImportWizard";
 import { LuBoxes, LuFileSpreadsheet, LuImageOff, LuMailCheck, LuClipboardCheck, LuBellRing } from "react-icons/lu";
 import { MissingImages } from "./tools/MissingImages";
+import { BulkPhotos } from "./tools/BulkPhotos";
 import { SetImages } from "./tools/SetImages";
 import { Featured } from "./tools/Featured";
 import { Packing } from "./tools/Packing";
@@ -37,6 +38,7 @@ const PAGES = {
   security: { icon: LuKeyRound, title: "2-step login", el: () => <Security /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
   images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },
+  bulkphotos: { icon: LuImages, title: "Bulk product photos", el: () => <BulkPhotos /> },
   setimages: { icon: LuImage, title: "Missing set logos", el: () => <SetImages /> },
   featured: { icon: LuSparkle, title: "Featured cards", el: () => <Featured /> },
   packing: { icon: LuClipboardCheck, title: "To pack", el: () => <Packing /> },
@@ -611,7 +613,7 @@ export function Admin() {
 
 /** Sidebar in groups – the open group is the one of the current page; the others fold away (remembered per browser). */
 const NAV_GROUPS: { id: string; title: string; keys: string[] }[] = [
-  { id: "shop", title: "Shop & orders", keys: ["packing", "orders", "products", "inventory", "setstock", "import", "discounts", "shipping", "featured"] },
+  { id: "shop", title: "Shop & orders", keys: ["packing", "orders", "products", "bulkphotos", "inventory", "setstock", "import", "discounts", "shipping", "featured"] },
   { id: "cards", title: "Cards & pictures", keys: ["attention", "linking", "images", "setimages", "pictures", "pokewallet", "conditions"] },
   { id: "customers", title: "Customers", keys: ["customers", "messages", "tickets", "reviews", "restock", "newsletter"] },
   { id: "content", title: "Events & content", keys: ["events", "conventions", "locations", "pages", "settings", "security"] },
