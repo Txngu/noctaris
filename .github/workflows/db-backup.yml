@@ -1,0 +1,59 @@
+# Nightly encrypted database backup (audit 28 Dec 2026).
+# Supabase Free has NO automatic backups (supabase.com/pricing: "Automatic backups – Not included in free");
+# Supabase's docs recommend Free projects to export their data themselves with a dump.
+#
+# What it does: pg_dump of the schemas public (shop data), auth (customer accounts) and storage (file list, not the
+# files themselves) → encrypted with AES-256 (the repo is public, so the file must be unreadable without the
+# passphrase) → kept as a GitHub Actions artifact for 30 days. Nothing is written to the database.
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL      Supabase → Project Settings → Database → Connection string (URI, "Session pooler"), with the password
+#   BACKUP_PASSPHRASE    a long random passphrase – keep a copy OUTSIDE GitHub (password manager); without it a backup can't be opened
+# Restore: see .claude/knowledge/backup-restore.md – always into a NEW Supabase project, never over the live one.
+name: Database backup
+on:
+  schedule:
+    - cron: "17 2 * * *" # every night ~03:17 Luxembourg time
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check secrets
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASS" ]; then echo "::error::SUPABASE_DB_URL and BACKUP_PASSPHRASE must be set"; exit 1; fi
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+      - name: Dump and encrypt
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          STAMP=$(date -u +%Y-%m-%dT%H%MZ)
+          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" -Fc --no-owner --no-privileges -n public -n auth -n storage -f backup.dump
+          /usr/lib/postgresql/17/bin/pg_restore --list backup.dump > /dev/null   # the file is a readable dump
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in backup.dump -out "noctaris-db-$STAMP.dump.enc" -pass env:PASS
+          rm -f backup.dump
+          ls -la noctaris-db-*.dump.enc
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+      - name: Keep for 30 days (encrypted)
+        uses: actions/upload-artifact@v4
+        with:
+          name: noctaris-db-${{ env.STAMP }}
+          path: noctaris-db-*.dump.enc
+          retention-days: 30
+          if-no-files-found: error
