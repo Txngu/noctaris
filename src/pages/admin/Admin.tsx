@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { langCode } from "../../components/db/games";
-import { LuPackage, LuReceipt, LuCalendarDays, LuLandmark, LuMapPin, LuPercent, LuTruck, LuSettings, LuFileText, LuStar, LuMail, LuNewspaper, LuShieldAlert, LuUsers, LuLifeBuoy } from "react-icons/lu";
+import { LuPackage, LuReceipt, LuCalendarDays, LuLandmark, LuMapPin, LuPercent, LuTruck, LuSettings, LuFileText, LuStar, LuMail, LuNewspaper, LuShieldAlert, LuUsers, LuLifeBuoy, LuKeyRound } from "react-icons/lu";
 import { useAuth } from "../../lib/auth";
+import { MfaGate, Security } from "./tools/Security";
 import { supabase } from "../../lib/supabase";
 import { Link, navigate, useLocation } from "../../lib/router";
 import { formatPrice } from "../../lib/format";
@@ -33,6 +34,7 @@ const PAGES = {
   linking: { icon: LuLink, title: "Card linking", el: () => <CardLinking /> },
   pokewallet: { icon: LuCloud, title: "PokéWallet API Management", el: () => <PokeWallet /> },
   attention: { icon: LuTriangleAlert, title: "Needs attention", el: () => <Attention /> },
+  security: { icon: LuKeyRound, title: "2-step login", el: () => <Security /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
   images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },
   setimages: { icon: LuImage, title: "Missing set logos", el: () => <SetImages /> },
@@ -282,7 +284,7 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "created_at", label: "Date", render: (r) => date(r.created_at) },
         { key: "email", label: "Customer" },
         { key: "total_cents", label: "Total", render: (r) => eur(r.total_cents) },
-        { key: "status", label: "Status", render: (r) => pill(String(r.status), r.status === "paid" ? "brand" : r.status === "shipped" ? "ok" : r.status === "pending" ? "warn" : "muted") },
+        { key: "status", label: "Status", render: (r) => <span className="inline-flex flex-wrap gap-1">{pill(String(r.status), r.status === "paid" ? "brand" : r.status === "shipped" ? "ok" : r.status === "pending" ? "warn" : "muted")}{r.needs_review ? pill("check: stock", "warn") : null}{r.test_mode ? pill("TEST", "muted") : null}</span> },
       ],
       fields: [
         { key: "status", label: "Status", type: "select", required: true, options: ["pending", "paid", "shipped", "cancelled", "refunded"].map((s) => ({ value: s, label: s })) },
@@ -297,6 +299,9 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "shipping_address", label: "Shipping address", type: "readonly" },
         { key: "billing_address", label: "Billing address", type: "readonly" },
         { key: "stripe_session_id", label: "Stripe session", type: "readonly" },
+        // Paid but not enough stock (shop39): refund or deliver partly, then untick.
+        { key: "needs_review", label: "Needs review (paid, but stock was short)", type: "checkbox" },
+        { key: "payment_note", label: "Payment note", type: "readonly" },
       ],
     },
     events: {
@@ -599,7 +604,7 @@ export function Admin() {
         <p className="flex items-center gap-2 px-3 py-2 text-[12px] font-bold uppercase tracking-wide text-faint"><LuShieldAlert className="size-4" /> Admin</p>
         <AdminNav tab={tab} attention={attention} items={{ ...Object.fromEntries(Object.entries(PAGES).map(([k, v]) => [k, { icon: v.icon, title: v.title }])), ...Object.fromEntries(Object.entries(resources).map(([k, v]) => [k, { icon: v.icon, title: v.title }])) }} />
       </nav>
-      <div className="min-w-0">{page ? page.el() : <AdminTable key={tab} res={resources[tab]} />}</div>
+      <div className="min-w-0"><MfaGate>{page ? page.el() : <AdminTable key={tab} res={resources[tab]} />}</MfaGate></div>
     </div>
   );
 }
@@ -609,7 +614,7 @@ const NAV_GROUPS: { id: string; title: string; keys: string[] }[] = [
   { id: "shop", title: "Shop & orders", keys: ["packing", "orders", "products", "inventory", "setstock", "import", "discounts", "shipping", "featured"] },
   { id: "cards", title: "Cards & pictures", keys: ["attention", "linking", "images", "setimages", "pictures", "pokewallet", "conditions"] },
   { id: "customers", title: "Customers", keys: ["customers", "messages", "tickets", "reviews", "restock", "newsletter"] },
-  { id: "content", title: "Events & content", keys: ["events", "conventions", "locations", "pages", "settings"] },
+  { id: "content", title: "Events & content", keys: ["events", "conventions", "locations", "pages", "settings", "security"] },
 ];
 type NavItem = { icon: typeof LuUsers; title: string };
 function AdminNav({ tab, attention, items }: { tab: string; attention: number; items: Record<string, NavItem> }) {

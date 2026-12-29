@@ -1,6 +1,7 @@
 import { runRestockMails } from "../tools/restock";
 import { useEffect, useMemo, useState } from "react";
 import { LuBoxes, LuDownload, LuHistory, LuLoaderCircle, LuSearch, LuCheck } from "react-icons/lu";
+import { csvCell } from "../../../lib/csv";
 import { supabase } from "../../../lib/supabase";
 import { navigate } from "../../../lib/router";
 import { formatPrice } from "../../../lib/format";
@@ -129,7 +130,7 @@ export function InventoryDashboard() {
       const since = imports[0]?.created_at ?? null;
       const rows = await onlineSales(supabase, since);
       const kindArt = (k?: string) => (!k ? "" : k === "single" ? "Single" : k === "graded" ? "Slab" : (ACCESSORY_KINDS as string[]).includes(k) ? "Zubehör" : "Sealed");
-      const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const esc = (v: unknown) => csvCell(v);
       const lines = [
         ["Datum", "SKU", "TCG", "Art", "Vertriebskanal", "Menge", "VK/Stk €", "Umsatz €", "Bestellnummer", "Notizen"].map(esc).join(";"),
         ...rows.map((r) =>

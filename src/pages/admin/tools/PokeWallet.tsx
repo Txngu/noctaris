@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { LuCircleAlert, LuUpload, LuDownload, LuLoaderCircle, LuPause, LuPlay, LuPlus, LuRefreshCw, LuX } from "react-icons/lu";
+import { csvCell } from "../../../lib/csv";
 import { supabase } from "../../../lib/supabase";
 import { navigate, useLocation } from "../../../lib/router";
 import { button } from "../../../components/ui/Button";
@@ -457,7 +458,7 @@ function SetsTab() {
   };
   const exportCsv = () => {
     const head = ["game", "pokewallet_set_id", "official_set_code", "set_name", "language", "release_date", "card_count", "noctaris_set_id", "noctaris_set_code", "noctaris_set_name", "aliases"];
-    const esc = (v: unknown) => { const t = String(v ?? ""); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    const esc = (v: unknown) => csvCell(v);
     const lines = shown.map((r) => { const o = r.set_id ? ours.get(r.set_id) : null; return [r.game, r.pw_set_id, r.set_code, r.name, r.language, r.release_date, r.card_count, r.set_id, o ? o.code ?? o.external_id : "", o ? o.name_noctaris || o.name : "", aliases.filter((a) => a.set_id === r.set_id).map((a) => a.alias).join(", ")].map(esc).join(";"); });
     const blob = new Blob(["﻿" + [head.join(";"), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `noctaris-sets-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); URL.revokeObjectURL(a.href);
