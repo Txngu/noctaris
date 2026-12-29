@@ -6,6 +6,7 @@ import { sameNumberKey } from "../shared/cardNumber.mjs";
 // exactly one card fits set + number AND the name agrees. Everything else needs an admin decision.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanCardName, nameAgrees, parseNumber } from "../pages/binder/importList";
+import { cardPrinting, looseSetName, narrowCards, nameClose, opPrefix, pickRarity, sameCardNumber, sortNumber } from "./printing";
 import { dexIdsFor, fold, type DexEntry } from "./pokedex";
 import { regionsFor } from "../pages/admin/inventory/model";
 import { langGroup, loadPwSets, setGroup, setIdsForPwCode } from "./setMaster";
@@ -200,14 +201,26 @@ export async function loadLinkSets(db: SupabaseClient): Promise<LinkSet[]> {
   return out;
 }
 
-async function cardsByNumber(ctx: LinkContext, setIds: number[], number: string | null): Promise<LinkCard[]> {
+async function cardsByNumber(ctx: LinkContext, setIds: number[], number: string | null, game = "pokemon"): Promise<LinkCard[]> {
   const nums = numberVariants(number);
   if (!setIds.length || !nums.length) return [];
-  const key = `n:${setIds.join(",")}:${nums.join(",")}`;
+  const key = `n:${game}:${setIds.join(",")}:${nums.join(",")}`;
   if (ctx.cache?.has(key)) return ctx.cache.get(key)!;
   const { data, error } = await ctx.db.from("tcg_cards").select(CARD_FIELDS).in("set_id", setIds.slice(0, 50)).in("number", nums).limit(50);
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as LinkCard[];
+  let rows = (data ?? []) as LinkCard[];
+  // Other games write numbers differently in the Excel and the database ("112" / "OP14-112", "LOB-DE001" / "LOB-EN001",
+  // "SFD-237" / "237"): search by the plain number and compare with the game's rule (owner, 29 Dec 2026).
+  const plain = game !== "pokemon" ? sortNumber(number) : null;
+  if (plain != null) {
+    const { data: more, error: e2 } = await ctx.db.from("tcg_cards").select(CARD_FIELDS).in("set_id", setIds.slice(0, 50)).eq("number_sort", plain).limit(60);
+    if (e2) throw new Error(e2.message);
+    const seen = new Set(rows.map((r) => r.id));
+    rows = [...rows, ...((more ?? []) as LinkCard[]).filter((c) => !seen.has(c.id) && sameCardNumber(game, number, c.number))];
+    // Magic "73★" and "73" are different cards: an exact number wins
+    const exact = rows.filter((c) => String(c.number ?? "").toUpperCase() === String(number ?? "").trim().toUpperCase());
+    if (exact.length) rows = exact;
+  }
   ctx.cache?.set(key, rows);
   return rows;
 }
@@ -287,10 +300,16 @@ export function setsFor(p: LinkProduct, all: LinkSet[]) {
   const name = p.set_name && !EMPTY_SET.test(p.set_name.trim()) ? n(p.set_name) : "";
   // set code + language decide: PokéWallet master list and saved aliases (same language group only)
   const aliased = new Set([...aliasSetIds(p.game, p.set_code, p.card_language), ...(p.game === "pokemon" ? setIdsForPwCode(p.set_code, p.card_language) : [])]);
-  const hit = (s: LinkSet) => s.game === p.game && (aliased.has(s.id) || codes.some((v) => v === n(s.code) || v === n(s.external_id)) || (!!name && [s.name, s.name_noctaris, ...Object.values(s.names ?? {})].some((x) => x && n(x) === name)));
+  // One Piece: the card database merges some sets ("OP14-EB04" = The Azure Sea's Seven + Egghead Crisis EB04),
+  // so the code "EB04" or "OP-14" in the Excel is one part of that set code (owner, 29 Dec 2026).
+  const pre = p.game === "onepiece" ? opPrefix(p.set_code) : null;
+  const opPart = (s: LinkSet) => !!pre && [s.code, s.external_id].some((c) => (c ?? "").split(/[\s-]+/).some((x) => opPrefix(x.replace(/^([a-z]+)(\d)/i, "$1-$2")) === pre));
+  const hit = (s: LinkSet) => s.game === p.game && (aliased.has(s.id) || codes.some((v) => v === n(s.code) || v === n(s.external_id)) || opPart(s) || (!!name && [s.name, s.name_noctaris, ...Object.values(s.names ?? {})].some((x) => x && n(x) === name)));
   const regions = regionsFor(p.game, p.card_language);
   const inLang = (s: LinkSet) => regions.some((r) => r.region === s.region && r.langs.includes(s.lang));
-  const any = all.filter(hit);
+  let any = all.filter(hit);
+  // other games: set name typed a little differently ("Spiritforge" = "Spiritforged"), only when one set fits
+  if (!any.length && p.game !== "pokemon") { const loose = looseSetName(p.set_name, all.filter((s) => s.game === p.game)) ?? looseSetName(p.set_code, all.filter((s) => s.game === p.game)); if (loose) any = [loose]; }
   const own = any.filter(inLang);
   // Sister sets with the same official code ("30th Celebration" + "30th Classic Collection" = 30C) or a sub-set code ("CRZ:GG").
   const codes2 = new Set(own.map((s) => s.code).filter(Boolean) as string[]);
@@ -304,7 +323,7 @@ async function bySetTotal(p: LinkProduct, ctx: LinkContext, pool: LinkSet[], exc
   if (!total) return [];
   const cand = pool.filter((s) => !exclude.includes(s.id) && (s.card_count_official === total)).slice(0, 25);
   if (!cand.length) return [];
-  const cards = await cardsByNumber(ctx, cand.map((s) => s.id), p.card_number);
+  const cards = await cardsByNumber(ctx, cand.map((s) => s.id), p.card_number, p.game);
   return cards.filter((c) => namesMatch(p, c, ctx.dex) || bestSimilarity(p, c) >= 0.8).slice(0, 4).map((c) => suggestion(p, c, cand.find((s) => s.id === c.set_id)!, "otherSet", ctx.dex));
 }
 const isSubset = (s: LinkSet, own: LinkSet[]) => own.length > 1 && (s.card_count_total ?? 999) <= 60 && own.some((o) => o.id !== s.id && (o.card_count_total ?? 0) > (s.card_count_total ?? 0));
@@ -361,7 +380,7 @@ export async function diagnose(p: LinkProduct, ctx: LinkContext): Promise<Diagno
     // Not in this language: same code/name in another language catalogue?
     const sug: Suggestion[] = [];
     if (other.length) {
-      const cards = await cardsByNumber(ctx, other.map((s) => s.id), p.card_number);
+      const cards = await cardsByNumber(ctx, other.map((s) => s.id), p.card_number, p.game);
       for (const c of cards.slice(0, 6)) sug.push(suggestion(p, c, other.find((s) => s.id === c.set_id)!, "otherLang", ctx.dex));
       return {
         ...base, state: "noset", sets: other, suggestions: sug,
@@ -373,7 +392,7 @@ export async function diagnose(p: LinkProduct, ctx: LinkContext): Promise<Diagno
     // Unknown code/name: try number + name across the language pool (only as suggestions)
     const fuzzy = pool.filter((s) => p.set_name && similar(p.set_name, s.name_noctaris || s.name) >= 0.75).slice(0, 5);
     for (const s of fuzzy) {
-      for (const c of await cardsByNumber(ctx, [s.id], p.card_number)) if (namesMatch(p, c, ctx.dex) || bestSimilarity(p, c) >= 0.8) sug.push(suggestion(p, c, s, "otherSet", ctx.dex));
+      for (const c of await cardsByNumber(ctx, [s.id], p.card_number, p.game)) if (namesMatch(p, c, ctx.dex) || bestSimilarity(p, c) >= 0.8) sug.push(suggestion(p, c, s, "otherSet", ctx.dex));
     }
     const corr = sug.length === 1 ? correctionsFor(p, sug[0].card, sug[0].set) : [];
     return {
@@ -387,14 +406,38 @@ export async function diagnose(p: LinkProduct, ctx: LinkContext): Promise<Diagno
   }
 
   const ids = own.map((s) => s.id);
-  const byNum = await cardsByNumber(ctx, ids, p.card_number);
+  let byNum = await cardsByNumber(ctx, ids, p.card_number, p.game);
   const setOf = (c: LinkCard) => own.find((s) => s.id === c.set_id)!;
-  const agree = byNum.filter((c) => namesMatch(p, c, ctx.dex) && !nameIsWrong(p, c, ctx.dex));
+  // One Piece: a merged set holds OP14-025 and EB04-025 – keep the cards whose number starts with the product's set code.
+  const pre = p.game === "onepiece" ? opPrefix(p.set_code) : null;
+  if (pre && byNum.some((c) => (c.number ?? "").toUpperCase().startsWith(pre + "-"))) byNum = byNum.filter((c) => (c.number ?? "").toUpperCase().startsWith(pre + "-"));
+  let agree = byNum.filter((c) => namesMatch(p, c, ctx.dex) && !nameIsWrong(p, c, ctx.dex));
+  // One Piece (owner, 29 Dec 2026): the Excel often has a short name ("Demon Aura", "Nefeltari") – set + number already
+  // decide, so the name only has to fit word for word. Then the version in "Rarität"/"Variante" picks the print
+  // (Alternate Art, SP, Manga …). Unclear version → the admin still chooses.
+  let printingNote = "";
+  if (p.game !== "pokemon") {
+    // Name: short forms and small spelling differences are fine because set + number already match.
+    if (!agree.length) agree = byNum.filter((c) => [p.name_en, p.name_de].some((nm) => nm && nameClose(nm, c.name)));
+    // Yu-Gi-Oh!: a full number ("LOB-DE001") is unique – German/French names can't be compared with the English list.
+    const fullYgo = p.game === "yugioh" && /^[A-Z0-9]{2,5}-[A-Z]{0,2}[A-Z]?\d{2,4}$/i.test(String(p.card_number ?? "").trim());
+    if (!agree.length && fullYgo && byNum.length && new Set(byNum.map((c) => cleanCardName(c.name).toLowerCase())).size === 1) agree = byNum;
+    if (agree.length > 1) {
+      // One Piece / Riftbound: the version is in the name ("(Alternate Art)", "(SP)", "(Signature)" …)
+      const left = narrowCards(p.game, { name: productName(p), rarity: p.rarity, variant: p.variant, number: p.card_number, setCode: p.set_code }, agree, () => true);
+      if (left.length === 1) { agree = left; printingNote = ` Version from the product (“${[p.card_number, p.rarity, p.variant].filter(Boolean).join(" · ")}”): ${cardPrinting(left[0].name)}${left[0].rarity ? ` · ${left[0].rarity}` : ""}.`; }
+    }
+    if (agree.length > 1) {
+      // Yu-Gi-Oh!: one card per rarity under the same number ("UR" = Ultra Rare)
+      const one = pickRarity(p.rarity, agree);
+      if (one) { agree = [one]; printingNote = ` Rarity from the product (“${p.rarity}”): ${one.rarity}.`; }
+    }
+  }
   if (agree.length === 1) {
     const s = setOf(agree[0]);
     return {
       ...base, state: "auto", sets: own, suggestions: [suggestion(p, agree[0], s, "exact", ctx.dex)], corrections: correctionsFor(p, agree[0], s).filter((c) => c.field === "rarity"),
-      summary: `Exactly one card fits: ${cardEnglishName(agree[0])} #${agree[0].number} in ${setLabel(s)}.`,
+      summary: `Exactly one card fits: ${cardEnglishName(agree[0])} #${agree[0].number} in ${setLabel(s)}.${printingNote}`,
       reasons: ["The card was probably added to the card database after this product was created, or the product was saved before linking existed."],
       fix: "Link it (Retry automatic matching or Link to this card).",
     };
@@ -415,10 +458,15 @@ export async function diagnose(p: LinkProduct, ctx: LinkContext): Promise<Diagno
     }
   }
   if (agree.length > 1) {
+    const prints = p.game !== "pokemon" && new Set(agree.map((c) => c.set_id)).size === 1;
+    const byRarity = new Set(agree.map((c) => cardPrinting(c.name))).size === 1; // Yu-Gi-Oh!: same name, different rarity
     return {
       ...base, state: "multiple", sets: own, suggestions: agree.map((c) => suggestion(p, c, setOf(c), "exact", ctx.dex)),
-      summary: `${agree.length} cards fit set + number + name (e.g. the same number in ${agree.map((c) => setLabel(setOf(c))).join(" and ")}).`,
-      reasons: ["The set code/name points to more than one set or printing."], fix: "Choose the correct printing.",
+      summary: prints
+        ? `${agree.length} versions of #${agree[0].number} exist (${agree.map((c) => (byRarity ? c.rarity ?? "?" : cardPrinting(c.name))).join(", ")}) and the product does not say which one.`
+        : `${agree.length} cards fit set + number + name (e.g. the same number in ${agree.map((c) => setLabel(setOf(c))).join(" and ")}).`,
+      reasons: [prints ? (byRarity ? "The product's rarity does not match exactly one of them." : "Rarität/Variante do not name the version (e.g. “SR” + “Full Art”).") : "The set code/name points to more than one set or printing."],
+      fix: prints ? (byRarity ? "Choose the card – or write the exact rarity in the Excel (e.g. Ultra Rare, Secret Rare, Quarter Century Secret Rare)." : "Choose the version – or write it in the Excel's “Variante” (Normal, Alternate Art, SP, Manga, Signature …) so the next import links it by itself.") : "Choose the correct printing.",
     };
   }
   if (byNum.length) {
@@ -484,7 +532,7 @@ export async function diagnose(p: LinkProduct, ctx: LinkContext): Promise<Diagno
       reasons: ["The set name/code is probably wrong (the printed total belongs to another set)."], fix: "Check the suggested card and apply the set correction." };
   }
   const sug = byName.slice(0, 6).map((c) => suggestion(p, c, setOf(c), "name", ctx.dex));
-  if (other.length) for (const c of (await cardsByNumber(ctx, other.map((s) => s.id), p.card_number)).slice(0, 3)) sug.push(suggestion(p, c, other.find((s) => s.id === c.set_id)!, "otherLang", ctx.dex));
+  if (other.length) for (const c of (await cardsByNumber(ctx, other.map((s) => s.id), p.card_number, p.game)).slice(0, 3)) sug.push(suggestion(p, c, other.find((s) => s.id === c.set_id)!, "otherLang", ctx.dex));
   const count = own.reduce((a, s) => a + (s.card_count_total ?? 0), 0);
   const biggerOther = other.filter((s) => (s.card_count_total ?? 0) > count);
   const num = parseNumber(p.card_number);
