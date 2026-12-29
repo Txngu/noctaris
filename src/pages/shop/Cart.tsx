@@ -1,4 +1,5 @@
 import { FUNCTIONS } from "../../config";
+import { isNetworkError, isOnline } from "../../lib/net";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   LuTrash2, LuMinus, LuPlus, LuX, LuTruck, LuPercent, LuUser, LuClipboardList, LuCreditCard, LuLock,
@@ -200,7 +201,10 @@ export function Cart() {
         setPayError(t("cart.stockGone", { name: p ? pick(p, "name", lang) : "", n: Number(stock[2]) }));
         return;
       }
-      setPayError(msg === "not_configured" || /not found|404|Failed to send/i.test(String(error?.message ?? msg)) ? t("cart.notSetUp") : t("cart.payError", { msg: msg || String(error?.message ?? "") }));
+      // never show technical error texts to customers (owner, 29 Dec 2026); the details are in the function log
+      setPayError(!isOnline() || isNetworkError(error) ? t("net.offlineTitle") + " – " + t("net.offlineText")
+        : msg === "not_open" ? t("cart.notOpen")
+        : msg === "not_configured" || /not found|404|Failed to send/i.test(String(error?.message ?? msg)) ? t("cart.notSetUp") : t("cart.payError"));
       return;
     }
     // Remember what is being paid for: after the payment exactly these pieces leave the cart (not items added later).

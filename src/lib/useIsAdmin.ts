@@ -7,10 +7,16 @@ const cache = new Map<string, Promise<boolean>>();
 
 /** True only for signed-in admins (checked against the database). */
 export function useIsAdmin() {
-  const { user } = useAuth();
-  const [admin, setAdmin] = useState(false);
+  return useIsAdminState() === true;
+}
+/** Like useIsAdmin, but null while it is not known yet (signing in / asking the database). */
+export function useIsAdminState(): boolean | null {
+  const { user, ready } = useAuth();
+  const [admin, setAdmin] = useState<boolean | null>(null);
   useEffect(() => {
+    if (!ready) return setAdmin(null);
     if (!user || !supabase) return setAdmin(false);
+    setAdmin(null);
     let alive = true;
     let p = cache.get(user.id);
     if (!p) {
@@ -19,6 +25,6 @@ export function useIsAdmin() {
     }
     p.then((v) => alive && setAdmin(v));
     return () => { alive = false; };
-  }, [user]);
+  }, [user, ready]);
   return admin;
 }

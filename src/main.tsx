@@ -18,7 +18,10 @@ import { StoreProvider } from "./lib/store";
 import { AuthProvider } from "./lib/auth";
 import { startHeroCards } from "./data/heroCards";
 import { loadAnalytics } from "./lib/analytics";
+import { startLaunch } from "./data/launch";
 
+// Launch countdown: ask right away whether the shop is open (no flash of the shop before the countdown).
+void startLaunch();
 // Home page: ask for the banner cards before React renders (audit 22 Dec 2026 – no placeholder flash).
 if (["", "#", "#/"].includes(location.hash)) void startHeroCards();
 // Visitor statistics (Cloudflare Web Analytics) – after the page has loaded, so it never slows the shop down.

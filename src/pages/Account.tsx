@@ -1,8 +1,10 @@
 import { NotifyToggle } from "../components/NotifyToggle";
+import { isNetworkError } from "../lib/net";
 import { useEffect, useState, type FormEvent } from "react";
 import { LuBookOpen, LuLibrary, LuLogOut, LuLoaderCircle, LuShieldAlert, LuHeart, LuEye, LuEyeOff, LuChevronRight, LuKeyRound, LuShoppingCart, LuTruck } from "react-icons/lu";
 import { AddressFields, Field, addressErrors, emptyAddress, type Address } from "../components/shop/AddressForm";
 import { SavedAddress } from "../components/account/SavedAddress";
+import { DeleteAccount, DELETED_FLAG } from "../components/account/DeleteAccount";
 import { supabase } from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
 import { useAuth, type AuthCode } from "../lib/auth";
@@ -45,6 +47,13 @@ export function Account() {
     const id = setTimeout(() => setCool((c) => ({ reset: Math.max(0, c.reset - 1), confirm: Math.max(0, c.confirm - 1) })), 1000);
     return () => clearTimeout(id);
   }, [cool]);
+  // The account was just deleted (DeleteAccount signs out, the sign-in form shows this once).
+  useEffect(() => {
+    if (user) return;
+    try {
+      if (sessionStorage.getItem(DELETED_FLAG)) { sessionStorage.removeItem(DELETED_FLAG); setMsg({ kind: "ok", text: t("account.deleteDone") }); }
+    } catch { /* private mode */ }
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
   // Message from an e-mail link the visitor just opened.
   useEffect(() => {
     if (!notice || notice === "recovery") return;
@@ -54,7 +63,7 @@ export function Account() {
   }, [notice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const errText = (code: AuthCode, message?: string) =>
-    code === "offline" ? t("state.notConnectedTitle") : code === "unknown" && message ? message : t(`auth.err.${code}`);
+    code === "offline" ? t("state.notConnectedTitle") : code === "unknown" ? (isNetworkError(message) ? t("net.offlineTitle") : t("net.errorText")) : t(`auth.err.${code}`);
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
   const submit = async (e: FormEvent) => {
@@ -218,6 +227,7 @@ export function Account() {
                     </button>
                     <p aria-live="polite" className="mt-1.5 text-[12.5px] text-ok">{pwSent ? t("account.passwordSent") : ""}</p>
                   </div>
+                  <DeleteAccount />
                 </div>
               </section>
             </aside>
@@ -368,7 +378,7 @@ function NewPassword() {
     setMsg(null);
     const r = await setNewPassword(pw);
     setBusy(false);
-    if (!r.ok) return setMsg({ kind: "error", text: r.code === "unknown" && r.message ? r.message : t(`auth.err.${r.code}`) });
+    if (!r.ok) return setMsg({ kind: "error", text: r.code === "unknown" ? (isNetworkError(r.message) ? t("net.offlineTitle") : t("net.errorText")) : t(`auth.err.${r.code}`) });
     setPw("");
     setPw2("");
     setDone(true);

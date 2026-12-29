@@ -35,7 +35,12 @@ import { ProductPage } from "./pages/shop/ProductPage";
 import { Cart, OrderResult } from "./pages/shop/Cart";
 import { Singles } from "./pages/shop/Singles";
 import { usePokedex } from "./data/pokedex";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
+import { ErrorBoundary } from "./components/ui/ErrorBoundary";
+import { OfflineBar } from "./components/ui/OfflineBar";
+import { LaunchPage } from "./pages/Launch";
+import { isClosed, useLaunch } from "./data/launch";
+import { useIsAdminState } from "./lib/useIsAdmin";
 // Pages most visitors never open (admin, binders, card database, account …) load only when needed,
 // so the shop's first page downloads far less JavaScript.
 // After a new version is uploaded, an open tab may ask for page files that no longer exist (404).
@@ -122,9 +127,31 @@ if (typeof window !== "undefined") {
   window.addEventListener("load", () => (idle ? idle(go, { timeout: 4000 }) : window.setTimeout(go, 2500)), { once: true });
 }
 
+/** Shown to signed-in admins while visitors still see the countdown. */
+function LaunchAdminBar() {
+  const { t } = useI18n();
+  return (
+    <p className="bg-night px-4 py-2 text-center text-[13px] font-semibold text-night-ink">
+      {t("launch.adminBar")} <a href="#/admin?tab=launch" className="underline underline-offset-2">Admin → Launch countdown</a>
+    </p>
+  );
+}
+
 export function App() {
   const { path } = useLocation();
   usePokedex(); // loads the multilingual Pokémon names once (search + Latin names of Japanese cards)
+  // Launch countdown (owner, 29 Dec 2026): visitors see only the countdown until it reaches zero.
+  // Admin and account pages stay reachable so an admin can sign in; signed-in admins see the normal shop.
+  const launch = useLaunch();
+  const admin = useIsAdminState();
+  const [opened, setOpened] = useState(false);
+  if (path === "/launch" && launch) return <LaunchPage launch={launch} preview onOpen={() => { location.hash = "#/"; }} />;
+  const closed = !!launch && !opened && isClosed(launch);
+  if (launch === null) return <div className="surface-night min-h-dvh" />; // first visit, answer not there yet (max ~2.5 s)
+  if (closed && path !== "/admin" && path !== "/konto") {
+    if (admin === null) return <div className="surface-night min-h-dvh" />;
+    if (!admin) return <LaunchPage launch={launch} onOpen={() => setOpened(true)} />;
+  }
   // Binder print / PDF view: only the binder pages, no shop header or footer.
   const print = /^\/binder\/([0-9a-f-]{36})\/print$/i.exec(path);
   if (print) return <Suspense fallback={null}><BinderPrint id={print[1]} /></Suspense>;
@@ -137,14 +164,18 @@ export function App() {
       >
         Zum Inhalt springen
       </button>
+      {closed && admin && <LaunchAdminBar />}
       <TopBar />
       <StickyTop />
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
         <Suspense fallback={<div className="container-x py-16"><div className="mx-auto h-1 w-40 overflow-hidden rounded-full bg-sunken"><div className="h-full w-1/3 animate-[loadbar_1s_ease-in-out_infinite] rounded-full bg-brand" /></div></div>}>
-          <Page />
+          <ErrorBoundary key={path}>
+            <Page />
+          </ErrorBoundary>
         </Suspense>
       </main>
       <Footer />
+      <OfflineBar />
     </div>
   );
 }

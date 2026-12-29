@@ -285,3 +285,11 @@ html { scroll-padding-top: 140px; }
 
 /* Thin loading bar while a page's code is fetched (lazy pages) */
 @keyframes loadbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+
+/* Launch countdown (owner, 29 Dec 2026): the compass star turns very slowly behind the timer; each new second
+   of the timer drops in softly. Nothing moves for visitors who asked for reduced motion. */
+@keyframes launchSpin { to { transform: rotate(360deg); } }
+@keyframes launchTick { from { opacity: .35; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.launch-star { animation: launchSpin 140s linear infinite; }
+.launch-tick { animation: launchTick .45s cubic-bezier(.2,.7,.2,1); }
+@media (prefers-reduced-motion: reduce) { .launch-star, .launch-tick { animation: none; } }

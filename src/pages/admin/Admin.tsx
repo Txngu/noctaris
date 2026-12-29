@@ -13,12 +13,14 @@ import { ImportWizard } from "./inventory/ImportWizard";
 import { LuBoxes, LuFileSpreadsheet, LuImageOff, LuMailCheck, LuClipboardCheck, LuBellRing } from "react-icons/lu";
 import { MissingImages } from "./tools/MissingImages";
 import { BulkPhotos } from "./tools/BulkPhotos";
+import { LaunchAdmin } from "./tools/LaunchAdmin";
+import { DataCleanup } from "./tools/DataCleanup";
 import { SetImages } from "./tools/SetImages";
 import { Featured } from "./tools/Featured";
 import { Packing } from "./tools/Packing";
 import { RestockMails } from "./tools/RestockMails";
 import { Attention, AttentionBanner, LEGACY_CONDITIONS, useAttentionCount } from "./tools/Attention";
-import { LuTriangleAlert, LuImage, LuImages, LuSparkle, LuLibrary } from "react-icons/lu";
+import { LuTriangleAlert, LuImage, LuImages, LuSparkle, LuLibrary, LuTimer, LuShieldCheck } from "react-icons/lu";
 import { SetInventory } from "./tools/SetInventory";
 import { SetHint } from "./tools/SealedSets";
 import { ImageProviders } from "./tools/ImageProviders";
@@ -36,6 +38,8 @@ const PAGES = {
   pokewallet: { icon: LuCloud, title: "PokéWallet API Management", el: () => <PokeWallet /> },
   attention: { icon: LuTriangleAlert, title: "Needs attention", el: () => <Attention /> },
   security: { icon: LuKeyRound, title: "2-step login", el: () => <Security /> },
+  launch: { icon: LuTimer, title: "Launch countdown", el: () => <LaunchAdmin /> },
+  cleanup: { icon: LuShieldCheck, title: "Data cleanup", el: () => <DataCleanup /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
   images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },
   bulkphotos: { icon: LuImages, title: "Bulk product photos", el: () => <BulkPhotos /> },
@@ -615,8 +619,8 @@ export function Admin() {
 const NAV_GROUPS: { id: string; title: string; keys: string[] }[] = [
   { id: "shop", title: "Shop & orders", keys: ["packing", "orders", "products", "bulkphotos", "inventory", "setstock", "import", "discounts", "shipping", "featured"] },
   { id: "cards", title: "Cards & pictures", keys: ["attention", "linking", "images", "setimages", "pictures", "pokewallet", "conditions"] },
-  { id: "customers", title: "Customers", keys: ["customers", "messages", "tickets", "reviews", "restock", "newsletter"] },
-  { id: "content", title: "Events & content", keys: ["events", "conventions", "locations", "pages", "settings", "security"] },
+  { id: "customers", title: "Customers", keys: ["customers", "messages", "tickets", "reviews", "restock", "newsletter", "cleanup"] },
+  { id: "content", title: "Events & content", keys: ["events", "conventions", "locations", "pages", "settings", "launch", "security"] },
 ];
 type NavItem = { icon: typeof LuUsers; title: string };
 function AdminNav({ tab, attention, items }: { tab: string; attention: number; items: Record<string, NavItem> }) {

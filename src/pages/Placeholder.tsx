@@ -1,10 +1,12 @@
 import { LuHammer, LuCompass } from "react-icons/lu";
 import { useI18n } from "../lib/i18n";
 import { ButtonLink } from "../components/ui/Button";
+import { IssuePage } from "../components/ui/IssuePage";
 
 /** Shown for routes that are planned but not built yet, and for unknown routes. */
 export function Placeholder({ notFound }: { notFound?: boolean }) {
   const { t } = useI18n();
+  if (notFound) return <IssuePage kind="notFound" />;
   const Icon = notFound ? LuCompass : LuHammer;
   return (
     <section className="container-x py-20 md:py-28">
