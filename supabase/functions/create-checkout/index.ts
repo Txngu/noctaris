@@ -113,12 +113,27 @@ Deno.serve(async (req) => {
     }
     const total = subtotal - discount + shipping;
 
+    // One open payment page per customer (audit R-1, 28 Dec 2026): a second tab or a double click must never
+    // leave two payable Stripe pages. Earlier pending orders of this e-mail are closed at Stripe first;
+    // a session Stripe will not close (already paid, webhook still on its way) is left alone.
+    const email = body.email.trim().toLowerCase();
+    const { data: open } = await db.from("orders").select("id,stripe_session_id").eq("email", email).eq("status", "pending").not("stripe_session_id", "is", null).limit(10);
+    for (const o of open ?? []) {
+      try {
+        await stripe(`checkout/sessions/${encodeURIComponent(o.stripe_session_id)}/expire`, {});
+        await db.rpc("release_stock", { p_order: o.id });
+        await db.from("orders").update({ status: "cancelled" }).eq("id", o.id).eq("status", "pending");
+      } catch {
+        /* already completed or expired at Stripe – the webhook decides what happens with that order */
+      }
+    }
+
     // Save the order as pending.
     const { data: order, error: oErr } = await db
       .from("orders")
       .insert({
         user_id: userId,
-        email: body.email.trim().toLowerCase(),
+        email,
         status: "pending",
         shipping_address: body.shipping_address,
         billing_address: body.billing_address ?? null,
@@ -177,7 +192,7 @@ Deno.serve(async (req) => {
             price_data: {
               currency: "eur",
               unit_amount: l.p.price_cents,
-              product_data: { name: l.name, ...(l.p.images?.[0] ? { images: { 0: l.p.images[0] } } : {}) },
+              product_data: { name: l.name, ...(l.p.images?.[0] ? { images: { 0: String(l.p.images[0]).split("#")[0] } } : {}) },
             },
           },
         ]),
@@ -199,6 +214,10 @@ Deno.serve(async (req) => {
     return json({ url: session.url, order: order.number });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    return json({ error: msg }, msg === "not_configured" ? 503 : 400);
+    // Known codes go to the shop (it shows a friendly text); anything else (database / Stripe details) stays in the
+    // function log and the customer gets a generic code – no internal details in the browser (audit S-7).
+    const known = /^(not_configured|unavailable:|stock:)/.test(msg);
+    if (!known) console.error(JSON.stringify({ at: new Date().toISOString(), fn: "create-checkout", error: msg.slice(0, 500) }));
+    return json({ error: known ? msg : "checkout_failed" }, msg === "not_configured" ? 503 : 400);
   }
 });
