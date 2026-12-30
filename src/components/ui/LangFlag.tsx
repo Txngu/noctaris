@@ -37,21 +37,22 @@ FLAGS["zh-cn"] = FLAGS.zh;
 const TEXT_BADGE: Record<string, string> = { "zh-tw": "繁" };
 
 /** Card language: flag (or text badge) + code, with the full language name as tooltip and for screen readers. */
-export function LangFlag({ code, showCode = true, className }: { code: string | null | undefined; showCode?: boolean; className?: string }) {
+/** hideName: the language name is already written next to the flag (filters) → not read out twice. */
+export function LangFlag({ code, showCode = true, className, hideName }: { code: string | null | undefined; showCode?: boolean; className?: string; hideName?: boolean }) {
   const { lang } = useI18n();
   const k = langKey(code);
   if (!k) return null;
   const name = langLabel(k === "ja" ? "ja" : k, lang);
   const flag = FLAGS[k];
   return (
-    <span title={name} className={cn("inline-flex items-center gap-1.5 align-middle", className)}>
+    <span title={hideName ? undefined : name} className={cn("inline-flex items-center gap-1.5 align-middle", className)}>
       {flag ? (
         <svg viewBox="0 0 30 20" className="h-[11px] w-[16.5px] shrink-0 overflow-hidden rounded-[2px] shadow-[0_0_0_1px_rgba(0,0,0,0.12)]" aria-hidden="true">{flag}</svg>
       ) : (
         <span aria-hidden="true" className="grid h-[13px] min-w-[16px] place-items-center rounded-[3px] bg-ink/80 px-0.5 text-[9px] font-bold leading-none text-white">{TEXT_BADGE[k] ?? k.slice(0, 2).toUpperCase()}</span>
       )}
       {showCode ? <span className="font-bold">{langCode(k)}</span> : null}
-      <span className="sr-only">{name}</span>
+      {!hideName && <span className="sr-only">{name}</span>}
     </span>
   );
 }

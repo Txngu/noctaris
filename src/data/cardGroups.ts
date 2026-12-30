@@ -19,12 +19,12 @@ export const langRegion = (code: string | null | undefined): "eu" | "asia" | nul
 const keyOf = (p: Product) =>
   p.card_id != null ? `c${p.card_id}` : `${p.game}|${(p.set_code ?? p.set_name ?? "").toLowerCase()}|${(p.card_number ?? "").toLowerCase()}|${(p.name_en ?? p.name_de ?? "").toLowerCase()}`;
 
-/** Groups an already filtered and sorted list; the groups keep the order of their first copy. Graded slabs stay single. */
+/** Groups an already filtered and sorted list; the groups keep the order of their first copy. Only single cards are grouped (slabs, sealed … stay single). */
 export function groupCopies(list: Product[]): CardGroup[] {
   const map = new Map<string, Product[]>();
   const order: string[] = [];
   for (const p of list) {
-    const k = p.kind === "graded" ? `g${p.id}` : keyOf(p);
+    const k = p.kind !== "single" ? `g${p.id}` : keyOf(p);
     const g = map.get(k);
     if (g) g.push(p); else { map.set(k, [p]); order.push(k); }
   }
