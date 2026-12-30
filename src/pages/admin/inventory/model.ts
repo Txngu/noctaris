@@ -425,7 +425,7 @@ export type ShopProduct = {
   id: string; sku: string | null; name_de: string; stock: number; price_cents: number; status: string; kind: string;
   game: string; card_id: number | null; card_language: string | null; condition: string | null; variant: string | null; grader: string | null;
   set_code?: string | null; set_name?: string | null; card_number?: string | null; created_at?: string | null; product_language?: string | null;
-  cert_number?: string | null;
+  cert_number?: string | null; images?: string[] | null;
 };
 export type DbSet = { id: number; game: string; region: string; lang: string; external_id: string; code: string | null; name: string; names: Record<string, string> };
 export type DbCard = { id: number; set_id: number; number: string | null; name: string; names: Record<string, string>; rarity: string | null; image_small: string | null };

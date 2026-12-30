@@ -18,7 +18,7 @@ async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: unkno
 export const loadShopProducts = async (db: SupabaseClient) =>
   // merged copies ("…~dup-…", hidden, stock 0) are history only – never matched again
   (await all<ShopProduct>((a, b) =>
-    db.from("products").select("id,sku,name_de,stock,price_cents,status,kind,game,card_id,card_language,condition,variant,grader,set_code,set_name,card_number,created_at,product_language,cert_number").order("id").range(a, b),
+    db.from("products").select("id,sku,name_de,stock,price_cents,status,kind,game,card_id,card_language,condition,variant,grader,set_code,set_name,card_number,created_at,product_language,cert_number,images").order("id").range(a, b),
   )).filter((p) => !p.sku?.includes("~dup-"));
 
 export const loadSets = async (db: SupabaseClient, games: string[]) => {

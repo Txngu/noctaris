@@ -225,7 +225,7 @@ export function Singles({ search }: { search?: { q: string; header: ReactNode } 
     <>
       <label className="relative mb-4 block">
         <span className="sr-only">{t("singles.searchNameNum")}</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("singles.searchNameNum")} className="h-11 w-full rounded-[6px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("singles.searchNameNum")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10" />
         <LuSearch aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
       </label>
       <div className="mb-2 space-y-2 border-b border-line pb-4 text-[13.5px]">

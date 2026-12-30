@@ -17,6 +17,7 @@ import { PageHero } from "../../components/layout/PageHero";
 import { ProductTile, ProductTileSkeleton } from "../../components/product/ProductTile";
 import { TrustRow } from "../../components/home/TrustRow";
 import { FilterGroup, CheckList, PriceRange, Pagination } from "../../components/shop/Filters";
+import { LangFlag } from "../../components/ui/LangFlag";
 import { Select } from "../../components/ui/Field";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink, button } from "../../components/ui/Button";
@@ -215,16 +216,41 @@ export function Listing({ config }: { config: ListingConfig }) {
         <p className="flex items-center gap-2 text-[16px] font-bold"><LuFilter className="size-[18px]" /> {t("list.filter")}</p>
         {activeCount > 0 && <button onClick={reset} className="text-[13px] font-semibold text-link underline-offset-2 hover:underline">{t("list.reset")}</button>}
       </div>
-      {cardLook && (
-        <label className="relative mb-4 block">
-          <span className="sr-only">{t("singles.searchName")}</span>
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("singles.searchName")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10" />
+      {/* Same order on every list as on Single cards (owner, 30 Dec 2026): search → availability → language → set →
+          type / grading → price last. Groups only show when the list has values for them. */}
+      <label className="relative mb-4 block">
+          <span className="sr-only">{cardLook ? t("singles.searchName") : t("list.searchHere")}</span>
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={cardLook ? t("singles.searchName") : t("list.searchHere")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10" />
           <LuSearch className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
         </label>
+      {availCounts.size > 0 && (
+        <FilterGroup title={t("list.availability")}>
+          <CheckList
+            options={(["in_stock", "preorder", "coming_soon"] as Avail[]).filter((a) => availCounts.has(a)).map((a) => ({ value: a, label: t(`list.${a === "in_stock" ? "inStock" : a === "preorder" ? "preorder" : "soon"}`), count: availCounts.get(a)! }))}
+            selected={avail}
+            onToggle={toggle(avail, setAvail) as (v: string) => void}
+          />
+        </FilterGroup>
       )}
-      {all.length > 0 && (
-        <FilterGroup title={t("list.price")}>
-          <PriceRange min={0} max={maxPrice} value={price[1] ? price : [0, maxPrice]} onChange={setPrice} />
+      {langCounts.size > 0 && (
+        <FilterGroup title={t("list.language")}>
+          <CheckList options={[...langCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: langLabel(v, lang), icon: <LangFlag code={v} showCode={false} />, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} />
+        </FilterGroup>
+      )}
+      {setCounts.size > 0 && (
+        <FilterGroup title={t("list.set")}>
+          <CheckList
+            options={[...setCounts].sort((a, b) => a[0].localeCompare(b[0], lang)).map(([v, n]) => ({ value: v, label: v, count: n }))}
+            selected={sets}
+            onToggle={toggle(sets, setSets)}
+            searchPlaceholder={t("list.searchSet")}
+            initial={6}
+          />
+        </FilterGroup>
+      )}
+      {kindCounts.size > 0 && (
+        <FilterGroup title={t("list.type")}>
+          <CheckList options={[...kindCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: t(`kinds.${v}`), count: n }))} selected={kinds} onToggle={toggle(kinds, setKinds)} initial={8} />
         </FilterGroup>
       )}
       {graderCounts.size > 0 && (
@@ -250,38 +276,14 @@ export function Listing({ config }: { config: ListingConfig }) {
           <CheckList options={[...gameCounts].map(([v, n]) => ({ value: v, label: t(`games.${v}`), count: n }))} selected={games} onToggle={toggle(games, setGames)} />
         </FilterGroup>
       )}
-      {setCounts.size > 0 && (
-        <FilterGroup title={t("list.set")}>
-          <CheckList
-            options={[...setCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: v, count: n }))}
-            selected={sets}
-            onToggle={toggle(sets, setSets)}
-            searchPlaceholder={t("list.searchSet")}
-          />
-        </FilterGroup>
-      )}
-      {kindCounts.size > 0 && (
-        <FilterGroup title={t("list.type")}>
-          <CheckList options={[...kindCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: t(`kinds.${v}`), count: n }))} selected={kinds} onToggle={toggle(kinds, setKinds)} initial={8} />
-        </FilterGroup>
-      )}
-      {langCounts.size > 0 && (
-        <FilterGroup title={t("list.language")}>
-          <CheckList options={[...langCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: langLabel(v, lang), count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} />
-        </FilterGroup>
-      )}
       {brandCounts.size > 0 && (
         <FilterGroup title={t("list.brand")}>
           <CheckList options={[...brandCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={brands} onToggle={toggle(brands, setBrands)} />
         </FilterGroup>
       )}
-      {availCounts.size > 0 && (
-        <FilterGroup title={t("list.availability")}>
-          <CheckList
-            options={(["in_stock", "preorder", "coming_soon"] as Avail[]).filter((a) => availCounts.has(a)).map((a) => ({ value: a, label: t(`list.${a === "in_stock" ? "inStock" : a === "preorder" ? "preorder" : "soon"}`), count: availCounts.get(a)! }))}
-            selected={avail}
-            onToggle={toggle(avail, setAvail) as (v: string) => void}
-          />
+      {all.length > 0 && (
+        <FilterGroup title={t("list.price")}>
+          <PriceRange min={0} max={maxPrice} value={price[1] ? price : [0, maxPrice]} onChange={setPrice} />
         </FilterGroup>
       )}
     </div>
@@ -339,7 +341,7 @@ export function Listing({ config }: { config: ListingConfig }) {
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-[16px] font-bold">{q.status === "ok" ? (cardLook ? t("singles.found", { n: filtered.length }) : t("list.count", { n: filtered.length })) : " "}</p>
-            {<label className={cn("relative order-last w-full sm:order-none sm:w-auto sm:min-w-[220px] sm:flex-1 md:max-w-xs", cardLook && "lg:hidden")}>
+            {<label className={cn("relative order-last w-full sm:order-none sm:w-auto sm:min-w-[220px] sm:flex-1 md:max-w-xs", "lg:hidden")}>
               <span className="sr-only">{t("list.searchHere")}</span>
               <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
               <input

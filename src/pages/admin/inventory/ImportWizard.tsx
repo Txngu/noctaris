@@ -1,6 +1,6 @@
 import { runRestockMails, type RestockRun } from "../tools/restock";
 import { narrowCards } from "../../../data/printing";
-import { useMemo, useState, type ChangeEvent } from "react";
+import { Fragment, useMemo, useState, type ChangeEvent } from "react";
 import {
   LuUpload, LuFileSpreadsheet, LuCircleAlert, LuCircleCheck, LuTriangleAlert, LuLink, LuUnlink, LuEyeOff, LuArrowRight, LuLoaderCircle, LuChevronDown,
 } from "react-icons/lu";
@@ -20,6 +20,7 @@ import { useLinkContext } from "../tools/LinkPanel";
 import { RecheckSummary } from "../tools/RecheckSummary";
 import { loadRecheckProducts, productIdsBySku, recheckProducts, type RecheckReport } from "../../../data/recheck";
 import { loadLinkLocks, setLinkLock } from "../../../data/cardLink";
+import { CardChoice, ExcelSide, ProductChoice } from "./ChoicePanel";
 
 /** Fields you can keep from the shop instead of taking them from the Excel (key → product columns). */
 const KEEP_FIELDS: { key: string; label: string; cols: string[] }[] = [
@@ -102,6 +103,8 @@ export function ImportWizard() {
   const [prepError, setPrepError] = useState("");
   const [cardChoice, setCardChoice] = useState<Record<string, number | null>>({});
   const [productChoice, setProductChoice] = useState<Record<string, string | null>>({});
+  // Rows whose "choose" panel is open (rows that still need a decision open by themselves).
+  const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
   // Shop vs Excel per product and field ("shop" = keep my value), and the default for all products.
   const [fieldChoice, setFieldChoice] = useState<Record<string, Record<string, "shop" | "excel">>>({});
   const [globalKeep, setGlobalKeep] = useState<Set<string>>(new Set());
@@ -362,6 +365,9 @@ export function ImportWizard() {
     d.action === filter,
   );
   const PER = 50;
+  // A row needing a decision opens by itself until the owner closes it; others open on "change".
+  const needsPick = (d: Decision) => (d.action === "choose" && !(d.item.key in productChoice)) || (d.cardAmbiguous && !(d.item.key in cardChoice));
+  const isOpen = (d: Decision) => openRows[d.item.key] ?? needsPick(d);
   const pageRows = shown.slice(page * PER, page * PER + PER);
 
   // Bulk price list keys (rarity from the card database, then variant).
@@ -769,26 +775,30 @@ export function ImportWizard() {
                 {pageRows.map((d) => {
                   const it = d.item;
                   return (
-                    <tr key={it.key} className="align-top">
+                    <Fragment key={it.key}>
+                    <tr className="align-top">
                       <td className="border-b border-line py-2 pr-2"><ActionPill d={d} /></td>
                       <td className="border-b border-line py-2 pr-3 text-[12px] text-muted">{it.sheet}<br />#{it.rowNo}</td>
                       <td className="border-b border-line py-2 pr-3">
-                        <b>{productName(it) || "—"}</b>
-                        <span className="block text-[12px] text-muted">{[it.setCode ?? it.setName, it.number && `#${it.number}`, it.language, it.condition, it.variant].filter(Boolean).join(" · ")}</span>
-                        {it.sku && <span className="block font-mono text-[11px] text-faint">{it.sku}</span>}
+                        <span className="flex gap-2.5">
+                          {d.card?.image_small || d.product?.images?.[0]
+                            ? <img src={d.card?.image_small ?? d.product?.images?.[0] ?? ""} alt="" loading="lazy" className="h-[60px] w-[43px] shrink-0 rounded-[3px] bg-sunken object-contain" />
+                            : <span className="h-[60px] w-[43px] shrink-0 rounded-[3px] bg-sunken" aria-hidden="true" />}
+                          <span className="min-w-0">
+                            <b>{productName(it) || "—"}</b>
+                            <span className="block text-[12px] text-muted">{[it.setName ?? it.setCode, it.number && `#${it.number}`, it.language, it.condition, it.rarity, it.variant].filter(Boolean).join(" · ")}</span>
+                            {it.sku && <span className="block font-mono text-[11px] text-faint">{it.sku}</span>}
+                          </span>
+                        </span>
                       </td>
                       <td className="border-b border-line py-2 pr-3">
                         {it.category === "sealed" || it.category === "accessory" ? <span className="text-faint">—</span> : d.cards.length === 0 ? (
                           <span className="flex items-center gap-1 text-[12px] text-faint"><LuUnlink className="size-3.5" /> not in card database</span>
                         ) : d.cardAmbiguous || it.key in cardChoice || d.cards.length > 1 ? (
-                          <select
-                            value={d.card?.id ?? ""}
-                            onChange={(e) => setCardChoice((c) => ({ ...c, [it.key]: e.target.value ? Number(e.target.value) : null }))}
-                            className={cn("h-8 max-w-[210px] rounded-[6px] border bg-surface px-1.5 text-[12px]", d.cardAmbiguous && !(it.key in cardChoice) ? "border-low" : "border-line")}
-                          >
-                            <option value="">No link</option>
-                            {d.cards.map((c) => <option key={c.id} value={c.id}>{displayCardName(c.name, undefined, c.names)} #{c.number} ({prep.sets.find((s) => s.id === c.set_id)?.external_id})</option>)}
-                          </select>
+                          <button type="button" onClick={() => setOpenRows((o) => ({ ...o, [it.key]: !isOpen(d) }))}
+                            className={cn("rounded-[6px] border px-2 py-1 text-left text-[12px] font-semibold", d.cardAmbiguous && !(it.key in cardChoice) ? "border-low text-low" : "border-line text-link")}>
+                            {d.card ? <>{displayCardName(d.card.name, undefined, d.card.names)} #{d.card.number}<br /><span className="font-normal text-muted">{d.cards.length} possible · change</span></> : `Choose card (${d.cards.length})`}
+                          </button>
                         ) : (
                           <span className="flex items-center gap-2">
                             {d.card?.image_small && <img src={d.card.image_small} alt="" className="h-10 w-7 rounded-[3px] object-cover" loading="lazy" />}
@@ -798,15 +808,10 @@ export function ImportWizard() {
                       </td>
                       <td className="border-b border-line py-2 pr-3">
                         {d.products.length > 1 || d.orphan ? (
-                          <select
-                            value={d.product?.id ?? (productChoice[it.key] === "new" ? "new" : "")}
-                            onChange={(e) => setProductChoice((c) => ({ ...c, [it.key]: e.target.value || null }))}
-                            className={cn("h-8 max-w-[200px] rounded-[6px] border bg-surface px-1.5 text-[12px]", !d.product ? "border-low" : "border-line")}
-                          >
-                            <option value="">— choose —</option>
-                            {d.products.map((p) => <option key={p.id} value={p.id}>{p.name_de} · {p.set_code ?? "?"} #{p.card_number ?? "?"} · {p.condition ?? ""} · stock {p.stock} · {p.sku}</option>)}
-                            {d.orphan && <option value="new">New product (not in the shop yet)</option>}
-                          </select>
+                          <button type="button" onClick={() => setOpenRows((o) => ({ ...o, [it.key]: !isOpen(d) }))}
+                            className={cn("rounded-[6px] border px-2 py-1 text-left text-[12px] font-semibold", !d.product && productChoice[it.key] !== "new" ? "border-low text-low" : "border-line text-link")}>
+                            {d.product ? <>{d.product.name_de}<br /><span className="font-normal text-muted">{d.products.length} possible · change</span></> : productChoice[it.key] === "new" ? "New product · change" : `Choose product (${d.products.length})`}
+                          </button>
                         ) : d.product ? <span className="text-[12px]">{d.product.name_de}</span> : <span className="text-[12px] text-faint">new</span>}
                       </td>
                       <td className="whitespace-nowrap border-b border-line py-2 pr-3">
@@ -850,6 +855,24 @@ export function ImportWizard() {
                         })()}
                       </td>
                     </tr>
+                    {isOpen(d) && (
+                      <tr>
+                        <td colSpan={8} className="border-b border-line bg-sunken/50 p-3">
+                          <div className="space-y-3">
+                            <ExcelSide it={it} card={d.card} sets={prep.sets} price={d.priceCents} />
+                            {(d.products.length > 1 || d.orphan) && (
+                              <ProductChoice it={it} products={d.products} chosen={d.product?.id ?? (productChoice[it.key] === "new" ? "new" : null)} allowNew={!!d.orphan} price={d.priceCents}
+                                onPick={(id) => setProductChoice((c) => ({ ...c, [it.key]: id }))} />
+                            )}
+                            {d.cards.length > 0 && (d.cardAmbiguous || it.key in cardChoice || d.cards.length > 1) && (
+                              <CardChoice cards={d.cards} sets={prep.sets} chosen={d.card?.id ?? null} onPick={(id) => setCardChoice((c) => ({ ...c, [it.key]: id }))} />
+                            )}
+                            <button type="button" onClick={() => setOpenRows((o) => ({ ...o, [it.key]: false }))} className={button({ variant: "outline", size: "sm" })}>Done – close</button>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>
                   );
                 })}
                 {!pageRows.length && <tr><td colSpan={8} className="py-6 text-center text-muted">Nothing in this view.</td></tr>}
