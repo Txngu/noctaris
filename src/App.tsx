@@ -34,6 +34,7 @@ import { listingFor } from "./pages/shop/listings";
 import { ProductPage } from "./pages/shop/ProductPage";
 import { Cart, OrderResult } from "./pages/shop/Cart";
 import { Singles } from "./pages/shop/Singles";
+import { SearchPage } from "./pages/shop/Search";
 import { usePokedex } from "./data/pokedex";
 import { lazy, Suspense, useState } from "react";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
@@ -82,29 +83,30 @@ function Page() {
   const { path, query } = useLocation();
   const { t } = useI18n();
   if (path === "/") return <Home />;
-  if (path === "/konto") return <Account />;
+  if (path === "/account") return <Account />;
   if (path === "/admin") return <Admin />;
-  if (path === "/karten") return <DbHome />;
-  if (path === "/sammlung") return <Collection />;
-  if (path === "/warenkorb" || path === "/kasse") return <Cart />;
-  if (path === "/wunschliste") return <Wishlist />;
+  if (path === "/cards") return <DbHome />;
+  if (path === "/collection") return <Collection />;
+  if (path === "/cart" || path === "/checkout") return <Cart />;
+  if (path === "/wishlist") return <Wishlist />;
   if (path === "/support") return <Support />;
   if (path === "/binder") return <Binders />;
-  if (path === "/zustaende") return <ConditionGuide />;
-  if (path === "/abmelden") return <Unsubscribe token={query.get("token")} />;
-  if (path === "/einzelkarten") return <Singles />;
+  if (path === "/conditions") return <ConditionGuide />;
+  if (path === "/unsubscribe") return <Unsubscribe token={query.get("token")} />;
+  if (path === "/singles") return <Singles />;
+  if (path === "/search") return <SearchPage />;
   if (path === "/events") return <Events />;
   if (path === "/conventions") return <Conventions />;
-  if (path === "/bestellung/erfolg") return <OrderResult ok orderNo={query.get("order")} />;
-  if (path === "/bestellung/abbruch") return <OrderResult ok={false} />;
-  if (path === "/bestellung/verfolgen") return <TrackPage />;
-  let m = matchPath("/karten/set/:id", path);
+  if (path === "/order/success") return <OrderResult ok orderNo={query.get("order")} />;
+  if (path === "/order/cancelled") return <OrderResult ok={false} />;
+  if (path === "/order/track") return <TrackPage />;
+  let m = matchPath("/cards/set/:id", path);
   if (m && /^\d+$/.test(m.id)) return <SetPage key={m.id} id={Number(m.id)} />;
-  m = matchPath("/karten/karte/:id", path);
+  m = matchPath("/cards/card/:id", path);
   if (m && /^\d+$/.test(m.id)) return <CardPage key={m.id} id={Number(m.id)} />;
-  m = matchPath("/karten/:game", path);
+  m = matchPath("/cards/:game", path);
   if (m) return <SetBrowser key={m.game} game={m.game} />;
-  m = matchPath("/produkt/:slug", path);
+  m = matchPath("/product/:slug", path);
   if (m) return <ProductPage key={m.slug} slug={m.slug} />;
   m = matchPath("/binder/shared/:token", path);
   if (m) return /^[0-9a-f]{64}$/.test(m.token) ? <SharedBinder key={m.token} token={m.token} /> : <Placeholder notFound />;
@@ -148,7 +150,7 @@ export function App() {
   if (path === "/launch" && launch) return <LaunchPage launch={launch} preview onOpen={() => { location.hash = "#/"; }} />;
   const closed = !!launch && !opened && isClosed(launch);
   if (launch === null) return <div className="surface-night min-h-dvh" />; // first visit, answer not there yet (max ~2.5 s)
-  if (closed && path !== "/admin" && path !== "/konto") {
+  if (closed && path !== "/admin" && path !== "/account") {
     if (admin === null) return <div className="surface-night min-h-dvh" />;
     if (!admin) return <LaunchPage launch={launch} onOpen={() => setOpened(true)} />;
   }

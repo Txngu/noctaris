@@ -425,6 +425,7 @@ export type ShopProduct = {
   id: string; sku: string | null; name_de: string; stock: number; price_cents: number; status: string; kind: string;
   game: string; card_id: number | null; card_language: string | null; condition: string | null; variant: string | null; grader: string | null;
   set_code?: string | null; set_name?: string | null; card_number?: string | null; created_at?: string | null; product_language?: string | null;
+  cert_number?: string | null;
 };
 export type DbSet = { id: number; game: string; region: string; lang: string; external_id: string; code: string | null; name: string; names: Record<string, string> };
 export type DbCard = { id: number; set_id: number; number: string | null; name: string; names: Record<string, string>; rarity: string | null; image_small: string | null };
@@ -550,6 +551,21 @@ export function namesAgree(item: Item, card: DbCard) {
 
 export function matchProducts(item: Item, products: ShopProduct[], bySku: Map<string, ShopProduct>, cardId: number | null, fileSkus?: Set<string>): ShopProduct[] {
   if (item.sku && bySku.has(item.sku)) return [bySku.get(item.sku)!];
+  // New SKU formats (owner, 30 Dec 2026): find the old product safely so its SKU is updated instead of a duplicate.
+  const free = (p: ShopProduct) => !(p.sku && fileSkus?.has(p.sku)); // its old SKU is not used by another row
+  // Slabs: the certificate number is unique
+  if (item.category === "graded" && item.cert) {
+    const c = norm(item.cert);
+    const hit = products.filter((p) => p.kind === "graded" && !!p.cert_number && norm(p.cert_number) === c && free(p));
+    if (hit.length === 1) return hit;
+  }
+  // Sealed: exactly one product with the same name, type, game and language
+  if (item.category === "sealed" && item.name) {
+    const n = norm(item.name);
+    const hit = products.filter((p) => p.status !== "archived" && p.kind === item.kind && p.game === item.game && free(p) &&
+      (p.product_language ?? p.card_language ?? "").toUpperCase() === (item.language ?? "") && norm(p.name_de) === n);
+    if (hit.length === 1) return hit;
+  }
   if (cardId != null) {
     // Same card + language + condition + variant, not yet carrying another SKU.
     const same = products.filter(
