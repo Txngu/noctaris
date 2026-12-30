@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
       for (const w of res.warn ?? []) {
         const t = T[w.lang] ?? T.de;
         const html = `<div style="font-family:Arial,sans-serif;max-width:520px;color:#2A0F2E"><p>${esc(t.text)}</p>
-          <p><a href="${site}/#/konto" style="display:inline-block;background:#6B2D73;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">${esc(t.button)}</a></p></div>`;
+          <p><a href="${site}/#/account" style="display:inline-block;background:#6B2D73;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">${esc(t.button)}</a></p></div>`;
         const m = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
           body: JSON.stringify({ from, to: [w.email], subject: t.subject, html }) });
         if (m.ok) ok.push(w.id); else counts.failed++;

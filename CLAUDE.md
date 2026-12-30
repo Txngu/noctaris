@@ -23,7 +23,8 @@ The owner speaks German/English, is not a developer and wants **short, simple an
 - Online TCG shop (Pokémon, Yu-Gi-Oh, One Piece, Magic, Riftbound) + card database ("Card Sets"), customer collections, Digital Binders, events/conventions, admin.
 - **Stack:** React 19 + Vite 6 + TypeScript + Tailwind v4, hash router (`src/lib/router.tsx`), hosted on **GitHub Pages** (`txngu.github.io/noctaris`). Cloudflare Pages is planned later — do not change hosting until the owner says so.
 - **Backend:** Supabase Free (Postgres + RLS + Edge Functions `create-checkout`, `stripe-webhook`). Stripe Checkout. GitHub Actions for card sync (`sync/`, `.github/workflows/`).
-- Shop pages are German routes (`/einzelkarten`, `/warenkorb`, `/karten`…); UI text in `src/locales/{en,de,fr}.ts` (all three always updated together). **Admin pages are English.**
+- **Addresses and code are English** (owner, 30 Dec 2026): `/singles`, `/cart`, `/cards`, `/product/:slug`, `/game/:game`, `/search`, filters `?game=&lang=&cond=&page=`. Old German addresses (`/einzelkarten`, `/warenkorb` …) are forwarded by `src/lib/routes.ts` (keep that list; never reuse an old name). UI text in `src/locales/{en,de,fr}.ts` (all three always updated together). **Admin pages are English.**
+- Single cards page: one tile per card (`src/data/cardGroups.ts`); every physical copy is its own product and its own row on the card page.
 
 ## 2. Hard rules (never break, even if asked casually)
 - **Secrets:** `sb_secret_…`, Stripe secret / webhook keys, PokéWallet key never in code, files, chat, `VITE_` vars or localStorage. They live only in GitHub Secrets / Supabase Edge Function Secrets. Only the Supabase **publishable/anon** key may be in the frontend.

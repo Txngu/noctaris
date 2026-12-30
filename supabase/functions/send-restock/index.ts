@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
       const p = r.products as Record<string, unknown>;
       const name = (p[`name_${lang}`] as string) || (p.name_de as string);
       const img = (p.images as string[])?.[0] ?? (p.card_id ? imgs.get(p.card_id as number) : undefined);
-      const url = `${site}/#/produkt/${p.slug}`;
+      const url = `${site}/#/product/${p.slug}`;
       return `
         <tr><td style="padding:14px 0;border-bottom:1px solid #eee">
           <table role="presentation" cellpadding="0" cellspacing="0"><tr>
@@ -105,7 +105,7 @@ Deno.serve(async (req) => {
             </td></tr></table>
         </td></tr>`;
     }).join("");
-    const unsub = `${site}/#/abmelden?token=${prof!.unsub_token}`;
+    const unsub = `${site}/#/unsubscribe?token=${prof!.unsub_token}`;
     const html = `<!doctype html><html><body style="margin:0;background:#f6f4fd;padding:24px">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:24px;font-family:Arial,sans-serif">
         <tr><td style="font-size:20px;font-weight:bold;color:#1b1a2e;letter-spacing:.06em">NOCTARIS</td></tr>
