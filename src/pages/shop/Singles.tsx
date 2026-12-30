@@ -246,7 +246,7 @@ export function Singles({ search }: { search?: { q: string; header: ReactNode } 
       </div>
       {langCounts.size > 0 && (
         <FilterGroup title={t("singles.language")}>
-          <CheckList options={[...langCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: languageName(v, lang) ?? v, icon: <LangFlag code={v} showCode={false} />, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} />
+          <CheckList options={[...langCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: languageName(v, lang) ?? v, icon: <LangFlag code={v} showCode={false} hideName />, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} />
         </FilterGroup>
       )}
       {setCounts.size > 0 && (

@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { startVersionCheck } from "./lib/versionCheck";
 import "@fontsource/plus-jakarta-sans/400.css";
 import "@fontsource/plus-jakarta-sans/500.css";
 import "@fontsource/plus-jakarta-sans/600.css";
@@ -27,6 +28,7 @@ if (["", "#", "#/"].includes(location.hash)) void startHeroCards();
 // Visitor statistics (Cloudflare Web Analytics) – after the page has loaded, so it never slows the shop down.
 window.addEventListener("load", loadAnalytics, { once: true });
 
+startVersionCheck();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>

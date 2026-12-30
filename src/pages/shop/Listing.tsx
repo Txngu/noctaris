@@ -3,10 +3,11 @@ import { GameTabs } from "../../components/shop/GameTabs";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LuArrowRight, LuSlidersHorizontal, LuX, LuFilter, LuSearch, LuLayoutGrid, LuList } from "react-icons/lu";
 import { SingleTile, SinglesTable } from "../../components/shop/SingleCard";
+import { groupCopies } from "../../data/cardGroups";
 import { useI18n, pick } from "../../lib/i18n";
 import { useQuery } from "../../data/useQuery";
 import { fetchScope, scopeKey, type Scope } from "../../data/shop";
-import { availability, graderOf, gradeOf, type Product } from "../../data/types";
+import { availability, graderOf, gradeOf, CONDITIONS, type Product } from "../../data/types";
 import { langLabel } from "../../components/db/games";
 import { CatalogHeader } from "../../components/shop/CatalogHeader";
 import { makeMatcher, usePokedex } from "../../data/pokedex";
@@ -18,6 +19,7 @@ import { ProductTile, ProductTileSkeleton } from "../../components/product/Produ
 import { TrustRow } from "../../components/home/TrustRow";
 import { FilterGroup, CheckList, PriceRange, Pagination } from "../../components/shop/Filters";
 import { LangFlag } from "../../components/ui/LangFlag";
+import { CONDITION_DOT, languageName } from "../../data/cardLabels";
 import { Select } from "../../components/ui/Field";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { ButtonLink, button } from "../../components/ui/Button";
@@ -92,6 +94,7 @@ export function Listing({ config }: { config: ListingConfig }) {
   const [avail, setAvail] = useState<Avail[]>(init("avail", []));
   const [graders, setGraders] = useState<string[]>(init("graders", []));
   const [grades, setGrades] = useState<string[]>(init("grades", []));
+  const [conds, setConds] = useState<string[]>(init("conds", []));
   const [sort, setSort] = useState<Sort>(init("sort", "best"));
   const [page, setPage] = useState(init("page", 1));
   // Graded cards look like Single cards (same tiles, toolbar and filter panel) – owner, 19 Dec 2026.
@@ -100,10 +103,10 @@ export function Listing({ config }: { config: ListingConfig }) {
   useEffect(() => {
     if (q.status !== "ok") return; // remember only real choices, not the state while loading
     try {
-      sessionStorage.setItem(listKey, JSON.stringify({ price, priceOn: price[1] > 0 && (price[0] > 0 || price[1] < maxPrice), sets, kinds, langs, brands, search, games, avail, graders, grades, sort, page, view }));
+      sessionStorage.setItem(listKey, JSON.stringify({ price, priceOn: price[1] > 0 && (price[0] > 0 || price[1] < maxPrice), sets, kinds, langs, brands, search, games, avail, graders, grades, conds, sort, page, view }));
       sessionStorage.setItem(RETURN_KEY, JSON.stringify({ to: window.location.hash.slice(1), title: document.title }));
     } catch { /* storage full / private mode */ }
-  }, [q.status, maxPrice, listKey, price, sets, kinds, langs, brands, search, games, avail, graders, grades, sort, page, view]);
+  }, [q.status, maxPrice, listKey, price, sets, kinds, langs, brands, search, games, avail, graders, grades, conds, sort, page, view]);
   useEffect(() => {
     const sk = `noc-scroll:${window.location.hash}`;
     const y = Number(sessionStorage.getItem(sk) ?? 0);
@@ -120,7 +123,7 @@ export function Listing({ config }: { config: ListingConfig }) {
   useEffect(() => { setPrice((cur) => (keepPrice.current && cur[1] <= maxPrice ? cur : [0, maxPrice])); keepPrice.current = false; }, [maxPrice]);
   const priceActive = price[1] > 0 && (price[0] > 0 || price[1] < maxPrice);
   // Back to page 1 only when a filter really changes (not when the remembered list is restored).
-  const filterSig = JSON.stringify([priceActive ? price : null, sets, kinds, games, avail, sort, langs, brands, search, graders, grades]);
+  const filterSig = JSON.stringify([priceActive ? price : null, sets, kinds, games, avail, sort, langs, brands, search, graders, grades, conds]);
   const lastSig = useRef(filterSig);
   useEffect(() => { if (lastSig.current !== filterSig) { lastSig.current = filterSig; setPage(1); } }, [filterSig]);
 
@@ -135,6 +138,7 @@ export function Listing({ config }: { config: ListingConfig }) {
     setBrands([]);
     setGraders([]);
     setGrades([]);
+    setConds([]);
     setSearch("");
   };
   const needle = search.trim().toLowerCase();
@@ -152,6 +156,7 @@ export function Listing({ config }: { config: ListingConfig }) {
     (skip === "brand" || !brands.length || brands.includes(p.brand ?? "")) &&
     (skip === "grader" || !graders.length || graders.includes(graderOf(p) ?? "")) &&
     (skip === "grade" || !grades.length || grades.includes(gradeOf(p) ?? "")) &&
+    (skip === "cond" || !conds.length || conds.includes(p.condition ?? "")) &&
     (!needle || textMatch(p.name_de, p.name_en, p.name_fr, p.set_name, p.set_code, p.card_number, p.cert_number, graderOf(p) && `${graderOf(p)} ${gradeOf(p) ?? ""}`));
 
   const count = (skip: string, key: (p: Product) => string | null) => {
@@ -170,6 +175,9 @@ export function Listing({ config }: { config: ListingConfig }) {
   const brandCounts = count("brand", (p) => p.brand ?? null);
   const graderCounts = count("grader", graderOf);
   const gradeCounts = count("grade", gradeOf);
+  const condCounts = count("cond", (p) => (p.kind === "single" ? p.condition ?? null : null));
+  const condLabel = (c: string) => (t(`condName.${c}`) !== `condName.${c}` ? t(`condName.${c}`) : c);
+  const inStockOnly = avail.length === 1 && avail[0] === "in_stock";
 
   const filtered = useMemo(() => {
     const list = all.filter((p) => pass(p));
@@ -184,7 +192,7 @@ export function Listing({ config }: { config: ListingConfig }) {
     };
     return [...list].sort(sorters[sort]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, price, sets, kinds, games, avail, sort, lang, langs, brands, textMatch, graders, grades]);
+  }, [all, price, sets, kinds, games, avail, sort, lang, langs, brands, textMatch, graders, grades, conds]);
 
   // Sealed type chips: every type that has products here, in a fixed sensible order.
   const chipOrder = config.typeChips ?? (config.sealedTypes ? KIND_ORDER : []);
@@ -192,10 +200,14 @@ export function Listing({ config }: { config: ListingConfig }) {
   const chips = !!(config.sealedTypes || config.typeChips);
   const kindPlural = (k: string) => (t(`kindsPlural.${k}`) !== `kindsPlural.${k}` ? t(`kindsPlural.${k}`) : t(`kinds.${k}`));
 
-  const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
-  const shown = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  // One tile per card on every list, like Single cards (owner, 30 Dec 2026); the card page shows every copy.
+  const grouped = useMemo(() => groupCopies(filtered), [filtered]);
+  const pages = Math.max(1, Math.ceil(grouped.length / PER_PAGE));
+  const shownGroups = grouped.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const shown = shownGroups.map((g) => g.p);
+  const groupById = useMemo(() => new Map(shownGroups.map((g) => [g.p.id, g])), [shownGroups]);
   const multiGame = gameCounts.size > 1;
-  const activeCount = sets.length + kinds.length + games.length + avail.length + langs.length + brands.length + graders.length + grades.length + (priceActive ? 1 : 0) + (needle ? 1 : 0);
+  const activeCount = sets.length + kinds.length + games.length + avail.length + langs.length + brands.length + graders.length + grades.length + conds.length + (priceActive ? 1 : 0) + (needle ? 1 : 0);
   // Every active filter as a removable chip above the results.
   const activeChips: { key: string; label: string; remove: () => void }[] = [
     ...graders.map((v) => ({ key: `gr-${v}`, label: v, remove: () => setGraders(graders.filter((x) => x !== v)) })),
@@ -203,7 +215,8 @@ export function Listing({ config }: { config: ListingConfig }) {
     ...sets.map((v) => ({ key: `s-${v}`, label: v, remove: () => setSets(sets.filter((x) => x !== v)) })),
     ...kinds.map((v) => ({ key: `k-${v}`, label: t(`kinds.${v}`), remove: () => setKinds(kinds.filter((x) => x !== v)) })),
     ...games.map((v) => ({ key: `g-${v}`, label: t(`games.${v}`), remove: () => setGames(games.filter((x) => x !== v)) })),
-    ...langs.map((v) => ({ key: `l-${v}`, label: langLabel(v, lang), remove: () => setLangs(langs.filter((x) => x !== v)) })),
+    ...conds.map((v) => ({ key: `c-${v}`, label: condLabel(v), remove: () => setConds(conds.filter((x) => x !== v)) })),
+    ...langs.map((v) => ({ key: `l-${v}`, label: languageName(v, lang) ?? langLabel(v, lang), remove: () => setLangs(langs.filter((x) => x !== v)) })),
     ...brands.map((v) => ({ key: `b-${v}`, label: v, remove: () => setBrands(brands.filter((x) => x !== v)) })),
     ...avail.map((v) => ({ key: `a-${v}`, label: t(`list.${v === "in_stock" ? "inStock" : v === "preorder" ? "preorder" : "soon"}`), remove: () => setAvail(avail.filter((x) => x !== v)) })),
     ...(priceActive ? [{ key: "price", label: `€${price[0]}–${price[1]}`, remove: () => setPrice([0, maxPrice]) }] : []),
@@ -224,17 +237,16 @@ export function Listing({ config }: { config: ListingConfig }) {
           <LuSearch className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
         </label>
       {availCounts.size > 0 && (
-        <FilterGroup title={t("list.availability")}>
-          <CheckList
-            options={(["in_stock", "preorder", "coming_soon"] as Avail[]).filter((a) => availCounts.has(a)).map((a) => ({ value: a, label: t(`list.${a === "in_stock" ? "inStock" : a === "preorder" ? "preorder" : "soon"}`), count: availCounts.get(a)! }))}
-            selected={avail}
-            onToggle={toggle(avail, setAvail) as (v: string) => void}
-          />
-        </FilterGroup>
+        <div className="mb-2 space-y-2 border-b border-line pb-4 text-[13.5px]">
+          <label className="flex cursor-pointer items-start gap-2.5">
+            <input type="checkbox" checked={inStockOnly} onChange={(e) => setAvail(e.target.checked ? ["in_stock"] : [])} className="mt-0.5 size-4 accent-brand" />
+            <span><span className="block font-semibold">{t("singles.inStockOnly")}</span><span className="text-[12.5px] text-muted">{t("singles.inStockNote")}</span></span>
+          </label>
+        </div>
       )}
       {langCounts.size > 0 && (
         <FilterGroup title={t("list.language")}>
-          <CheckList options={[...langCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: langLabel(v, lang), icon: <LangFlag code={v} showCode={false} />, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} />
+          <CheckList options={[...langCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: languageName(v, lang) ?? langLabel(v, lang), icon: <LangFlag code={v} showCode={false} hideName />, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} />
         </FilterGroup>
       )}
       {setCounts.size > 0 && (
@@ -246,6 +258,11 @@ export function Listing({ config }: { config: ListingConfig }) {
             searchPlaceholder={t("list.searchSet")}
             initial={6}
           />
+        </FilterGroup>
+      )}
+      {condCounts.size > 0 && (
+        <FilterGroup title={t("singles.condition")}>
+          <CheckList options={[...condCounts].sort((a, b) => CONDITIONS.indexOf(a[0] as (typeof CONDITIONS)[number]) - CONDITIONS.indexOf(b[0] as (typeof CONDITIONS)[number])).map(([v, n]) => ({ value: v, label: condLabel(v), icon: <span aria-hidden="true" className={cn("size-2 rounded-full", CONDITION_DOT[v] ?? "bg-faint")} />, count: n }))} selected={conds} onToggle={toggle(conds, setConds)} />
         </FilterGroup>
       )}
       {kindCounts.size > 0 && (
@@ -340,7 +357,7 @@ export function Listing({ config }: { config: ListingConfig }) {
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[16px] font-bold">{q.status === "ok" ? (cardLook ? t("singles.found", { n: filtered.length }) : t("list.count", { n: filtered.length })) : " "}</p>
+            <p className="text-[16px] font-bold">{q.status === "ok" ? (cardLook ? t("singles.found", { n: grouped.length }) : t("list.count", { n: grouped.length })) : " "}</p>
             {<label className={cn("relative order-last w-full sm:order-none sm:w-auto sm:min-w-[220px] sm:flex-1 md:max-w-xs", "lg:hidden")}>
               <span className="sr-only">{t("list.searchHere")}</span>
               <LuSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
@@ -409,9 +426,9 @@ export function Listing({ config }: { config: ListingConfig }) {
             {shown.length > 0 && (
               <>
                 {cardLook ? (view === "grid" ? (
-                  <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{shown.map((p) => <li key={p.id} className="flex"><SingleTile p={p} /></li>)}</ul>
+                  <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{shown.map((p) => <li key={p.id} className="flex"><SingleTile p={p} group={groupById.get(p.id)} /></li>)}</ul>
                 ) : (
-                  <SinglesTable items={shown} />
+                  <SinglesTable items={shown} groups={groupById} />
                 )) : (
                 <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
                   {shown.map((p) => <li key={p.id} className="flex"><ProductTile product={p} className="w-full" /></li>)}
@@ -451,7 +468,7 @@ export function Listing({ config }: { config: ListingConfig }) {
           <div className="flex-1 overflow-y-auto px-5 py-4">{panel}</div>
           <div className="border-t border-line p-4">
             <button onClick={() => setDrawer(false)} className={cn(button({ size: "lg" }), "w-full")}>
-              {t("list.apply", { n: filtered.length })} <LuArrowRight className="size-4" />
+              {t("list.apply", { n: grouped.length })} <LuArrowRight className="size-4" />
             </button>
           </div>
         </div>
