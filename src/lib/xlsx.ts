@@ -6,7 +6,8 @@
 
 export type Cell = string | number | boolean | null;
 /** links: hyperlinks by "row,col" (0-based), read from the file – never opened. */
-export type Sheet = { name: string; rows: Cell[][]; links?: Map<string, string> };
+/** unsaved: cells with a formula but no saved result (file written by a script and never opened + saved in Excel). */
+export type Sheet = { name: string; rows: Cell[][]; links?: Map<string, string>; unsaved?: number };
 
 /** Limits against "zip bombs": a small file that unpacks to gigabytes. */
 const MAX_UNPACKED_ENTRY = 60 * 1024 * 1024;
@@ -112,6 +113,7 @@ export async function readXlsx(file: ArrayBuffer, only?: (name: string) => boole
     const text = await get(path);
     if (!text) continue;
     const rows: Cell[][] = [];
+    let unsaved = 0;
     for (const row of kids(xml(text), "row")) {
       const r = Number(row.getAttribute("r")) - 1;
       const cells: Cell[] = [];
@@ -120,6 +122,7 @@ export async function readXlsx(file: ArrayBuffer, only?: (name: string) => boole
         const i = ref ? colIndex(ref) : cells.length;
         const t = c.getAttribute("t");
         const vEl = kids(c, "v")[0];
+        if (!vEl && kids(c, "f").length) unsaved++;
         let value: Cell = null;
         if (t === "s") value = vEl ? sst[Number(vEl.textContent)] ?? null : null;
         else if (t === "inlineStr") value = kids(c, "t").map((x) => x.textContent ?? "").join("");
@@ -147,7 +150,7 @@ export async function readXlsx(file: ArrayBuffer, only?: (name: string) => boole
         if (url && m) links.set(`${Number(m[2]) - 1},${colIndex(m[1])}`, url);
       }
     }
-    sheets.push({ name, rows: Array.from(rows, (x) => x ?? []), links });
+    sheets.push({ name, rows: Array.from(rows, (x) => x ?? []), links, unsaved });
   }
   return sheets;
 }

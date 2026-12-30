@@ -1,4 +1,5 @@
 import { useI18n, pick } from "../lib/i18n";
+import { INFO_PAGE } from "../lib/routes";
 import { useQuery } from "../data/useQuery";
 import { PageHero } from "../components/layout/PageHero";
 import { StateNotice } from "../components/ui/StateNotice";
@@ -23,8 +24,10 @@ function Body({ text }: { text: string }) {
   );
 }
 
-export function InfoPage({ slug }: { slug: string }) {
+export function InfoPage({ slug: urlSlug }: { slug: string }) {
   const { t, lang } = useI18n();
+  // English address ("/info/terms") → the name the page is saved under ("agb"); new pages use their own name.
+  const slug = INFO_PAGE[urlSlug] ?? urlSlug;
   const q = useQuery(`page-${slug}`, async (db) => {
     const { data, error } = await db.from("site_pages").select("*").eq("slug", slug).maybeSingle();
     if (error) throw error;

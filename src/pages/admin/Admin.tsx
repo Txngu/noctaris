@@ -15,12 +15,13 @@ import { MissingImages } from "./tools/MissingImages";
 import { BulkPhotos } from "./tools/BulkPhotos";
 import { LaunchAdmin } from "./tools/LaunchAdmin";
 import { DataCleanup } from "./tools/DataCleanup";
+import { WishlistDemand } from "./tools/WishlistDemand";
 import { SetImages } from "./tools/SetImages";
 import { Featured } from "./tools/Featured";
 import { Packing } from "./tools/Packing";
 import { RestockMails } from "./tools/RestockMails";
 import { Attention, AttentionBanner, LEGACY_CONDITIONS, useAttentionCount } from "./tools/Attention";
-import { LuTriangleAlert, LuImage, LuImages, LuSparkle, LuLibrary, LuTimer, LuShieldCheck } from "react-icons/lu";
+import { LuTriangleAlert, LuImage, LuImages, LuSparkle, LuLibrary, LuTimer, LuShieldCheck, LuHeart } from "react-icons/lu";
 import { SetInventory } from "./tools/SetInventory";
 import { SetHint } from "./tools/SealedSets";
 import { ImageProviders } from "./tools/ImageProviders";
@@ -40,6 +41,7 @@ const PAGES = {
   security: { icon: LuKeyRound, title: "2-step login", el: () => <Security /> },
   launch: { icon: LuTimer, title: "Launch countdown", el: () => <LaunchAdmin /> },
   cleanup: { icon: LuShieldCheck, title: "Data cleanup", el: () => <DataCleanup /> },
+  wishdemand: { icon: LuHeart, title: "Wishlist demand", el: () => <WishlistDemand /> },
   import: { icon: LuFileSpreadsheet, title: "Excel import", el: () => <ImportWizard /> },
   images: { icon: LuImageOff, title: "Missing images", el: () => <MissingImages /> },
   bulkphotos: { icon: LuImages, title: "Bulk product photos", el: () => <BulkPhotos /> },
@@ -591,7 +593,7 @@ export function Admin() {
   const page = PAGES[tab as keyof typeof PAGES];
 
   if (!ready || (user && isAdmin === null)) return <div className="container-x py-10"><div className="h-40 animate-pulse rounded-tile bg-sunken" /></div>;
-  if (!user) return <div className="container-x py-12"><StateNotice kind="empty" title="Admin" text="Please sign in first." action={<ButtonLink to="/konto">Sign in</ButtonLink>} /></div>;
+  if (!user) return <div className="container-x py-12"><StateNotice kind="empty" title="Admin" text="Please sign in first." action={<ButtonLink to="/account">Sign in</ButtonLink>} /></div>;
   if (!isAdmin) {
     return (
       <div className="container-x py-12">
@@ -619,7 +621,7 @@ export function Admin() {
 const NAV_GROUPS: { id: string; title: string; keys: string[] }[] = [
   { id: "shop", title: "Shop & orders", keys: ["packing", "orders", "products", "bulkphotos", "inventory", "setstock", "import", "discounts", "shipping", "featured"] },
   { id: "cards", title: "Cards & pictures", keys: ["attention", "linking", "images", "setimages", "pictures", "pokewallet", "conditions"] },
-  { id: "customers", title: "Customers", keys: ["customers", "messages", "tickets", "reviews", "restock", "newsletter", "cleanup"] },
+  { id: "customers", title: "Customers", keys: ["customers", "messages", "tickets", "wishdemand", "reviews", "restock", "newsletter", "cleanup"] },
   { id: "content", title: "Events & content", keys: ["events", "conventions", "locations", "pages", "settings", "launch", "security"] },
 ];
 type NavItem = { icon: typeof LuUsers; title: string };
@@ -668,7 +670,7 @@ function AdminNav({ tab, attention, items }: { tab: string; attention: number; i
           );
         })}
         <div className="border-t border-line pt-1">
-          <Link to="/sammlung" className="flex items-center gap-2.5 rounded-[8px] px-3 py-1.5 text-[14px] font-semibold text-muted hover:bg-sunken"><LuUsers className="size-[17px]" /> My collection</Link>
+          <Link to="/collection" className="flex items-center gap-2.5 rounded-[8px] px-3 py-1.5 text-[14px] font-semibold text-muted hover:bg-sunken"><LuUsers className="size-[17px]" /> My collection</Link>
         </div>
       </div>
     </>

@@ -7,48 +7,48 @@ type T = (key: string, vars?: Record<string, string | number>) => string;
 
 /** Accessory category pages: /zubehoer/<slug>. */
 export const KIND_SLUG: Record<string, string> = {
-  sleeves: "sleeves", toploader: "toploader", binder: "binder", deckboxen: "deckbox",
-  playmats: "playmat", aufbewahrung: "storage_box", kartenschutz: "card_protection",
+  sleeves: "sleeves", toploader: "toploader", binder: "binder", deckboxes: "deckbox",
+  playmats: "playmat", storage: "storage_box", "card-protection": "card_protection",
 };
 
 /** Which listing (if any) a path shows. One place defines every category page. */
 export function listingFor(path: string, query: URLSearchParams, t: T): ListingConfig | null {
-  const spiel = query.get("spiel");
-  const g = spiel && (GAMES as string[]).includes(spiel) ? (spiel as Game) : undefined;
+  const gameParam = query.get("game");
+  const g = gameParam && (GAMES as string[]).includes(gameParam) ? (gameParam as Game) : undefined;
 
   if (path === "/sealed") {
-    const typ = query.get("typ");
+    const typeParam = query.get("type");
     return {
       scope: { game: g, excludeKinds: NOT_SEALED },
       crumbs: [{ label: t("nav.sealed") }, ...(g ? [{ label: t(`games.${g}`) }] : [])],
       titleA: t("list.sealedAllTitleA"),
       titleB: t("list.sealedAllTitleB"),
       text: t("list.sealedAllText"),
-      initialKinds: typ && (KINDS as readonly string[]).includes(typ) ? [typ] : undefined,
+      initialKinds: typeParam && (KINDS as readonly string[]).includes(typeParam) ? [typeParam] : undefined,
       sealedTypes: true,
       gameTabs: "/sealed",
       catalog: true,
       catalogHeader: { section: t("nav.sealed"), to: "/sealed" },
     };
   }
-  let m = matchPath("/spiel/:game/sealed", path);
+  let m = matchPath("/game/:game/sealed", path);
   if (m && (GAMES as string[]).includes(m.game)) {
     const game = m.game as Game;
     const name = t(`games.${game}`);
     return {
       scope: { game, excludeKinds: NOT_SEALED },
-      crumbs: [{ label: name, to: `/spiel/${game}` }, { label: t("nav.sealed") }],
+      crumbs: [{ label: name, to: `/game/${game}` }, { label: t("nav.sealed") }],
       titleA: t("list.sealedTitleA", { game: name }),
       titleB: t("list.sealedTitleB"),
       text: t("list.sealedText", { game: name }),
-      bannerTo: `/neuheiten?spiel=${game}`,
+      bannerTo: `/new?game=${game}`,
       sealedTypes: true,
       gameTabs: "/sealed",
       catalog: true,
       catalogHeader: { section: t("nav.sealed"), to: "/sealed" },
     };
   }
-  m = matchPath("/spiel/:game", path);
+  m = matchPath("/game/:game", path);
   if (m && (GAMES as string[]).includes(m.game)) {
     const game = m.game as Game;
     const name = t(`games.${game}`);
@@ -60,28 +60,28 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
       titleB: t("list.gameTitleB"),
       text: t("list.gameText", { game: name }),
       art: GAME_ART[game],
-      bannerTo: `/neuheiten?spiel=${game}`,
+      bannerTo: `/new?game=${game}`,
     };
   }
   // Old "all games" page – replaced by Sealed products; old links keep working.
-  if (path === "/spiele") return listingFor("/sealed", query, t);
-  if (path === "/zubehoer") {
-    return { scope: { kinds: ACCESSORY_KINDS }, crumbs: [{ label: t("nav.accessories") }], titleA: t("list.accTitleA"), titleB: t("list.accTitleB"), text: t("list.accText"), typeChips: ACCESSORY_KINDS, initialKinds: query.get("typ") && (ACCESSORY_KINDS as string[]).includes(query.get("typ")!) ? [query.get("typ")!] : undefined };
+  if (path === "/games") return listingFor("/sealed", query, t);
+  if (path === "/accessories") {
+    return { scope: { kinds: ACCESSORY_KINDS }, crumbs: [{ label: t("nav.accessories") }], titleA: t("list.accTitleA"), titleB: t("list.accTitleB"), text: t("list.accText"), typeChips: ACCESSORY_KINDS, initialKinds: query.get("type") && (ACCESSORY_KINDS as string[]).includes(query.get("type")!) ? [query.get("type")!] : undefined };
   }
-  m = matchPath("/zubehoer/:kind", path);
+  m = matchPath("/accessories/:kind", path);
   if (m && KIND_SLUG[m.kind]) {
     const kind = KIND_SLUG[m.kind];
     return {
       scope: { kinds: [kind] },
-      crumbs: [{ label: t("nav.accessories"), to: "/zubehoer" }, { label: t(`kinds.${kind}`) }],
+      crumbs: [{ label: t("nav.accessories"), to: "/accessories" }, { label: t(`kinds.${kind}`) }],
       titleA: t("list.accTitleA"),
       titleB: t(`kinds.${kind}`),
       text: t("list.accText"),
     };
   }
   const simple: Record<string, [Partial<ListingConfig["scope"]>, string, string]> = {
-    "/neuheiten": [{ isNew: true }, "new", "nav.new"],
-    "/angebote": [{ deals: true }, "deals", "nav.deals"],
+    "/new": [{ isNew: true }, "new", "nav.new"],
+    "/deals": [{ deals: true }, "deals", "nav.deals"],
     "/pre-orders": [{ preorder: true }, "pre", "nav.preorders"],
     "/graded": [{ kinds: ["graded"] }, "graded", "nav.graded"],
   };
@@ -91,7 +91,7 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
       scope: { ...scope, game: g },
       crumbs: [
         // Graded cards and pre-orders sit under Single cards / Deals in the menu – the breadcrumb shows that.
-        ...(path === "/graded" ? [{ label: t("nav.singles"), to: "/einzelkarten" }] : path === "/pre-orders" ? [{ label: t("nav.deals"), to: "/angebote" }] : []),
+        ...(path === "/graded" ? [{ label: t("nav.singles"), to: "/singles" }] : path === "/pre-orders" ? [{ label: t("nav.deals"), to: "/deals" }] : []),
         { label: t(crumb) },
         ...(g ? [{ label: t(`games.${g}`) }] : []),
       ],
@@ -102,13 +102,9 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
       legendary: path === "/graded",
       catalog: path === "/graded",
       // Catalogue pages: compact header + game row (deals keep their banner).
-      catalogHeader: path === "/angebote" ? undefined : { section: t(crumb), to: path },
-      gameTabs: path === "/angebote" ? undefined : path,
+      catalogHeader: path === "/deals" ? undefined : { section: t(crumb), to: path },
+      gameTabs: path === "/deals" ? undefined : path,
     };
-  }
-  if (path === "/suche") {
-    const s = (query.get("q") ?? "").trim();
-    return { scope: { search: s || " ", lang: document.documentElement.lang || "en" }, crumbs: [{ label: s }], titleA: t("list.searchTitleA"), titleB: s, text: t("list.searchText") };
   }
   return null;
 }

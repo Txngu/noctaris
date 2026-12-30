@@ -224,7 +224,7 @@ export function Conventions() {
       </section>
 
       <section className="container-x mt-8"><div className="grid gap-4 rounded-tile border border-line bg-surface p-5 shadow-tile md:grid-cols-3">
-        {([[LuCalendarDays, "box1", "/events"], [LuUsers, "box2", "/info/ueber-uns"], [LuStore, "box3", "/neuheiten"]] as const).map(([Icon, k, to]) => (
+        {([[LuCalendarDays, "box1", "/events"], [LuUsers, "box2", "/info/about"], [LuStore, "box3", "/new"]] as const).map(([Icon, k, to]) => (
           <div key={k} className="flex gap-4">
             <span className="grid size-14 shrink-0 place-items-center rounded-full bg-tint text-tint-ink"><Icon className="size-6" /></span>
             <div>

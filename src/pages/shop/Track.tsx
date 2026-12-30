@@ -85,7 +85,7 @@ export function MyOrders({ className = "mt-8" }: { className?: string } = {}) {
       <h2 id="my-orders" className="text-[20px] font-extrabold tracking-tight">{t("track.myOrders")}</h2>
       {err ? <p className="mt-3 text-[14px] text-sale">{t("track.error")}</p>
         : !list ? <div className="mt-3 h-24 animate-pulse rounded-tile bg-sunken" />
-        : !list.length ? <div className="mt-3 rounded-tile border border-dashed border-line px-5 py-8 text-center"><p className="text-[14.5px] text-muted">{t("track.noOrders")}</p><ButtonLink to="/einzelkarten" variant="outline" className="mt-4">{t("cart.continue")}</ButtonLink></div>
+        : !list.length ? <div className="mt-3 rounded-tile border border-dashed border-line px-5 py-8 text-center"><p className="text-[14.5px] text-muted">{t("track.noOrders")}</p><ButtonLink to="/singles" variant="outline" className="mt-4">{t("cart.continue")}</ButtonLink></div>
         : <div className="mt-3 space-y-3">{list.map((o) => <OrderStatus key={o.number} o={o} total={o.total_cents} />)}</div>}
     </section>
   );

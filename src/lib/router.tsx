@@ -6,6 +6,7 @@ import {
   type AnchorHTMLAttributes,
   type ReactNode,
 } from "react";
+import { englishAddress } from "./routes";
 
 /**
  * Small hash router. GitHub Pages serves static files only, so routes live
@@ -15,7 +16,14 @@ import {
 type Location = { path: string; query: URLSearchParams };
 
 function read(): Location {
-  const raw = window.location.hash.replace(/^#/, "") || "/";
+  let raw = window.location.hash.replace(/^#/, "") || "/";
+  const [p0, q0 = ""] = raw.split("?");
+  // Old German address → English one, in place (no extra Back step). See lib/routes.ts.
+  const en = englishAddress(p0 || "/", q0);
+  if (en) {
+    raw = en;
+    try { window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}#${en}`); } catch { /* ignore */ }
+  }
   const [path, qs = ""] = raw.split("?");
   return { path: path || "/", query: new URLSearchParams(qs) };
 }
@@ -90,7 +98,7 @@ export function navigate(to: string) {
   window.location.hash = to.startsWith("/") ? to : `/${to}`;
 }
 
-/** Match "/produkt/:slug" against a path. Returns params or null. */
+/** Match "/product/:slug" against a path. Returns params or null. */
 export function matchPath(pattern: string, path: string): Record<string, string> | null {
   const p = pattern.split("/").filter(Boolean);
   const a = path.split("/").filter(Boolean);

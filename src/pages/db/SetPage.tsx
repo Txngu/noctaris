@@ -36,7 +36,7 @@ export function SetPage({ id }: { id: number }) {
   const shop = useShopStock(ids);
   // opened from "Cards in stock" in the set list → show only what we have in stock (can be switched back)
   const { query } = useLocation();
-  const [stockF, setStockF] = useState<StockF>(() => (query.get("lager") === "1" ? "in" : "all"));
+  const [stockF, setStockF] = useState<StockF>(() => (query.get("stock") === "1" ? "in" : "all"));
   // Sorting by price = our own selling price (cheapest copy in stock), never market data.
   const price = (c: TcgCard) => shop.stock.get(c.id)?.minCents ?? null;
 
@@ -89,13 +89,13 @@ export function SetPage({ id }: { id: number }) {
   const expected = set ? set.card_count_total ?? set.card_count_official : null;
   const completeness = set ? setCompleteness(set) : "unknown";
   const regionLabel = set?.region === "eu" ? t("db.regionEuShort") : set?.region === "as" ? `${t("db.regionAsShort")} · ${langLabel(set.lang, lang)}` : null;
-  const browseUrl = set ? (set.game === "pokemon" ? `/karten/pokemon?region=${set.region}${set.region === "as" ? `&lang=${set.lang}` : ""}` : `/karten/${set.game}`) : "/karten";
+  const browseUrl = set ? (set.game === "pokemon" ? `/cards/pokemon?region=${set.region}${set.region === "as" ? `&lang=${set.lang}` : ""}` : `/cards/${set.game}`) : "/cards";
 
   return (
     <>
       <DbHeader
         crumbs={[
-          { label: t("db.nav"), to: "/karten" },
+          { label: t("db.nav"), to: "/cards" },
           ...(set ? [{ label: t(`games.${set.game}`), to: browseUrl }, { label: localName(set, lang) }] : []),
         ]}
         title={set ? localName(set, lang) : <span className="inline-block h-9 w-64 animate-pulse rounded bg-sunken" />}
@@ -180,7 +180,7 @@ export function SetPage({ id }: { id: number }) {
           ) : (
             <p className="text-[13.5px] text-muted">
               {t("db.loginToCollect")}{" "}
-              <Link to="/konto" className="font-semibold text-link hover:underline">{t("db.login")}</Link>
+              <Link to="/account" className="font-semibold text-link hover:underline">{t("db.login")}</Link>
             </p>
           )}
           </div>

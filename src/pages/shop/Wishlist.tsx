@@ -24,7 +24,7 @@ function ProductWishes() {
   const { t } = useI18n();
   const { wishlist } = useStore();
   const q = useQuery(`wish-${wishlist.join(",")}`, (db) => fetchProductsByIds(db, wishlist), { cache: false });
-  if (!wishlist.length) return <StateNotice kind="empty" title={t("wish.empty")} text={t("wish.emptyText")} action={<ButtonLink to="/einzelkarten">{t("cart.continue")}</ButtonLink>} />;
+  if (!wishlist.length) return <StateNotice kind="empty" title={t("wish.empty")} text={t("wish.emptyText")} action={<ButtonLink to="/singles">{t("cart.continue")}</ButtonLink>} />;
   if (q.status === "loading") return <ul className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">{wishlist.map((id) => <li key={id}><ProductTileSkeleton /></li>)}</ul>;
   if (q.status !== "ok") return <StateNotice kind={q.status === "offline" ? "offline" : "error"} title={q.status === "offline" ? t("state.notConnectedTitle") : t("state.error")} />;
   return (
@@ -64,10 +64,10 @@ function CardWishes() {
   );
 
   if (!ready) return <div className="h-40 animate-pulse rounded-tile bg-sunken" />;
-  if (!user) return <StateNotice kind="empty" title={t("wish.cardsLoginTitle")} text={t("wish.cardsLoginText")} action={<ButtonLink to="/konto">{t("db.login")}</ButtonLink>} />;
+  if (!user) return <StateNotice kind="empty" title={t("wish.cardsLoginTitle")} text={t("wish.cardsLoginText")} action={<ButtonLink to="/account">{t("db.login")}</ButtonLink>} />;
   if (q.status === "loading") return <div className="h-40 animate-pulse rounded-tile bg-sunken" />;
   if (q.status !== "ok") return <StateNotice kind={q.status === "offline" ? "offline" : "error"} title={q.status === "offline" ? t("state.notConnectedTitle") : t("state.error")} />;
-  if (!wants.length) return <StateNotice kind="empty" title={t("wish.cardsEmpty")} text={t("wish.cardsEmptyText")} action={<ButtonLink to="/karten">{t("db.nav")}</ButtonLink>} />;
+  if (!wants.length) return <StateNotice kind="empty" title={t("wish.cardsEmpty")} text={t("wish.cardsEmptyText")} action={<ButtonLink to="/cards">{t("db.nav")}</ButtonLink>} />;
 
   const qty = async (w: WantRow, n: number) => {
     if (!supabase || n < 1) return;
@@ -124,13 +124,13 @@ function CardWishes() {
           const cheapest = offers.length ? offers.reduce((a, b) => (a.price_cents <= b.price_cents ? a : b)) : null;
           return (
             <li key={w.card_id} className="flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap">
-              <Link to={`/karten/karte/${w.card_id}`} className="shrink-0"><CardImage src={w.card.image_small} alt="" fit="cover" className="h-[70px] w-[50px] rounded-[4px]" /></Link>
+              <Link to={`/cards/card/${w.card_id}`} className="shrink-0"><CardImage src={w.card.image_small} alt="" fit="cover" className="h-[70px] w-[50px] rounded-[4px]" /></Link>
               <div className="min-w-0 flex-1">
-                <Link to={`/karten/karte/${w.card_id}`} className="block truncate text-[14.5px] font-bold hover:text-link">{localName(w.card, lang)}</Link>
+                <Link to={`/cards/card/${w.card_id}`} className="block truncate text-[14.5px] font-bold hover:text-link">{localName(w.card, lang)}</Link>
                 <p className="truncate text-[12.5px] text-muted">{t(`games.${w.card.game}`)} · {localName(w.card.set, lang)} · #{w.card.number}{w.card.rarity ? ` · ${term("rarity", w.card.rarity, lang, w.card.game)}` : ""}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                   {cheapest ? (
-                    <button onClick={() => navigate(`/produkt/${cheapest.slug}`)} className="inline-flex items-center gap-1 rounded-[6px] bg-ok/15 px-2 py-0.5 text-[12px] font-bold text-ok hover:bg-ok/25">
+                    <button onClick={() => navigate(`/product/${cheapest.slug}`)} className="inline-flex items-center gap-1 rounded-[6px] bg-ok/15 px-2 py-0.5 text-[12px] font-bold text-ok hover:bg-ok/25">
                       <LuShoppingBag className="size-3.5" /> {t("wish.inShop", { price: formatPrice(cheapest.price_cents, lang) })}
                     </button>
                   ) : (
@@ -166,15 +166,15 @@ export function Wishlist() {
   const { user, ready } = useAuth();
   return (
     <>
-      <PageHero compact crumbs={[{ label: t("header.account"), to: "/konto" }, { label: t("wish.title") }]} titleA="" titleB={t("wish.title")} text={t("wish.intro")} />
+      <PageHero compact crumbs={[{ label: t("header.account"), to: "/account" }, { label: t("wish.title") }]} titleA="" titleB={t("wish.title")} text={t("wish.intro")} />
       <div className="container-x py-8">
         {/* The wishlist belongs to the customer account – guests are asked to log in. */}
         {!ready ? <div className="h-40 animate-pulse rounded-tile bg-sunken" /> : !user ? (
-          <StateNotice kind="empty" title={t("wish.loginTitle")} text={t("wish.loginText")} action={<ButtonLink to="/konto">{t("db.login")}</ButtonLink>} />
+          <StateNotice kind="empty" title={t("wish.loginTitle")} text={t("wish.loginText")} action={<ButtonLink to="/account">{t("db.login")}</ButtonLink>} />
         ) : (
         <>
         <div role="tablist" className="mb-6 flex gap-2 border-b border-line">
-          {([["cards", t("wish.tabCards"), "/wunschliste"], ["products", `${t("wish.tabProducts")}${wishlist.length ? ` (${wishlist.length})` : ""}`, "/wunschliste?tab=produkte"]] as const).map(([k, label, to]) => (
+          {([["cards", t("wish.tabCards"), "/wishlist"], ["products", `${t("wish.tabProducts")}${wishlist.length ? ` (${wishlist.length})` : ""}`, "/wishlist?tab=produkte"]] as const).map(([k, label, to]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => navigate(to)} className={cn("relative flex items-center gap-2 px-1 pb-3 text-[15px] font-bold", tab === k ? "text-link" : "text-muted hover:text-ink")}>
               {k === "cards" ? <LuHeart className="size-4" /> : <LuShoppingBag className="size-4" />} {label}
               {tab === k && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-brand" />}

@@ -143,10 +143,10 @@ export function Account() {
   // Initial for the avatar: first letter of the e-mail name.
   const initial = (user?.email ?? "?").trim().charAt(0).toUpperCase();
   const shortcuts = [
-    { to: "/sammlung", icon: LuLibrary, title: t("db.collection"), text: t("account.collectionText") },
-    { to: "/wunschliste", icon: LuHeart, title: t("wish.title"), text: t("account.wishText"), meta: wishlist.length ? count(wishlist.length) : undefined },
+    { to: "/collection", icon: LuLibrary, title: t("db.collection"), text: t("account.collectionText") },
+    { to: "/wishlist", icon: LuHeart, title: t("wish.title"), text: t("account.wishText"), meta: wishlist.length ? count(wishlist.length) : undefined },
     { to: "/binder", icon: LuBookOpen, title: t("binder.title"), text: t("account.bindersText") },
-    { to: "/warenkorb", icon: LuShoppingCart, title: t("header.cart"), text: t("account.cartText"), meta: cartCount ? count(cartCount) : undefined },
+    { to: "/cart", icon: LuShoppingCart, title: t("header.cart"), text: t("account.cartText"), meta: cartCount ? count(cartCount) : undefined },
   ];
 
   return (

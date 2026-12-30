@@ -50,7 +50,7 @@ export function BinderView({ id }: { id: string }) {
   const { t } = useI18n();
   const { user, ready } = useAuth();
   if (!ready) return <div className="container-x py-16"><div className="h-[60vh] animate-pulse rounded-tile bg-sunken" /></div>;
-  if (!user) return <div className="container-x py-16"><StateNotice kind="empty" title={t("bnd.loginTitle")} text={t("bnd.loginText")} action={<ButtonLink to="/konto">{t("bnd.login")}</ButtonLink>} /></div>;
+  if (!user) return <div className="container-x py-16"><StateNotice kind="empty" title={t("bnd.loginTitle")} text={t("bnd.loginText")} action={<ButtonLink to="/account">{t("bnd.login")}</ButtonLink>} /></div>;
   return <Editor id={id} />;
 }
 
@@ -897,7 +897,7 @@ function CardDialog({ slot, perPage, card, price, pageLocked, isCover, onClose, 
                 <p className="mt-0.5 text-[12px] text-muted">{price.condition ? `${price.condition} · ` : ""}<span title={rel(price.updated_at).exact}>{t("bnd.priceUpdated", { when: rel(price.updated_at).rel })}</span></p>
               </>
             ) : <p className="text-muted">{t("bnd.notStocked")}</p>}
-            <Link to={`/karten/karte/${card.id}`} className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-link hover:underline">{t("bnd.cardPage")} <LuExternalLink className="size-3.5" /></Link>
+            <Link to={`/cards/card/${card.id}`} className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-link hover:underline">{t("bnd.cardPage")} <LuExternalLink className="size-3.5" /></Link>
           </div>
           <ManualPrice key={slot.uid} slot={slot} card={card} binderId={binderId} dex={dex} onSaved={onPrice} />
           <div className="mt-4 grid grid-cols-2 gap-2">

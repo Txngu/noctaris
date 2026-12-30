@@ -152,7 +152,7 @@ function BuyBox({ p }: { p: ProductFull }) {
       </div>
       {inCart > 0 && (
         <p className="mt-2 text-[13px] text-muted">
-          {inCart} × {t("header.cart")} · <Link to="/warenkorb" className="font-semibold text-link hover:underline">{t("pdp.toCart")}</Link>
+          {inCart} × {t("header.cart")} · <Link to="/cart" className="font-semibold text-link hover:underline">{t("pdp.toCart")}</Link>
           {max === 0 && canBuy(p) && <span> · {t("pdp.maxQty", { n: p.stock })}</span>}
         </p>
       )}
@@ -217,8 +217,8 @@ function SingleCardSide({ p, card }: { p: ProductFull; card: CardData | null }) 
       {p.card_id && <MyCopyStatus cardId={p.card_id} cardLang={p.card_language} />}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-sunken/70 px-4 py-3 text-[13.5px]">
-        <Link to="/zustaende" className="font-semibold text-link hover:underline">{t("cond.howWeGrade")}</Link>
-        {p.card_id && <Link to={`/karten/karte/${p.card_id}`} className="font-semibold text-link hover:underline">{t("pdp.toDatabase")}</Link>}
+        <Link to="/conditions" className="font-semibold text-link hover:underline">{t("cond.howWeGrade")}</Link>
+        {p.card_id && <Link to={`/cards/card/${p.card_id}`} className="font-semibold text-link hover:underline">{t("pdp.toDatabase")}</Link>}
       </div>
 
       <div className="mt-4">
@@ -396,7 +396,7 @@ export function ProductPage({ slug }: { slug: string }) {
     try {
       const r = JSON.parse(sessionStorage.getItem("noc-return") ?? "null") as { to?: string } | null;
       const to = r?.to ?? (p.kind === "single" ? sessionStorage.getItem(SINGLES_RETURN_KEY) : null);
-      return to && to.startsWith("/") && !to.startsWith("/produkt/") ? to : null;
+      return to && to.startsWith("/") && !to.startsWith("/product/") ? to : null;
     } catch { return null; }
   })();
 
@@ -405,15 +405,15 @@ export function ProductPage({ slug }: { slug: string }) {
       {/* Back: the page the visitor really came from (filters, page, scroll kept). Opened directly → the matching catalogue. */}
       <div className="container-x pt-4">
         <BackButton
-          fallback={singlesBack ?? (isAcc ? "/zubehoer" : p.kind === "single" ? `/einzelkarten?spiel=${p.game}` : p.kind === "graded" ? `/graded?spiel=${p.game}` : `/sealed?spiel=${p.game}`)}
+          fallback={singlesBack ?? (isAcc ? "/accessories" : p.kind === "single" ? `/singles?game=${p.game}` : p.kind === "graded" ? `/graded?game=${p.game}` : `/sealed?game=${p.game}`)}
         />
       </div>
       <nav aria-label="Breadcrumb" className="container-x flex flex-wrap items-center gap-1.5 pt-5 text-[13px] text-muted">
         <Link to="/" aria-label={t("list.home")} className="hover:text-link"><LuHouse className="size-4" /></Link>
         <LuChevronRight className="size-3.5 text-faint" />
-        <Link to={isAcc ? "/zubehoer" : `/spiel/${p.game}`} className="hover:text-link">{isAcc ? t("nav.accessories") : gameName}</Link>
+        <Link to={isAcc ? "/accessories" : `/game/${p.game}`} className="hover:text-link">{isAcc ? t("nav.accessories") : gameName}</Link>
         <LuChevronRight className="size-3.5 text-faint" />
-        <Link to={isAcc ? `/zubehoer` : p.kind === "single" ? singlesBack ?? `/einzelkarten?spiel=${p.game}` : `/spiel/${p.game}/sealed`} className="hover:text-link">{t(`kinds.${p.kind}`)}</Link>
+        <Link to={isAcc ? `/accessories` : p.kind === "single" ? singlesBack ?? `/singles?game=${p.game}` : `/game/${p.game}/sealed`} className="hover:text-link">{t(`kinds.${p.kind}`)}</Link>
         {p.set_name && (<><LuChevronRight className="size-3.5 text-faint" /><span>{p.set_name}</span></>)}
         <LuChevronRight className="size-3.5 text-faint" />
         <span className="text-ink" aria-current="page">{name}</span>
@@ -460,7 +460,7 @@ export function ProductPage({ slug }: { slug: string }) {
             {tab === "shipping" && (
               <div className="space-y-2 text-muted">
                 <p>{t("pdp.shippingText", { amount: formatPrice(s.free_shipping_from_cents, lang), label: s.free_shipping_label, days: s.return_days })}</p>
-                <Link to="/info/versand" className="font-semibold text-link hover:underline">{t("pdp.shippingMore")}</Link>
+                <Link to="/info/shipping" className="font-semibold text-link hover:underline">{t("pdp.shippingMore")}</Link>
               </div>
             )}
           </div>
@@ -484,7 +484,7 @@ export function ProductPage({ slug }: { slug: string }) {
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-[22px] font-extrabold tracking-tight">{t("pdp.related")}</h2>
             <div className="flex items-center gap-3">
-              <Link to={isAcc ? "/zubehoer" : `/spiel/${p.game}`} className="flex items-center gap-1 text-[13.5px] font-semibold text-link hover:underline">{t("pdp.allView")} <LuArrowRight className="size-4" /></Link>
+              <Link to={isAcc ? "/accessories" : `/game/${p.game}`} className="flex items-center gap-1 text-[13.5px] font-semibold text-link hover:underline">{t("pdp.allView")} <LuArrowRight className="size-4" /></Link>
               <button onClick={() => rail.current?.scrollBy({ left: -600, behavior: "smooth" })} aria-label={t("bestseller.prev")} className="hidden size-9 place-items-center rounded-[8px] border border-line md:grid"><LuArrowLeft className="size-4" /></button>
               <button onClick={() => rail.current?.scrollBy({ left: 600, behavior: "smooth" })} aria-label={t("bestseller.next")} className="hidden size-9 place-items-center rounded-[8px] border border-line md:grid"><LuArrowRight className="size-4" /></button>
             </div>

@@ -186,8 +186,8 @@ export function Cart() {
         shipping_code: rate.code,
         discount_code: discount?.code ?? null,
         lang,
-        success_url: `${base}#/bestellung/erfolg`,
-        cancel_url: `${base}#/bestellung/abbruch`,
+        success_url: `${base}#/order/success`,
+        cancel_url: `${base}#/order/cancelled`,
       },
     });
     if (error || !data?.url) {
@@ -216,7 +216,7 @@ export function Cart() {
     return (
       <div className="container-x py-12">
         <Steps step={1} />
-        <StateNotice kind="empty" className="mt-8" title={t("cart.empty")} text={t("cart.emptyText")} action={<ButtonLink to="/einzelkarten">{t("cart.continue")}</ButtonLink>} />
+        <StateNotice kind="empty" className="mt-8" title={t("cart.empty")} text={t("cart.emptyText")} action={<ButtonLink to="/singles">{t("cart.continue")}</ButtonLink>} />
       </div>
     );
   }
@@ -252,12 +252,12 @@ export function Cart() {
                   const bad = !canBuy(p) || qty > p.stock;
                   return (
                     <li key={productId} className="relative grid grid-cols-[84px_1fr] gap-4 py-4 first:pt-0 sm:grid-cols-[100px_1fr_auto_auto_auto] sm:items-center">
-                      <Link to={`/produkt/${p.slug}`} className="block rounded-[10px] border border-line bg-surface">
+                      <Link to={`/product/${p.slug}`} className="block rounded-[10px] border border-line bg-surface">
                         <CardImage src={productImage(p)} alt="" className="aspect-square w-full" imgClassName="p-1.5" />
                       </Link>
                       <div className="min-w-0">
                         <p className="text-[12px] text-faint">{t(`games.${p.game}`)}</p>
-                        <Link to={`/produkt/${p.slug}`} className="line-clamp-2 text-[14.5px] font-bold hover:text-link">{pick(p, "name", lang)}</Link>
+                        <Link to={`/product/${p.slug}`} className="line-clamp-2 text-[14.5px] font-bold hover:text-link">{pick(p, "name", lang)}</Link>
                         <p className="text-[12.5px] text-muted">{[t(`kinds.${p.kind}`), p.card_language ?? p.product_language, p.condition].filter(Boolean).join(" | ")}</p>
                         <p className={cn("mt-1 flex items-center gap-1.5 text-[12.5px] font-semibold", bad ? "text-sale" : a === "low" ? "text-low dark:text-low" : "text-ok")}>
                           <span className={cn("size-2 rounded-full", bad ? "bg-sale" : a === "low" ? "bg-low" : "bg-ok")} />
@@ -381,8 +381,8 @@ export function Cart() {
                 <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} aria-invalid={!!errors.terms} className="mt-0.5 size-[18px] shrink-0 accent-brand" />
                 <span>
                   {t("cart.terms", { agb: "\u0000", widerruf: "\u0001" }).split(/(\u0000|\u0001)/).map((part, i) =>
-                    part === "\u0000" ? <Link key={i} to="/info/agb" className="font-semibold text-link underline">{t("cart.termsAgb")}</Link>
-                      : part === "\u0001" ? <Link key={i} to="/info/widerruf" className="font-semibold text-link underline">{t("cart.termsWiderruf")}</Link>
+                    part === "\u0000" ? <Link key={i} to="/info/terms" className="font-semibold text-link underline">{t("cart.termsAgb")}</Link>
+                      : part === "\u0001" ? <Link key={i} to="/info/returns" className="font-semibold text-link underline">{t("cart.termsWiderruf")}</Link>
                         : part,
                   )}
                 </span>
@@ -452,8 +452,8 @@ export function OrderResult({ ok, orderNo }: { ok: boolean; orderNo?: string | n
         <p className="mt-2 text-muted">{paid ? t("cart.thanksText") : waiting ? t("cart.checkingText") : t("cart.cancelText")}</p>
         {paid && state?.test && <p className="mt-3 rounded-[8px] bg-sale/10 px-3 py-2 text-[13px] font-semibold text-sale">{t("cart.testPayment")}</p>}
         {paid && (state?.number ?? orderNo) && <p className="mt-4 text-[15px]">{t("cart.orderNo")}: <b>#{state?.number ?? orderNo}</b></p>}
-        {!waiting && <ButtonLink to={paid ? "/" : "/warenkorb"} className="mt-6">{paid ? t("page.home") : t("cart.toCart")}</ButtonLink>}
-        {paid && (state?.number ?? orderNo) && <p className="mt-3"><Link to={`/bestellung/verfolgen?order=${state?.number ?? orderNo}`} className="text-[13.5px] font-semibold text-link hover:underline">{t("footer.trackOrder")}</Link></p>}
+        {!waiting && <ButtonLink to={paid ? "/" : "/cart"} className="mt-6">{paid ? t("page.home") : t("cart.toCart")}</ButtonLink>}
+        {paid && (state?.number ?? orderNo) && <p className="mt-3"><Link to={`/order/track?order=${state?.number ?? orderNo}`} className="text-[13.5px] font-semibold text-link hover:underline">{t("footer.trackOrder")}</Link></p>}
         {failed && ok && <p className="mt-3 text-[12.5px] text-faint">{t("cart.notConfirmed")}</p>}
       </div>
     </div>

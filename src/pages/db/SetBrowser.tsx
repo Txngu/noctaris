@@ -86,7 +86,7 @@ function SetTile({ set, owned, inStock, onlyStock }: { set: TcgSet; owned?: numb
 
   return (
     <Link
-      to={`/karten/set/${set.id}${onlyStock ? "?lager=1" : ""}`}
+      to={`/cards/set/${set.id}${onlyStock ? "?stock=1" : ""}`}
       className="group flex h-full flex-col overflow-hidden rounded-tile border border-line bg-surface shadow-tile transition hover:border-brand/30 hover:shadow-pop"
     >
       <span className="flex items-start gap-2 px-3.5 pt-3">
@@ -180,13 +180,13 @@ export function SetBrowser({ game }: { game: string }) {
   };
   const setRegion = (r: "eu" | "as") => {
     reset();
-    navigate(r === "as" ? `/karten/pokemon?region=as&lang=${asLang}` : "/karten/pokemon?region=eu");
+    navigate(r === "as" ? `/cards/pokemon?region=as&lang=${asLang}` : "/cards/pokemon?region=eu");
   };
 
   return (
     <>
       <DbHeader
-        crumbs={[{ label: t("db.nav"), to: "/karten" }, { label: t(`games.${g}`) }]}
+        crumbs={[{ label: t("db.nav"), to: "/cards" }, { label: t(`games.${g}`) }]}
         title={
           <span className="flex items-center gap-3">
             <span className="h-9 w-1.5 rounded-full" style={{ background: style.bg }} aria-hidden="true" />

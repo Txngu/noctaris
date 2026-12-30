@@ -78,7 +78,7 @@ export function Collection() {
       (status === "owned" ? r.qty > 0 : status === "duplicates" ? r.qty > 1 : r.wanted),
   );
 
-  const header = <DbHeader crumbs={[{ label: t("db.nav"), to: "/karten" }, { label: t("db.collection") }]} title={t("db.collection")} side={<span />} />;
+  const header = <DbHeader crumbs={[{ label: t("db.nav"), to: "/cards" }, { label: t("db.collection") }]} title={t("db.collection")} side={<span />} />;
 
   if (!ready) return header;
   if (!user) {
@@ -86,7 +86,7 @@ export function Collection() {
       <>
         {header}
         <div className="container-x py-10">
-          <StateNotice kind="empty" title={t("db.loginToCollect")} action={<ButtonLink to="/konto">{t("db.login")}</ButtonLink>} />
+          <StateNotice kind="empty" title={t("db.loginToCollect")} action={<ButtonLink to="/account">{t("db.login")}</ButtonLink>} />
         </div>
       </>
     );
@@ -101,7 +101,7 @@ export function Collection() {
         {q.status === "loading" && <div className="h-28 animate-pulse rounded-tile bg-sunken" aria-busy="true" />}
 
         {q.status === "ok" && rows.length === 0 && (
-          <StateNotice kind="empty" title={t("db.emptyCollection")} text={t("db.emptyCollectionText")} action={<ButtonLink to="/karten">{t("db.openDatabase")}</ButtonLink>} />
+          <StateNotice kind="empty" title={t("db.emptyCollection")} text={t("db.emptyCollectionText")} action={<ButtonLink to="/cards">{t("db.openDatabase")}</ButtonLink>} />
         )}
 
         {q.status === "ok" && rows.length > 0 && (
@@ -122,7 +122,7 @@ export function Collection() {
                     const pct = set.cards_available ? Math.round((o / set.cards_available) * 100) : 0;
                     return (
                       <li key={set.id}>
-                        <Link to={`/karten/set/${set.id}`} className="block rounded-tile border border-line bg-surface p-3.5 transition hover:border-brand/30">
+                        <Link to={`/cards/set/${set.id}`} className="block rounded-tile border border-line bg-surface p-3.5 transition hover:border-brand/30">
                           <span className="flex items-baseline justify-between gap-2">
                             <span className="truncate text-[14px] font-bold">{localName(set, lang)}</span>
                             <span className="shrink-0 text-[12.5px] font-semibold text-muted">{pct}%</span>
@@ -174,7 +174,7 @@ export function Collection() {
                 <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                   {filtered.map((r) => (
                     <li key={r.card.id}>
-                      <Link to={`/karten/karte/${r.card.id}`} className="group block rounded-tile border border-line bg-surface p-2.5 shadow-tile transition hover:shadow-pop">
+                      <Link to={`/cards/card/${r.card.id}`} className="group block rounded-tile border border-line bg-surface p-2.5 shadow-tile transition hover:shadow-pop">
                         <span className="relative block">
                           <CardImage src={r.card.image_small} alt="" label={`${localName(r.card, lang)} · #${r.card.number ?? "—"}`} fit="cover" className="aspect-[63/88] rounded-[4.5%/3.2%]" />
                           {r.qty > 0 && <span className="absolute left-1.5 top-1.5 rounded-[6px] bg-brand px-1.5 py-0.5 text-[11.5px] font-bold text-white">×{r.qty}</span>}

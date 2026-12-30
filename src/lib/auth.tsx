@@ -75,7 +75,7 @@ function mapError(e: AuthError | null | undefined): AuthResult {
 }
 
 /** Remove the link parameters from the address bar and go to the account page. */
-function cleanUrl(to = "/konto") {
+function cleanUrl(to = "/account") {
   window.history.replaceState(null, "", `${base()}#${to}`);
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }

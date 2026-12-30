@@ -17,7 +17,7 @@ export function Unsubscribe({ token }: { token: string | null }) {
       {state === "busy" ? (
         <div className="h-40 animate-pulse rounded-tile bg-sunken" />
       ) : state === "ok" ? (
-        <StateNotice kind="empty" title={t("notify.unsubOk")} text={t("notify.unsubOkText")} action={<ButtonLink to="/wunschliste">{t("wish.title")}</ButtonLink>} />
+        <StateNotice kind="empty" title={t("notify.unsubOk")} text={t("notify.unsubOkText")} action={<ButtonLink to="/wishlist">{t("wish.title")}</ButtonLink>} />
       ) : (
         <StateNotice kind="error" title={t("notify.unsubBad")} />
       )}

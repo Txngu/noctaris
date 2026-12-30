@@ -64,7 +64,7 @@ function CollectionBox({ cardId, langs }: { cardId: number; langs: string[] }) {
     return (
       <div className="rounded-tile border border-dashed border-line bg-surface p-5 text-center">
         <p className="text-[14px] text-muted">{t("db.loginToCollect")}</p>
-        <Link to="/konto" className={cn(button({ size: "sm" }), "mt-3")}>{t("db.login")}</Link>
+        <Link to="/account" className={cn(button({ size: "sm" }), "mt-3")}>{t("db.login")}</Link>
       </div>
     );
   }
@@ -145,7 +145,7 @@ function CollectionBox({ cardId, langs }: { cardId: number; langs: string[] }) {
           <LuPlus className="size-4" /> {t("db.add")}
         </button>
       </div>
-      <Link to="/zustaende" className="mt-2 inline-block text-[12.5px] font-semibold text-link hover:underline">{t("cond.whichMine")}</Link>
+      <Link to="/conditions" className="mt-2 inline-block text-[12.5px] font-semibold text-link hover:underline">{t("cond.whichMine")}</Link>
       {my.error && <p className="mt-2 text-[12.5px] text-sale">{t("db.saveError")}</p>}
       <div className="mt-4 border-t border-line pt-4"><AddToBinder cardId={cardId} /></div>
     </div>
@@ -180,21 +180,21 @@ export function CardPage({ id }: { id: number }) {
   const name = localName(card, lang);
   const as = asNameInfo(card, lang);
   const details = Object.entries(card.details ?? {}).filter(([k, v]) => DETAIL_LABELS[k] && v != null && v !== "" && !(Array.isArray(v) && !v.length));
-  const browseUrl = set ? (set.game === "pokemon" ? `/karten/pokemon?region=${set.region}${set.region === "as" ? `&lang=${set.lang}` : ""}` : `/karten/${set.game}`) : "/karten";
+  const browseUrl = set ? (set.game === "pokemon" ? `/cards/pokemon?region=${set.region}${set.region === "as" ? `&lang=${set.lang}` : ""}` : `/cards/${set.game}`) : "/cards";
 
   return (
     <>
       <DbHeader
         crumbs={[
-          { label: t("db.nav"), to: "/karten" },
+          { label: t("db.nav"), to: "/cards" },
           { label: t(`games.${card.game}`), to: browseUrl },
-          ...(set ? [{ label: localName(set, lang), to: `/karten/set/${set.id}` }] : []),
+          ...(set ? [{ label: localName(set, lang), to: `/cards/set/${set.id}` }] : []),
           { label: `${name} #${card.number ?? ""}` },
         ]}
         title={name}
       >
         <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-muted">
-          {set && <Link to={`/karten/set/${set.id}`} className="font-semibold text-link hover:underline">{localName(set, lang)}</Link>}
+          {set && <Link to={`/cards/set/${set.id}`} className="font-semibold text-link hover:underline">{localName(set, lang)}</Link>}
           {card.number && <span>#{card.number}</span>}
           {card.rarity && <span>{term("rarity", card.rarity, lang, card.game)}</span>}
           {card.category && <span>{term("category", card.category, lang, card.game)}</span>}

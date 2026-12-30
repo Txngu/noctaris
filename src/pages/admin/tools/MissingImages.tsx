@@ -129,7 +129,7 @@ export function MissingImages() {
         <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
           <button onClick={() => setOpen(null)} className="flex items-center gap-1 text-[13px] font-semibold text-link"><LuChevronLeft className="size-4" /> All sets</button>
           <h2 className="mt-2 text-[18px] font-bold">{displaySetName(open)} <span className="text-muted">({open.code ?? open.external_id} · {open.game} {open.region !== "global" ? `${open.region}/${open.lang}` : ""})</span></h2>
-          <p className="text-[13px] text-muted"><Link to={`/karten/set/${open.set_id}`} className="text-link underline">Open the set page</Link> to compare numbers.</p>
+          <p className="text-[13px] text-muted"><Link to={`/cards/set/${open.set_id}`} className="text-link underline">Open the set page</Link> to compare numbers.</p>
           {cards && cards.length > 0 && (
             <div className="mt-4 rounded-[10px] border border-dashed border-line bg-sunken/50 p-4">
               <p className="text-[14px] font-bold">Upload many scans at once</p>

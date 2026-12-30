@@ -1,11 +1,12 @@
 import { useSettings } from "../../data/useSettings";
 import { SingleTile, SinglesTable } from "../../components/shop/SingleCard";
+import { groupCopies } from "../../data/cardGroups";
 import { GameTabs } from "../../components/shop/GameTabs";
 import { CatalogHeader } from "../../components/shop/CatalogHeader";
 import { CONDITION_DOT, languageName, rarityKey, rarityName } from "../../data/cardLabels";
 import { LangFlag } from "../../components/ui/LangFlag";
 import { makeMatcher, usePokedex } from "../../data/pokedex";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LuLayoutGrid, LuList, LuTrendingUp, LuArrowRight, LuSearch, LuDatabase, LuSlidersHorizontal, LuX } from "react-icons/lu";
 import { useI18n, pick } from "../../lib/i18n";
 import { Link, useLocation } from "../../lib/router";
@@ -29,31 +30,33 @@ const SORTS: Sort[] = ["best", "priceDesc", "priceAsc", "name", "new"];
 export const SINGLES_RETURN_KEY = "noc-singles-return";
 const scrollKey = (hash: string) => `noc-scroll:${hash}`;
 
-/** Filters live in the address (#/einzelkarten?q=…&lang=…), so reload, back and shared links keep them. */
+/** Filters live in the address (#/singles?q=…&lang=…), so reload, back and shared links keep them. */
 function readState(q: URLSearchParams) {
   const num = (v: string | null) => (v && Number.isFinite(Number(v)) ? Number(v) : null);
-  const pr = q.get("preis")?.split("-").map(Number);
+  const pr = q.get("price")?.split("-").map(Number);
   return {
     name: q.get("q") ?? "",
     set: q.get("set") ?? "",
-    langs: q.getAll("sprache"),
-    conds: q.getAll("zustand"),
+    langs: q.getAll("lang"),
+    conds: q.getAll("cond"),
     rars: q.getAll("rar"),
     sort: (SORTS as string[]).includes(q.get("sort") ?? "") ? (q.get("sort") as Sort) : "best",
-    view: q.get("ansicht") === "liste" ? ("list" as const) : ("grid" as const),
-    page: Math.max(1, num(q.get("seite")) ?? 1),
+    view: q.get("view") === "list" ? ("list" as const) : ("grid" as const),
+    page: Math.max(1, num(q.get("page")) ?? 1),
     cheap: q.get("bulk") === "1",
-    stockOnly: q.get("lager") === "1",
+    stockOnly: q.get("stock") === "1",
     vars: q.getAll("var"),
     price: pr && pr.length === 2 && pr.every(Number.isFinite) ? ([pr[0], pr[1]] as [number, number]) : null,
   };
 }
 
-export function Singles() {
+/** search: the search results page shows this page with its own header and the search filled in (/search?q=…). */
+export function Singles({ search }: { search?: { q: string; header: ReactNode } } = {}) {
+  const base = search ? "/search" : "/singles";
   const { t, lang } = useI18n();
   const { query } = useLocation();
-  const spiel = query.get("spiel");
-  const game = spiel && (GAMES as string[]).includes(spiel) ? (spiel as Game) : null;
+  const gameParam = query.get("game");
+  const game = gameParam && (GAMES as string[]).includes(gameParam) ? (gameParam as Game) : null;
   const q = useQuery("singles-all", fetchSinglesAll);
   // sold out = gone from the list (it stays reachable by its own link and in the search)
   const loaded = useMemo(() => (q.status === "ok" ? q.data.filter((p) => p.stock > 0 || p.status === "preorder") : []), [q]);
@@ -104,21 +107,22 @@ export function Singles() {
   // Write the state into the address without a new history entry and without jumping to the top.
   useEffect(() => {
     const q = new URLSearchParams();
-    if (game) q.set("spiel", game);
+    if (game) q.set("game", game);
     if (name.trim()) q.set("q", name.trim());
+    if (search) q.set("type", "singles");
     if (setFilter) q.set("set", setFilter);
-    langs.forEach((v) => q.append("sprache", v));
-    conds.forEach((v) => q.append("zustand", v));
+    langs.forEach((v) => q.append("lang", v));
+    conds.forEach((v) => q.append("cond", v));
     rars.forEach((v) => q.append("rar", v));
     vars.forEach((v) => q.append("var", v));
-    if (stockOnly) q.set("lager", "1");
-    if (priceSel) q.set("preis", `${priceSel[0]}-${priceSel[1]}`);
+    if (stockOnly) q.set("stock", "1");
+    if (priceSel) q.set("price", `${priceSel[0]}-${priceSel[1]}`);
     if (sort !== "best") q.set("sort", sort);
-    if (view === "list") q.set("ansicht", "liste");
-    if (page > 1) q.set("seite", String(page));
+    if (view === "list") q.set("view", "list");
+    if (page > 1) q.set("page", String(page));
     if (showCheap) q.set("bulk", "1");
     const qs = q.toString();
-    const hash = `#/einzelkarten${qs ? `?${qs}` : ""}`;
+    const hash = `#${base}${qs ? `?${qs}` : ""}`;
     if (window.location.hash !== hash) window.history.replaceState(window.history.state, "", hash);
     try { sessionStorage.setItem(SINGLES_RETURN_KEY, hash.slice(1)); sessionStorage.setItem("noc-return", JSON.stringify({ to: hash.slice(1) })); } catch { /* ignore */ }
   }, [game, name, setFilter, langs, conds, rars, vars, stockOnly, priceSel, sort, view, page, showCheap]);
@@ -130,7 +134,7 @@ export function Singles() {
       window.clearTimeout(t);
       t = window.setTimeout(() => {
         const h = window.location.hash;
-        if (!h.startsWith("#/einzelkarten")) return; // already on another page – keep the saved value
+        if (!h.startsWith(`#${base}`)) return; // already on another page – keep the saved value
         try { sessionStorage.setItem(scrollKey(h), String(Math.round(window.scrollY))); } catch { /* ignore */ }
       }, 120);
     };
@@ -205,10 +209,14 @@ export function Singles() {
     return list.sort(s[sort]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inGame, nameMatch, setFilter, langs, conds, rars, vars, stockOnly, priceSel, sort, lang, showCheap]);
-  const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+  // One tile per card – the copies (languages, centering, photos, prices) are listed on the card page.
+  const cards = useMemo(() => groupCopies(filtered), [filtered]);
+  const pages = Math.max(1, Math.ceil(cards.length / PER_PAGE));
   // A remembered page that no longer exists (stock sold) → last page.
   useEffect(() => { if (q.status === "ok" && page > pages) setPage(pages); }, [q.status, page, pages]);
-  const shown = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const shownGroups = cards.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const shown = shownGroups.map((g) => g.p);
+  const groupById = useMemo(() => new Map(shownGroups.map((g) => [g.p.id, g])), [shownGroups]);
   const trending = [...inGame].filter((p) => p.sold_count > 0).sort((a, b) => b.sold_count - a.sold_count).slice(0, 5);
   const condOrder = (a: [string, number], b: [string, number]) => CONDITIONS.indexOf(a[0] as (typeof CONDITIONS)[number]) - CONDITIONS.indexOf(b[0] as (typeof CONDITIONS)[number]);
 
@@ -255,7 +263,7 @@ export function Singles() {
       {condCounts.size > 0 && (
         <FilterGroup title={t("singles.condition")}>
           <CheckList options={[...condCounts].sort(condOrder).map(([v, n]) => ({ value: v, label: condLabel(v), icon: <span aria-hidden="true" className={cn("size-2 rounded-full", CONDITION_DOT[v] ?? "bg-faint")} />, count: n }))} selected={conds} onToggle={toggle(conds, setConds)} />
-          <Link to="/zustaende" className="mt-2 block text-[12.5px] font-semibold text-link hover:underline">{t("cond.howWeGrade")}</Link>
+          <Link to="/conditions" className="mt-2 block text-[12.5px] font-semibold text-link hover:underline">{t("cond.howWeGrade")}</Link>
         </FilterGroup>
       )}
       {rarCounts.size > 0 && (
@@ -283,8 +291,12 @@ export function Singles() {
 
   return (
     <>
-      <CatalogHeader game={game} section={t("nav.singles")} sectionTo="/einzelkarten" />
-      <GameTabs base="/einzelkarten" active={game} />
+      {search ? search.header : (
+        <>
+          <CatalogHeader game={game} section={t("nav.singles")} sectionTo="/singles" />
+          <GameTabs base="/singles" active={game} />
+        </>
+      )}
 
       <div className="container-x grid gap-6 py-5 lg:grid-cols-[256px_1fr]">
         <StickyPanel className="hidden rounded-[8px] shadow-none lg:block">
@@ -306,7 +318,7 @@ export function Singles() {
               <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4">{panel}</div>
               <div className="flex gap-2 border-t border-line p-3">
                 {activeCount > 0 && <button onClick={reset} className={button({ variant: "outline" })}>{t("list.reset")}</button>}
-                <button onClick={() => setFiltersOpen(false)} className={cn(button(), "flex-1")}>{t("singles.showResults", { n: filtered.length })}</button>
+                <button onClick={() => setFiltersOpen(false)} className={cn(button(), "flex-1")}>{t("singles.showResults", { n: cards.length })}</button>
               </div>
             </div>
           </div>
@@ -316,8 +328,8 @@ export function Singles() {
           {/* Toolbar: count (our stock – not the card database), sort, view; active filters below */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
             <div className="min-w-0">
-              <p aria-live="polite" className="text-[15px] font-bold">{q.status === "ok" ? t("singles.inStock", { n: filtered.length.toLocaleString(lang) }) : "\u00a0"}</p>
-              <Link to={game ? `/karten/${game}` : "/karten"} className="inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-link">
+              <p aria-live="polite" className="text-[15px] font-bold">{q.status === "ok" ? t("singles.inStock", { n: cards.length.toLocaleString(lang) }) : "\u00a0"}</p>
+              <Link to={game ? `/cards/${game}` : "/cards"} className="inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-link">
                 <LuDatabase aria-hidden="true" className="size-3.5" /> {t("singles.dbNote")} <LuArrowRight aria-hidden="true" className="size-3.5" />
               </Link>
             </div>
@@ -358,13 +370,13 @@ export function Singles() {
             {q.status === "error" && <StateNotice kind="error" title={t("state.error")} action={<button onClick={q.retry} className={button({ variant: "outline" })}>{t("state.retry")}</button>} />}
             {q.status === "loading" && <ul className={GRID}>{Array.from({ length: 10 }, (_, i) => <li key={i} className="aspect-[63/128] animate-pulse rounded-[8px] bg-sunken" />)}</ul>}
             {q.status === "ok" && inGame.length === 0 && (
-              <StateNotice kind="empty" title={t("singles.emptyTitle")} text={t("list.emptyText")} action={<ButtonLink to={game ? `/karten/${game}` : "/karten"} variant="outline"><LuDatabase className="size-4" /> {t("singles.toDatabase")}</ButtonLink>} />
+              <StateNotice kind="empty" title={t("singles.emptyTitle")} text={t("list.emptyText")} action={<ButtonLink to={game ? `/cards/${game}` : "/cards"} variant="outline"><LuDatabase className="size-4" /> {t("singles.toDatabase")}</ButtonLink>} />
             )}
             {q.status === "ok" && inGame.length > 0 && filtered.length === 0 && <StateNotice kind="empty" title={t("list.noResultsTitle")} text={t("list.noResultsText")} action={<button onClick={reset} className={button({ variant: "outline" })}>{t("singles.clearAll")}</button>} />}
             {shown.length > 0 && (view === "grid" ? (
-              <ul className={GRID}>{shown.map((p, i) => <li key={p.id} className="flex"><SingleTile p={p} eager={i < 5} /></li>)}</ul>
+              <ul className={GRID}>{shownGroups.map((g, i) => <li key={g.p.id} className="flex"><SingleTile p={g.p} group={g} eager={i < 5} /></li>)}</ul>
             ) : (
-              <SinglesTable items={shown} />
+              <SinglesTable items={shown} groups={groupById} />
             ))}
             <Pagination page={page} pages={pages} onChange={(n) => { setPage(n); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
           </div>
@@ -376,7 +388,7 @@ export function Singles() {
               <ol className="no-scrollbar mt-3 flex gap-3 overflow-x-auto">
                 {trending.map((p, i) => (
                   <li key={p.id} className="w-[96px] shrink-0">
-                    <Link to={`/produkt/${p.slug}`} className="group block">
+                    <Link to={`/product/${p.slug}`} className="group block">
                       <span className="relative block">
                         <CardImage src={productImage(p)} alt="" fit="contain" className="aspect-[63/88] rounded-[4px] bg-sunken" />
                         <span className="absolute -left-1.5 -top-1.5 grid size-6 place-items-center rounded-full bg-brand text-[12px] font-bold text-on-brand">{i + 1}</span>

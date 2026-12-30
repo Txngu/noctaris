@@ -19,7 +19,7 @@ function GameTile({ id, stats }: { id: TcgGame; stats?: GameStats }) {
   const nf = new Intl.NumberFormat(lang);
   return (
     <Link
-      to={`/karten/${id}`}
+      to={`/cards/${id}`}
       className="group relative isolate flex min-h-[230px] flex-col justify-between overflow-hidden rounded-tile p-5 text-white shadow-tile transition-shadow hover:shadow-pop"
     >
       <span className="absolute inset-0 -z-20" style={{ background: s.bg }} />
@@ -75,7 +75,7 @@ export function DbHome() {
           </h1>
           <p className="mt-4 max-w-xl text-[16px] leading-relaxed text-muted">{t("db.intro")}</p>
           {user && (
-            <Link to="/sammlung" className={`${button({ variant: "outline", size: "lg" })} mt-7`}>
+            <Link to="/collection" className={`${button({ variant: "outline", size: "lg" })} mt-7`}>
               <LuLibrary className="size-5" /> {t("db.collection")}
             </Link>
           )}

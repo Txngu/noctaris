@@ -48,9 +48,9 @@ export function Binders() {
   }, [user]);
   useEffect(load, [load]);
 
-  const crumbs = [{ label: t("header.account"), to: "/konto" }, { label: t("bnd.myBinders") }];
+  const crumbs = [{ label: t("header.account"), to: "/account" }, { label: t("bnd.myBinders") }];
   if (!ready) return null;
-  if (!user) return (<><PageHero crumbs={crumbs} titleA={t("bnd.titleA")} titleB={t("bnd.titleB")} /><div className="container-x py-12"><StateNotice kind="empty" title={t("bnd.loginTitle")} text={t("bnd.loginText")} action={<ButtonLink to="/konto">{t("bnd.login")}</ButtonLink>} /></div></>);
+  if (!user) return (<><PageHero crumbs={crumbs} titleA={t("bnd.titleA")} titleB={t("bnd.titleB")} /><div className="container-x py-12"><StateNotice kind="empty" title={t("bnd.loginTitle")} text={t("bnd.loginText")} action={<ButtonLink to="/account">{t("bnd.login")}</ButtonLink>} /></div></>);
   const atLimit = !!list && !!limits && list.length >= limits.binder_max;
   return (
     <>

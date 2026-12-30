@@ -519,7 +519,7 @@ function SetsTab() {
                     {r.set_id && r.match_status !== "manual" && <button onClick={() => void lock(r)} className={button({ variant: "outline", size: "sm" })}>Lock as checked</button>}
                     {r.set_id && productsOf(r.set_id).length > 0 && <button onClick={() => void recheckSet(r.set_id)} className={button({ variant: "outline", size: "sm" })}>Recheck {productsOf(r.set_id).length} products</button>}
                     <button onClick={() => void sync(r)} className={button({ size: "sm" })}><LuRefreshCw className="size-4" /> Synchronize this set</button>
-                    {r.set_id && <button onClick={() => navigate(`/karten/set/${r.set_id}`)} className={button({ variant: "ghost", size: "sm" })}>View cards</button>}
+                    {r.set_id && <button onClick={() => navigate(`/cards/set/${r.set_id}`)} className={button({ variant: "ghost", size: "sm" })}>View cards</button>}
                     <span className="text-muted">Cards stored: {r.cards_synced_at ? fmtDate(r.cards_synced_at) : "not yet"}</span>
                   </div>
                 </div>

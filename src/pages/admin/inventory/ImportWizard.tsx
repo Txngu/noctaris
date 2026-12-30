@@ -133,6 +133,10 @@ export function ImportWizard() {
       const list = /\.(csv|tsv|txt)$/i.test(f.name) ? [readCsv(await f.text(), f.name)] : await readXlsx(await f.arrayBuffer());
       const p = list.map(planSheet).filter((x): x is SheetPlan => !!x);
       if (!p.length) throw new Error("No sheet with recognisable columns (name, quantity, SKU …) was found.");
+      // A file written by a script (or saved without calculating) has formulas but no results: SKU, stock and price
+      // would all be empty. Stop here instead of importing half the information (owner, 30 Dec 2026).
+      const blank = list.filter((sh) => p.some((x) => x.name === sh.name) && (sh.unsaved ?? 0) > 20);
+      if (blank.length) throw new Error(`This file was saved without calculated values – SKU, stock (Bestand) and price (VK) are formulas without a result in: ${blank.map((b) => `${b.name} (${b.unsaved} cells)`).join(", ")}. Open the file in Excel, wait until everything is calculated, save it, then choose it here again.`);
       setFileName(f.name);
       setSheetSets(readSetsSheet(list)); // "Sets" sheet: Set-Code + Sprache → PokéWallet Set ID
       setSheets(list);
@@ -211,6 +215,11 @@ export function ImportWizard() {
     if (!prep) return [];
     const bySku = new Map(prep.products.filter((p) => p.sku).map((p) => [p.sku!, p]));
     const fileSkus = new Set(items.map((i) => i.sku).filter(Boolean) as string[]);
+    // Every Excel row is its own product – each physical copy differs (centering, photo, price; owner 30 Dec 2026).
+    // An old product found only by name + number (not by its SKU) goes to ONE row: earlier imports kept copies together
+    // as one product with the total stock, and the new per-row SKUs must not all update that same product
+    // (4 rows × stock 1 would leave stock 1). The first row takes it over, the other rows become new products.
+    const claimed = new Set<string>();
     return items.map((it) => {
       const cards = it.category === "sealed" || it.category === "accessory" ? [] : candidateCards(it, prep.sets, prep.cardsBySet);
       // Other games: version / rarity / short names pick the print (One Piece AA, SP …; Yu-Gi-Oh! rarities; Riftbound Signature …)
@@ -223,9 +232,10 @@ export function ImportWizard() {
       else if (agreeing.length === 1) card = agreeing[0];
       else if (cards.length > 1 || (cards.length === 1 && !agreeing.length)) cardAmbiguous = true;
 
-      const sure = matchProducts(it, prep.products, bySku, card?.id ?? null, fileSkus);
+      const exactSku = !!it.sku && bySku.has(it.sku);
+      const sure = matchProducts(it, prep.products, bySku, card?.id ?? null, fileSkus).filter((p) => exactSku || !claimed.has(p.id));
       // New SKU but an old product without its SKU in the file looks the same → maybe the set/number was corrected.
-      const orphans = sure.length ? [] : orphanCandidates(it, prep.products, fileSkus);
+      const orphans = sure.length ? [] : orphanCandidates(it, prep.products, fileSkus).filter((p) => !claimed.has(p.id));
       const products = sure.length ? sure : orphans;
       let product: ShopProduct | null = null;
       let productAmbiguous = false;
@@ -270,6 +280,7 @@ export function ImportWizard() {
       // Found by name + number although the SKU differs → the set (and so the SKU) was corrected in the Excel.
       const bySkuChange = !!product && !!it.sku && product.sku !== it.sku && product.card_id !== (card?.id ?? -1);
       // Identity in the Excel differs from the shop product: the old card link must not survive (wrong picture).
+      if (product && !exactSku) claimed.add(product.id);
       const changed = !!product && identityChanged(it, product);
       if (product && changed && (action === "stock" || action === "skip") && mode !== "add")
         reason = `${reason ? reason + " · " : ""}Set / number / name differ from the shop – use “B · Update existing products” to correct them`;

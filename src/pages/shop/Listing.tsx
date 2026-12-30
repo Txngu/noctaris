@@ -1,6 +1,6 @@
 import type { Game } from "../../data/types";
 import { GameTabs } from "../../components/shop/GameTabs";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LuArrowRight, LuSlidersHorizontal, LuX, LuFilter, LuSearch, LuLayoutGrid, LuList } from "react-icons/lu";
 import { SingleTile, SinglesTable } from "../../components/shop/SingleCard";
 import { useI18n, pick } from "../../lib/i18n";
@@ -35,17 +35,20 @@ export type ListingConfig = {
   text: string;
   art?: { src: string; alt: string }[];
   bannerTo?: string;
-  /** Product types preselected from the address (e.g. /sealed?typ=booster_display). */
+  /** Product types preselected from the address (e.g. /sealed?type=booster_display). */
   initialKinds?: string[];
   /** Game landing page: the game's own hero instead of the standard banner. */
   heroGame?: TcgGame;
   /** Catalogue page: compact header + game row instead of a banner (owner, 22 Dec 2026). */
   catalogHeader?: { section: string; to: string };
+  /** Search results page: its own header (title + type tabs) and the search already filled in. */
+  searchHeader?: ReactNode;
+  initialSearch?: string;
   /** Sealed pages: chips for each product type, and the heading follows the chosen type. */
   sealedTypes?: boolean;
   /** Same chips for another set of product types (e.g. the Accessories page), in this order. */
   typeChips?: string[];
-  /** Game tabs under the banner (e.g. "/sealed" → /sealed?spiel=pokemon); replaces the game filter. */
+  /** Game tabs under the banner (e.g. "/sealed" → /sealed?game=pokemon); replaces the game filter. */
   gameTabs?: string;
 };
 
@@ -83,7 +86,7 @@ export function Listing({ config }: { config: ListingConfig }) {
   const [kinds, setKinds] = useState<string[]>(init("kinds", config.initialKinds ?? []));
   const [langs, setLangs] = useState<string[]>(init("langs", []));
   const [brands, setBrands] = useState<string[]>(init("brands", []));
-  const [search, setSearch] = useState(init("search", ""));
+  const [search, setSearch] = useState(init("search", config.initialSearch ?? ""));
   const [games, setGames] = useState<string[]>(init("games", []));
   const [avail, setAvail] = useState<Avail[]>(init("avail", []));
   const [graders, setGraders] = useState<string[]>(init("graders", []));
@@ -289,7 +292,9 @@ export function Listing({ config }: { config: ListingConfig }) {
 
   return (
     <div>
-      {config.heroGame ? (
+      {config.searchHeader ? (
+        config.searchHeader
+      ) : config.heroGame ? (
         <GameHero game={config.heroGame} productCount={q.status === "ok" ? all.length : undefined} />
       ) : config.catalogHeader ? (
         <CatalogHeader game={config.scope.game && config.scope.game !== "accessories" ? config.scope.game : null} section={config.catalogHeader.section} sectionTo={config.catalogHeader.to} />
@@ -395,7 +400,7 @@ export function Listing({ config }: { config: ListingConfig }) {
                 {Array.from({ length: 8 }, (_, i) => <li key={i}><ProductTileSkeleton /></li>)}
               </ul>
             )}
-            {q.status === "ok" && all.length === 0 && <StateNotice kind="empty" title={t("list.emptyTitle")} text={t("list.emptyText")} action={<ButtonLink to="/einzelkarten" variant="outline">{t("cart.continue")}</ButtonLink>} />}
+            {q.status === "ok" && all.length === 0 && <StateNotice kind="empty" title={t("list.emptyTitle")} text={t("list.emptyText")} action={<ButtonLink to="/singles" variant="outline">{t("cart.continue")}</ButtonLink>} />}
             {q.status === "ok" && all.length > 0 && filtered.length === 0 && (
               <StateNotice kind="empty" title={t("list.noResultsTitle")} text={t("list.noResultsText")} action={<button onClick={reset} className={button({ variant: "outline" })}>{t("list.reset")}</button>} />
             )}
@@ -426,7 +431,7 @@ export function Listing({ config }: { config: ListingConfig }) {
             </h2>
             <p className="mt-1.5 text-[14px] text-muted">{t("list.bannerText")}</p>
           </div>
-          <ButtonLink to={config.bannerTo ?? "/neuheiten"} size="sm" className="mt-4 self-start md:mt-0 md:self-center">
+          <ButtonLink to={config.bannerTo ?? "/new"} size="sm" className="mt-4 self-start md:mt-0 md:self-center">
             {t("list.bannerCta")}
           </ButtonLink>
         </div>
