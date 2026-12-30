@@ -110,6 +110,8 @@ export async function readXlsx(file: ArrayBuffer, only?: (name: string) => boole
 
   const sheets: Sheet[] = [];
   const formulas: Map<string, string>[] = [];
+  const tables: { name: string; sheet: number; r1: number; c1: number; r2: number; c2: number; headerRows: number; columns: string[] }[] = [];
+  const cellRef = (a: string) => { const m = /^\$?([A-Z]+)\$?(\d+)$/.exec(a); return m ? [Number(m[2]) - 1, colIndex(m[1])] as const : null; };
   for (const s of kids(wb, "sheet")) {
     const name = s.getAttribute("name") ?? "";
     // Other sheets are still read: formulas may need them (e.g. SUMIF over "Einkäufe").
@@ -162,6 +164,26 @@ export async function readXlsx(file: ArrayBuffer, only?: (name: string) => boole
         if (url && m) links.set(`${Number(m[2]) - 1},${colIndex(m[1])}`, url);
       }
     }
+    // Excel tables on this sheet (structured references like tblEnglish[[#This Row],[Card Name]] in the Bulk Master).
+    if (fm.size) {
+      const relPath = path.replace(/([^/]+)$/, "_rels/$1.rels");
+      const srels = xml((await get(relPath)) ?? "<Relationships/>");
+      for (const rel of kids(srels, "Relationship").filter((x) => /\/table$/.test(x.getAttribute("Type") ?? ""))) {
+        const tgt = rel.getAttribute("Target") ?? "";
+        const tPath = tgt.startsWith("/") ? tgt.slice(1) : `xl/${tgt.replace(/^(\.\.\/)+/, "")}`;
+        const tx = await get(tPath);
+        if (!tx) continue;
+        const t = xml(tx).documentElement;
+        const [a, b] = (t.getAttribute("ref") ?? "").split(":");
+        const p1 = cellRef(a ?? ""), p2 = cellRef(b ?? a ?? "");
+        if (!p1 || !p2) continue;
+        tables.push({
+          name: t.getAttribute("displayName") ?? t.getAttribute("name") ?? "", sheet: sheets.length,
+          r1: p1[0], c1: p1[1], r2: p2[0], c2: p2[1], headerRows: Number(t.getAttribute("headerRowCount") ?? "1"),
+          columns: kids(t, "tableColumn").map((c) => c.getAttribute("name") ?? ""),
+        });
+      }
+    }
     sheets.push({ name, rows: Array.from(rows, (x) => x ?? []), links, unsaved: 0 });
     formulas.push(fm);
   }
@@ -172,7 +194,7 @@ export async function readXlsx(file: ArrayBuffer, only?: (name: string) => boole
       if (!n || n.startsWith("_xlnm") || d.hasAttribute("localSheetId")) continue;
       defined.set(n.toLowerCase(), d.textContent ?? "");
     }
-    const res = calculate({ names: sheets.map((x) => x.name), rows: sheets.map((x) => x.rows), formulas, defined });
+    const res = calculate({ names: sheets.map((x) => x.name), rows: sheets.map((x) => x.rows), formulas, defined, tables });
     sheets.forEach((sh, k) => { sh.unsaved = res.bySheet[k]; sh.calculated = formulas[k].size - res.bySheet[k]; });
     // drop rows that only had empty formulas
     for (const sh of sheets) for (let r = 0; r < sh.rows.length; r++) if (!sh.rows[r].some((x) => x != null && x !== "")) sh.rows[r] = [];

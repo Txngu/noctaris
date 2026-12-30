@@ -11,7 +11,7 @@ export type QueryState<T> =
 const cache = new Map<string, { at: number; data: unknown }>();
 // ─── Kept on the device (IndexedDB) for big lists, so a returning visitor sees them at once ───────
 // Only for keys listed here. Shown immediately, then refreshed from the shop in the background.
-const PERSIST = new Set(["singles-all"]);
+const PERSIST = new Set(["singles-all", "singles-main"]);
 const IDB = "noctaris-cache";
 function idb(): Promise<IDBDatabase | null> {
   return new Promise((ok) => {

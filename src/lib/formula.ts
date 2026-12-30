@@ -18,6 +18,8 @@ export type Book = {
   rows: Cell[][][]; // rows per sheet (0-based)
   formulas: Map<string, string>[]; // per sheet: "r,c" → formula text (without "=") for cells that need calculating
   defined?: Map<string, string>; // defined names (lower case) → formula text
+  /** Excel tables ("tblEnglish"): for structured references like tblEnglish[[#This Row],[Card Name]]. */
+  tables?: { name: string; sheet: number; r1: number; c1: number; r2: number; c2: number; headerRows: number; columns: string[] }[];
 };
 
 class Unsupported extends Error {}
@@ -29,7 +31,7 @@ const DIV0: Err = { e: "#DIV/0!" };
 const REF: Err = { e: "#REF!" };
 
 // ─── Tokens ────────────────────────────────────────────────────
-type Tok = { t: "num" | "str" | "ref" | "name" | "fn" | "op" | "err" | "bool"; v: string };
+type Tok = { t: "num" | "str" | "ref" | "name" | "fn" | "op" | "err" | "bool" | "sref"; v: string };
 const CELL = /^(\$?)([A-Z]{1,3})(\$?)(\d+)/;
 const COL = /^(\$?)([A-Z]{1,3})/;
 
@@ -90,6 +92,20 @@ function tokenize(src: string): Tok[] {
     if (id) {
       const word = id[0];
       i += word.length;
+      // Structured reference: Table[...] with nested brackets ('-escaped characters inside)
+      if (src[i] === "[") {
+        let depth = 0, j = i;
+        for (; j < src.length; j++) {
+          const ch2 = src[j];
+          if (ch2 === "'") { j++; continue; }
+          if (ch2 === "[") depth++;
+          else if (ch2 === "]") { depth--; if (depth === 0) break; }
+        }
+        if (depth !== 0) throw new Unsupported("structured ref");
+        out.push({ t: "sref", v: `${word}\u0000${src.slice(i + 1, j)}` });
+        i = j + 1;
+        continue;
+      }
       if (src[i] === "(") out.push({ t: "fn", v: word.toUpperCase().replace(/^_XLFN\.|^_XLWS\./, "") });
       else if (/^(TRUE|FALSE)$/i.test(word)) out.push({ t: "bool", v: word.toUpperCase() });
       else out.push({ t: "name", v: word.toLowerCase() });
@@ -108,6 +124,7 @@ type Node =
   | { n: "lit"; v: V }
   | { n: "ref"; sheet: string; a: string }
   | { n: "name"; v: string }
+  | { n: "sref"; table: string; spec: string }
   | { n: "fn"; f: string; args: Node[] }
   | { n: "un"; op: string; x: Node }
   | { n: "bin"; op: string; a: Node; b: Node }
@@ -166,6 +183,7 @@ function parse(src: string): Node {
     if (t.t === "err") return { n: "lit", v: { e: t.v } };
     if (t.t === "ref") { const [sheet, a] = t.v.split("\u0000"); return { n: "ref", sheet, a }; }
     if (t.t === "name") return { n: "name", v: t.v };
+    if (t.t === "sref") { const [table, spec] = t.v.split("\u0000"); return { n: "sref", table, spec }; }
     if (t.t === "fn") {
       eat("(");
       const args: Node[] = [];
@@ -320,11 +338,46 @@ export function calculate(book: Book, maxMs = 60_000): CalcResult {
   };
 
   const sheetRows = (s: number) => book.rows[s]?.length ?? 0;
+  // The same column range is read by every row's formula (COUNTIF(tbl[Col], …)): build it once.
+  const arrCache = new Map<string, Arr>();
   const refArr = (x: Ref): Arr => {
     const r2 = Math.min(x.r2, Math.max(x.r1, sheetRows(x.s) - 1));
+    const key = `${x.s}|${x.r1}|${x.c1}|${r2}|${x.c2}`;
+    const hit = arrCache.get(key);
+    if (hit) return hit;
     const out: Arr = [];
     for (let r = x.r1; r <= r2; r++) { const row: V[] = []; for (let c = x.c1; c <= x.c2; c++) row.push(cell(x.s, r, c)); out.push(row); }
+    arrCache.set(key, out);
     return out;
+  };
+  // Exact-match lookups (COUNTIF/SUMIF/COUNTIFS/MATCH with a plain value): value → positions, built once per range.
+  const idxCache = new WeakMap<Arr, Map<string, number[]>>();
+  const vkey = (v: V) => (typeof v === "number" ? `n${v}` : typeof v === "string" ? `s${v.toLowerCase()}` : typeof v === "boolean" ? `b${v}` : null);
+  const indexOf = (A: Arr) => {
+    let m = idxCache.get(A);
+    if (m) return m;
+    m = new Map();
+    const w = A[0]?.length ?? 0;
+    for (let i = 0; i < A.length; i++) for (let j = 0; j < w; j++) {
+      const k = vkey(A[i][j]);
+      if (k == null) continue;
+      const l = m.get(k);
+      if (l) l.push(i * w + j); else m.set(k, [i * w + j]);
+    }
+    idxCache.set(A, m);
+    return m;
+  };
+  /** Positions matching a plain criteria value, or null when the criteria needs the slow path (>, <>, wildcards, blanks). */
+  const exactHits = (A: Arr, c: V): number[] | null => {
+    if (c == null) c = 0;
+    if (isErr(c)) return null;
+    const m = indexOf(A);
+    if (typeof c === "number" || typeof c === "boolean") return m.get(vkey(c)!) ?? [];
+    const raw = String(c);
+    if (raw === "" || /^(<>|<=|>=|=|<|>)/.test(raw) || /[*?~]/.test(raw)) return null;
+    const num = raw.trim() !== "" && !Number.isNaN(Number(raw)) ? Number(raw) : null;
+    if (num != null) return [...(m.get(`n${num}`) ?? []), ...(m.get(`s${raw.toLowerCase()}`) ?? [])].sort((p, q) => p - q);
+    return m.get(`s${raw.toLowerCase()}`) ?? [];
   };
   /** A reference → its value(s); a single cell → scalar. */
   const val = (x: X): V | Arr => {
@@ -346,6 +399,42 @@ export function calculate(book: Book, maxMs = 60_000): CalcResult {
     return { k: "ref", s, r1: Math.min(r1, r2), c1: Math.min(c1, c2), r2: Math.max(r1, r2), c2: Math.max(c1, c2) };
   };
 
+  const tables = new Map((book.tables ?? []).map((t) => [t.name.toLowerCase(), t]));
+  /** tbl[Col], tbl[[#This Row],[Col]], tbl[@Col], tbl[[#Headers],[Col]], tbl[[ColA]:[ColB]], tbl[#Data] … */
+  const structured = (name: string, spec: string, r: number): X => {
+    const t = tables.get(name.toLowerCase());
+    if (!t) throw new Unsupported(`table ${name}`);
+    const parts: string[] = [];
+    let cur = "", depth = 0;
+    for (let k = 0; k < spec.length; k++) {
+      const ch = spec[k];
+      if (ch === "'") { cur += spec[++k] ?? ""; continue; }
+      if (ch === "[") { depth++; if (depth === 1) continue; }
+      if (ch === "]") { depth--; if (depth === 0) continue; }
+      if (ch === "," && depth === 0) { parts.push(cur.trim()); cur = ""; continue; }
+      cur += ch;
+    }
+    if (cur.trim()) parts.push(cur.trim());
+    let rows: "data" | "this" | "headers" | "all" = "data";
+    let cols: string[] = [];
+    for (let p of parts) {
+      if (p.startsWith("@")) { rows = "this"; p = p.slice(1).replace(/^\[|\]$/g, ""); if (!p) continue; }
+      const low = p.toLowerCase();
+      if (low === "#this row") rows = "this";
+      else if (low === "#headers") rows = "headers";
+      else if (low === "#all") rows = "all";
+      else if (low === "#data") rows = "data";
+      else if (low === "#totals") throw new Unsupported("totals row");
+      else cols = p.split(/\]\s*:\s*\[/).map((x) => x.replace(/^\[|\]$/g, ""));
+    }
+    const idx = (n: string) => { const k = t.columns.findIndex((x) => x.toLowerCase() === n.toLowerCase()); if (k < 0) throw new Unsupported(`column ${n}`); return t.c1 + k; };
+    const c1 = cols.length ? idx(cols[0]) : t.c1, c2 = cols.length ? idx(cols[cols.length - 1]) : t.c2;
+    const dataTop = t.r1 + t.headerRows;
+    if (rows === "this") { if (r < dataTop || r > t.r2) return VALUE; return { k: "ref", s: t.sheet, r1: r, r2: r, c1, c2 }; }
+    if (rows === "headers") return { k: "ref", s: t.sheet, r1: t.r1, r2: t.r1, c1, c2 };
+    return { k: "ref", s: t.sheet, r1: rows === "all" ? t.r1 : dataTop, r2: t.r2, c1, c2 };
+  };
+
   const evaluate = (nd: Node, s: number, r: number, c: number): X => {
     const ev = (x: Node) => evaluate(x, s, r, c);
     const ev1 = (x: Node) => val(ev(x));
@@ -353,6 +442,7 @@ export function calculate(book: Book, maxMs = 60_000): CalcResult {
       case "lit": return nd.v;
       case "arr": return nd.rows;
       case "ref": return mkRef(nd.sheet, nd.a, s);
+      case "sref": return structured(nd.table, nd.spec, r);
       case "name": {
         const src = book.defined?.get(nd.v);
         if (src == null) return { e: "#NAME?" };
@@ -431,6 +521,9 @@ export function calculate(book: Book, maxMs = 60_000): CalcResult {
       case "ISTEXT": return lift((x) => typeof x === "string", 1);
       case "ISBLANK": return lift((x) => x == null, 1);
       case "ISERROR": return lift((x) => isErr(x), 1);
+      case "ISNA": return lift((x) => isErr(x) && x.e === "#N/A", 1);
+      case "ISERR": return lift((x) => isErr(x) && x.e !== "#N/A", 1);
+      case "ISLOGICAL": return lift((x) => typeof x === "boolean", 1);
       case "NOT": return lift((x) => { const b = toBool(x); return isErr(b) ? b : !b; }, 1);
       case "AND": case "OR": {
         const all: V[] = a.flatMap((x) => flat(ev1(x))).filter((v) => v != null && typeof v !== "string");
@@ -547,13 +640,22 @@ export function calculate(book: Book, maxMs = 60_000): CalcResult {
       case "COUNTIF": case "SUMIF": {
         const range = ev(a[0]);
         if (!isRef(range) && !Array.isArray(range)) return VALUE;
-        const crit = criteria(first(sc(1)));
+        const cv = first(sc(1));
+        const crit = criteria(cv);
         const vals = isRef(range) ? refArr(range) : (range as Arr);
         let sumVals: Arr | null = null;
         if (f === "SUMIF") {
           const sr = a[2] ? ev(a[2]) : range;
           if (isRef(sr) && isRef(range)) sumVals = refArr({ ...sr, r2: sr.r1 + (range.r2 - range.r1), c2: sr.c1 + (range.c2 - range.c1) });
           else sumVals = Array.isArray(sr) ? (sr as Arr) : vals;
+        }
+        const fast = exactHits(vals, cv);
+        if (fast) {
+          if (f === "COUNTIF") return fast.length;
+          const w = vals[0]?.length ?? 1;
+          let t = 0;
+          for (const pos of fast) { const v = sumVals?.[Math.floor(pos / w)]?.[pos % w]; if (typeof v === "number") t += v; }
+          return t;
         }
         let n = 0;
         for (let i = 0; i < vals.length; i++) for (let j = 0; j < vals[i].length; j++) {
@@ -563,21 +665,30 @@ export function calculate(book: Book, maxMs = 60_000): CalcResult {
         }
         return n;
       }
-      case "COUNTIFS": case "SUMIFS": {
-        const off = f === "SUMIFS" ? 1 : 0;
+      case "COUNTIFS": case "SUMIFS": case "MAXIFS": case "MINIFS": {
+        const off = f === "COUNTIFS" ? 0 : 1;
         const pairs: [Arr, (v: V) => boolean][] = [];
+        let cands: number[] | null = null;
         for (let k = off; k + 1 < a.length; k += 2) {
           const rg = ev(a[k]);
-          pairs.push([isRef(rg) ? refArr(rg) : Array.isArray(rg) ? (rg as Arr) : [[rg as V]], criteria(first(sc(k + 1)))]);
+          const A = isRef(rg) ? refArr(rg) : Array.isArray(rg) ? (rg as Arr) : [[rg as V]];
+          const cv = first(sc(k + 1));
+          pairs.push([A, criteria(cv)]);
+          if (cands == null) cands = exactHits(A, cv); // narrow to the rows the first plain criteria hits
         }
-        const sum = f === "SUMIFS" ? (() => { const sr = ev(a[0]); return isRef(sr) ? refArr(sr) : (sr as Arr); })() : null;
+        const sum = off ? (() => { const sr = ev(a[0]); return isRef(sr) ? refArr(sr) : (sr as Arr); })() : null;
         const [h, w] = shape(pairs[0][0]);
         let n = 0;
-        for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) {
-          if (!pairs.every(([A, t]) => t(A[i]?.[j] ?? null))) continue;
+        const picked: number[] = [];
+        const visit = (i: number, j: number) => {
+          if (!pairs.every(([A, t]) => t(A[i]?.[j] ?? null))) return;
           if (!sum) n++;
-          else { const v = sum[i]?.[j]; if (typeof v === "number") n += v; }
-        }
+          else { const v = sum[i]?.[j]; if (typeof v === "number") { n += v; picked.push(v); } }
+        };
+        if (cands) for (const pos of cands) visit(Math.floor(pos / w), pos % w);
+        else for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) visit(i, j);
+        if (f === "MAXIFS") return picked.length ? Math.max(...picked) : 0;
+        if (f === "MINIFS") return picked.length ? Math.min(...picked) : 0;
         return n;
       }
       case "ROW": case "COLUMN": {
@@ -624,6 +735,11 @@ export function calculate(book: Book, maxMs = 60_000): CalcResult {
         if (isErr(type)) return type;
         if (type === 0) {
           const re = typeof look === "string" && /[*?~]/.test(look) ? wild(look) : null;
+          if (!re && look != null && Array.isArray(lv)) {
+            // plain value: first position from the index (same rules: same type, text case-insensitive)
+            const hits = indexOf(lv).get(vkey(look) ?? "");
+            return hits?.length ? hits[0] + 1 : NA;
+          }
           for (let i = 0; i < list.length; i++) {
             const v = list[i];
             if (isErr(v)) continue;

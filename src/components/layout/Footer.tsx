@@ -1,6 +1,6 @@
 import { GAMES } from "../../data/types";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { LuArrowRight, LuInstagram, LuYoutube, LuHeart, LuLoaderCircle } from "react-icons/lu";
+import { LuArrowRight, LuInstagram, LuYoutube, LuLoaderCircle } from "react-icons/lu";
 import { SiDiscord, SiTiktok } from "react-icons/si";
 import { useI18n } from "../../lib/i18n";
 import { Link } from "../../lib/router";
@@ -169,9 +169,6 @@ export function Footer() {
               (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-ink hover:underline">CC BY 4.0</a>)
             </span>
             <ImageCredits />
-          </p>
-          <p className="flex items-center gap-1.5">
-            {t("footer.madeWith")} <LuHeart className="size-3.5 fill-sale text-sale" aria-hidden="true" /> {t("footer.tagline")}
           </p>
         </div>
       </div>

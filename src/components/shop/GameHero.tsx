@@ -13,7 +13,7 @@ import { formatPrice } from "../../lib/format";
 type Featured = { slug: string; name: string; price_cents: number; stock: number; image: string };
 type Showcase = {
   cards: { id: number; name: string; names: Record<string, string>; image_large: string | null; image_small: string | null }[];
-  /** Pokémon: our three most expensive single cards that can be bought right now (real stock, our own prices). */
+  /** Our three most expensive single cards of this game that can be bought right now (real stock, our own prices). */
   featured: Featured[] | null;
   sets: { id: number; name: string; names: Record<string, string>; logo_url: string | null; symbol_url: string | null; release_date: string | null; code: string | null }[];
   stats: { set_count: number; card_count: number } | null;
@@ -25,25 +25,39 @@ type Showcase = {
  */
 async function fetchShowcase(db: SupabaseClient, game: TcgGame, lang: string): Promise<Showcase> {
   const region = game === "pokemon" ? "eu" : "global";
-  const { data: sets } = await db
+  const SET_FIELDS = "id,name,names,name_noctaris,logo_url,symbol_url,release_date,code";
+  const { data: dated } = await db
     .from("tcg_sets")
-    .select("id,name,names,name_noctaris,logo_url,symbol_url,release_date,code")
+    .select(SET_FIELDS)
     .eq("game", game)
     .eq("region", region)
     .gt("cards_available", 0)
     .not("release_date", "is", null)
     .order("release_date", { ascending: false })
     .limit(6);
-  const latest = ((sets ?? []) as Showcase["sets"]).map((s) => s.id);
+  let sets = (dated ?? []) as Showcase["sets"];
+  // Some games (One Piece) have no release dates in the card database: then the sets of our newest products.
+  if (sets.length < 3) {
+    const { data: recent } = await db.from("product_cards").select("set_name").eq("game", game).neq("status", "draft").not("set_name", "is", null).order("created_at", { ascending: false }).limit(300);
+    const names = [...new Set(((recent ?? []) as { set_name: string }[]).map((r) => r.set_name))].slice(0, 6);
+    if (names.length) {
+      const { data: bySet } = await db.from("tcg_sets").select(SET_FIELDS).eq("game", game).eq("region", region).in("name", names).limit(12);
+      const found = (bySet ?? []) as Showcase["sets"];
+      const ordered = names.map((n) => found.find((x) => x.name === n)).filter((x): x is Showcase["sets"][number] => !!x);
+      sets = [...sets, ...ordered.filter((x) => !sets.some((y) => y.id === x.id))].slice(0, 6);
+    }
+  }
+  const latest = sets.map((s) => s.id);
   let cards: Showcase["cards"] = [];
   let featured: Featured[] | null = null;
-  if (game === "pokemon") {
-    // Only active single cards in stock, with a picture, by our current selling price (no market prices).
+  {
+    // Every game (owner, 30 Dec 2026: "do what you did with Pokémon for the others"):
+    // only active single cards in stock, with a picture, by our current selling price (no market prices).
     // Several copies of the same printing count once, so three different cards are shown.
     const { data } = await db
       .from("product_cards")
       .select("slug,name_de,name_en,name_fr,price_cents,stock,card_id,variant,set_name,card_number,card_image,card_image_large,images")
-      .eq("game", "pokemon").eq("kind", "single").eq("status", "active").gt("stock", 0).gt("price_cents", 0)
+      .eq("game", game).eq("kind", "single").eq("status", "active").gt("stock", 0).gt("price_cents", 0)
       .order("price_cents", { ascending: false }).limit(40);
     const seen = new Set<string>();
     featured = [];
@@ -57,8 +71,9 @@ async function fetchShowcase(db: SupabaseClient, game: TcgGame, lang: string): P
       featured.push({ slug: r.slug, name, price_cents: r.price_cents, stock: r.stock, image });
       if (featured.length === 3) break;
     }
+    if (!featured.length) featured = null; // nothing in stock yet → card art from the card database instead
   }
-  if (latest.length && game !== "pokemon") {
+  if (latest.length && !featured) {
     const { data } = await db
       .from("tcg_card_list")
       .select("id,name,names,image_large,image_small")
@@ -69,7 +84,7 @@ async function fetchShowcase(db: SupabaseClient, game: TcgGame, lang: string): P
     cards = (data ?? []) as Showcase["cards"];
   }
   const { data: st } = await db.from("tcg_game_stats").select("set_count,card_count").eq("id", game).maybeSingle();
-  return { cards, featured, sets: (sets ?? []) as Showcase["sets"], stats: (st as Showcase["stats"]) ?? null };
+  return { cards, featured, sets, stats: (st as Showcase["stats"]) ?? null };
 }
 
 
@@ -98,7 +113,7 @@ export function GameHero({ game, productCount, active }: { game: TcgGame | null;
   ];
   const btn = (on: boolean) =>
     active === undefined || on
-      ? light ? "bg-[#2a1700] text-[#ffd75e] hover:bg-[#3d2300] shadow-[0_8px_20px_-12px_rgba(0,0,0,0.55)]" : "bg-white text-[#14122b] hover:bg-white/90 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.55)]"
+      ? light ? "bg-[#2a1700] text-[#ffd75e] hover:bg-[#3d2300] shadow-[0_8px_20px_-12px_rgba(0,0,0,0.55)]" : "bg-black/55 text-white ring-1 ring-inset ring-white/15 hover:bg-black/70 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.55)]"
       : light ? "bg-[#2a1700]/10 text-[#2a1700] ring-1 ring-inset ring-[#2a1700]/25 hover:bg-[#2a1700]/20" : "bg-white/10 text-white ring-1 ring-inset ring-white/30 hover:bg-white/20";
   const activeLabel = active ? links.find((l) => l.key === active)?.label : undefined;
   const showCards = !!game && (!!data?.featured || !!data?.cards.length || q.status === "loading");

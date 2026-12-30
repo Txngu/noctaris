@@ -49,6 +49,8 @@ export type Scope = {
   search?: string;
   /** Website language of the search (decides which Pokémon names are recognised). */
   lang?: string;
+  /** Leave out single cards cheaper than this (bulk) – they are only downloaded when asked for (owner, 30 Dec 2026). */
+  minSingleCents?: number;
 };
 
 export function scopeKey(s: Scope) {
@@ -74,6 +76,7 @@ export async function fetchScope(db: SupabaseClient, s: Scope): Promise<Product[
       if (s.deals) q = q.not("compare_at_cents", "is", null);
       if (s.preorder) q = q.eq("status", "preorder");
       if (s.search) q = q.or(productSearchOr(s.search, aliasTerms));
+      else if (s.minSingleCents) q = q.or(`kind.neq.single,price_cents.gte.${Math.floor(s.minSingleCents)}`);
       return q.order("created_at", { ascending: false }).order("id").range(from, from + 999) as unknown as PromiseLike<{ data: Product[] | null; error: { message: string } | null }>;
     }));
   const PARALLEL = s.search ? 1 : 3;
@@ -97,6 +100,28 @@ export async function fetchScope(db: SupabaseClient, s: Scope): Promise<Product[
 
 /** The whole Single cards list (one cache key, kept on the device, prefetched while the visitor is elsewhere). */
 export const fetchSinglesAll = (db: SupabaseClient) => fetchScope(db, { kinds: ["single", "graded"] });
+
+/** The owner's bulk limit (shop settings, default €1). */
+export async function fetchMinCents(db: SupabaseClient): Promise<number> {
+  const { data } = await db.from("shop_settings").select("singles_min_cents").eq("id", 1).maybeSingle();
+  const v = (data as { singles_min_cents?: number } | null)?.singles_min_cents;
+  return typeof v === "number" && v > 0 ? v : 100;
+}
+/**
+ * Single cards without the bulk (≈7,500 of 8,300 products, Dec 2026): about 10× less to download.
+ * Bulk is loaded only when "under €1" is switched on or a name is searched (then fetchSinglesAll).
+ */
+export const fetchSinglesMain = async (db: SupabaseClient) => fetchScope(db, { kinds: ["single", "graded"], minSingleCents: await fetchMinCents(db) });
+
+/** How many bulk single cards are hidden (for the "show cards under €1" switch) – a count only, no rows. */
+export async function countBulk(db: SupabaseClient, game?: Game | null): Promise<number> {
+  const min = await fetchMinCents(db);
+  let q = db.from("product_cards").select("id", { count: "exact", head: true }).eq("kind", "single").neq("status", "draft").lt("price_cents", min).or("stock.gt.0,status.eq.preorder");
+  if (game) q = q.eq("game", game);
+  const { count, error } = await q;
+  if (error) throw error;
+  return count ?? 0;
+}
 
 export async function fetchProduct(db: SupabaseClient, slug: string) {
   const { data, error } = await db.from("product_cards").select("*").eq("slug", slug).neq("status", "draft").maybeSingle();
