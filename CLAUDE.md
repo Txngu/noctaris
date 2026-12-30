@@ -98,7 +98,10 @@ Conflicts: this file > Noctaris design system > skills. Supabase-CLI migrations,
 - `src/lib/store.tsx` cart + wishlist (account cart is the truth when signed in; guest cart merged once).
 - `src/data/shop.ts` product lists/search, `src/data/useQuery.ts`, `src/data/pokedex.ts` multilingual names.
 - `src/pages/shop/*` (Singles, Listing for sealed/graded, ProductPage, Cart/OrderResult, Track), `src/pages/db/*` card database, `src/pages/binder/*`.
-- `src/pages/admin/*`: Admin.tsx (AdminTable resources), `inventory/` Excel import (`model.ts` pure + `data.ts` RPCs), `tools/` (Attention, Packing, OrderPicking, CardSources, Featured, PokeWallet…).
+- `src/pages/admin/*`: Admin.tsx (start page **Today**, menu groups, AdminTable resources; events + conventions = one page; store locations removed), `inventory/` Excel import (`model.ts` pure + `data.ts` RPCs, `ChoicePanel.tsx` visual choose), `tools/` (CardFixer = one problem card at a time, Attention, Packing, OrderPicking, Featured, PokeWallet…).
+- `src/lib/formula.ts` calculates formulas of script-saved Excel files (both workbooks) – tests in `tests/formula.test.mjs`.
+- Account: `src/pages/Account.tsx` (tabs Orders / My things / Address / Settings), `src/components/account/OrdersList.tsx` (orders with items).
+- Filters: Single cards panel is the model for every list (search → price → in stock → language → set → condition → type/grading; "under €1" at the bottom).
 - `supabase/shopNN.sql` migrations (latest first is the truth for a function), `supabase/functions/*` edge functions, `sync/` card sync (GitHub Actions).
 - Skill check in a real Claude Code session: `.claude/knowledge/skill-verification.md`.
 - Knowledge (`.claude/knowledge/`): `lessons.md` (mistakes not to repeat — always), `excel-workbooks.md` (the two inventory workbooks), `security.md` (auth/RLS/payments/secrets checklist), `engineering.md` (React architecture, code review checklist, tests, scripts, queries, shop invariants, report format), `design-standards.md` (UI rules and AI-tells to avoid), `skills-guide.md` (skill routing and conflicts). Project decisions also in the claude.ai project docs.
