@@ -1,13 +1,18 @@
 /**
  * Small, dependency-free reader for .xlsx and .csv files (admin import only).
- * Reads the values Excel saved in the file (formula results included); never runs formulas.
+ * Reads the values Excel saved in the file (formula results included).
+ * A file saved by a script (openpyxl …) has formulas without results: those are calculated
+ * here with our small formula calculator (src/lib/formula.ts) – nothing is guessed.
  * Uses the browser's own unzip (DecompressionStream) and XML parser.
  */
 
+import { calculate } from "./formula";
+
 export type Cell = string | number | boolean | null;
 /** links: hyperlinks by "row,col" (0-based), read from the file – never opened. */
-/** unsaved: cells with a formula but no saved result (file written by a script and never opened + saved in Excel). */
-export type Sheet = { name: string; rows: Cell[][]; links?: Map<string, string>; unsaved?: number };
+/** unsaved: formula cells without a saved result that could NOT be calculated here (unknown function …). */
+/** calculated: formula cells without a saved result that were calculated here. */
+export type Sheet = { name: string; rows: Cell[][]; links?: Map<string, string>; unsaved?: number; calculated?: number };
 
 /** Limits against "zip bombs": a small file that unpacks to gigabytes. */
 const MAX_UNPACKED_ENTRY = 60 * 1024 * 1024;
@@ -104,16 +109,17 @@ export async function readXlsx(file: ArrayBuffer, only?: (name: string) => boole
   }
 
   const sheets: Sheet[] = [];
+  const formulas: Map<string, string>[] = [];
   for (const s of kids(wb, "sheet")) {
     const name = s.getAttribute("name") ?? "";
-    if (only && !only(name)) continue;
+    // Other sheets are still read: formulas may need them (e.g. SUMIF over "Einkäufe").
     const rid = s.getAttribute("r:id") ?? s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
     let path = target.get(rid) ?? "";
     path = path.startsWith("/") ? path.slice(1) : `xl/${path.replace(/^\.\//, "")}`;
     const text = await get(path);
     if (!text) continue;
     const rows: Cell[][] = [];
-    let unsaved = 0;
+    const fm = new Map<string, string>();
     for (const row of kids(xml(text), "row")) {
       const r = Number(row.getAttribute("r")) - 1;
       const cells: Cell[] = [];
@@ -122,7 +128,13 @@ export async function readXlsx(file: ArrayBuffer, only?: (name: string) => boole
         const i = ref ? colIndex(ref) : cells.length;
         const t = c.getAttribute("t");
         const vEl = kids(c, "v")[0];
-        if (!vEl && kids(c, "f").length) unsaved++;
+        const fEl = kids(c, "f")[0];
+        // No result saved: <v> missing, or empty (openpyxl writes <v></v>). t="str" + empty = a real "" result.
+        if (fEl && (!vEl || (vEl.textContent === "" && t !== "str"))) {
+          const text = fEl.textContent ?? "";
+          if (text) fm.set(`${r},${i}`, text);
+          else fm.set(`${r},${i}`, "\u0000shared"); // shared formula without its text → cannot calculate
+        }
         let value: Cell = null;
         if (t === "s") value = vEl ? sst[Number(vEl.textContent)] ?? null : null;
         else if (t === "inlineStr") value = kids(c, "t").map((x) => x.textContent ?? "").join("");
@@ -133,7 +145,7 @@ export async function readXlsx(file: ArrayBuffer, only?: (name: string) => boole
         cells[i] = value;
       }
       // Formatted but empty rows (Excel may report ~1 million) are not kept – only rows with a value.
-      if (cells.some((x) => x != null && x !== "")) rows[r] = Array.from(cells, (x) => (x === undefined ? null : x));
+      if (cells.some((x) => x != null && x !== "") || fm.size) rows[r] = Array.from(cells, (x) => (x === undefined ? null : x));
     }
     // Hyperlinks (e.g. Cardmarket links): <hyperlink ref="H2" r:id="rId3"/> → target in the sheet's .rels file.
     const links = new Map<string, string>();
@@ -150,9 +162,22 @@ export async function readXlsx(file: ArrayBuffer, only?: (name: string) => boole
         if (url && m) links.set(`${Number(m[2]) - 1},${colIndex(m[1])}`, url);
       }
     }
-    sheets.push({ name, rows: Array.from(rows, (x) => x ?? []), links, unsaved });
+    sheets.push({ name, rows: Array.from(rows, (x) => x ?? []), links, unsaved: 0 });
+    formulas.push(fm);
   }
-  return sheets;
+  if (formulas.some((f) => f.size)) {
+    const defined = new Map<string, string>();
+    for (const d of kids(wb, "definedName")) {
+      const n = d.getAttribute("name") ?? "";
+      if (!n || n.startsWith("_xlnm") || d.hasAttribute("localSheetId")) continue;
+      defined.set(n.toLowerCase(), d.textContent ?? "");
+    }
+    const res = calculate({ names: sheets.map((x) => x.name), rows: sheets.map((x) => x.rows), formulas, defined });
+    sheets.forEach((sh, k) => { sh.unsaved = res.bySheet[k]; sh.calculated = formulas[k].size - res.bySheet[k]; });
+    // drop rows that only had empty formulas
+    for (const sh of sheets) for (let r = 0; r < sh.rows.length; r++) if (!sh.rows[r].some((x) => x != null && x !== "")) sh.rows[r] = [];
+  }
+  return only ? sheets.filter((x) => only(x.name)) : sheets;
 }
 
 /** Sheet names only (fast – used to show the list before parsing big sheets). */
