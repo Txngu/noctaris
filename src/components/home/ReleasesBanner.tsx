@@ -55,7 +55,7 @@ export function ReleasesBanner() {
           <p className="kicker">{t("releases.kicker")}</p>
           <h2 className="mt-2 text-[28px] font-extrabold leading-tight tracking-tight md:text-[32px]">{t("releases.title")}</h2>
           <p className="mt-2 max-w-md text-[14.5px] text-muted">{t("releases.text")}</p>
-          <ButtonLink to="/neuheiten" variant="light" className="mt-6">
+          <ButtonLink to="/new" variant="light" className="mt-6">
             {t("releases.cta")}
           </ButtonLink>
         </div>

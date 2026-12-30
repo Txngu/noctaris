@@ -292,7 +292,7 @@ export async function featuredSlots(db: SupabaseClient): Promise<Map<number, Her
   const slug = new Map<number, string>();
   for (const p of (prods ?? []) as { slug: string; card_id: number }[]) if (!slug.has(p.card_id)) slug.set(p.card_id, p.slug);
   for (const r of rows) {
-    out.set(r.position, { id: r.card.id, to: slug.has(r.card.id) ? `/produkt/${slug.get(r.card.id)}` : `/karten/karte/${r.card.id}`, src: r.card.image_large ?? r.card.image_small ?? "", alt: r.card.name });
+    out.set(r.position, { id: r.card.id, to: slug.has(r.card.id) ? `/product/${slug.get(r.card.id)}` : `/cards/card/${r.card.id}`, src: r.card.image_large ?? r.card.image_small ?? "", alt: r.card.name });
   }
   return out;
 }
@@ -302,7 +302,7 @@ export async function heroAuto(db: SupabaseClient): Promise<HeroCard[] | null> {
   const auto = await db.rpc("featured_auto", { p_limit: 6 });
   if (auto.error || !Array.isArray(auto.data)) return null;
   type A = { card_id: number; slug: string; name: string; image: string };
-  return (auto.data as A[]).map((a) => ({ id: a.card_id, to: `/produkt/${a.slug}`, src: a.image, alt: a.name }));
+  return (auto.data as A[]).map((a) => ({ id: a.card_id, to: `/product/${a.slug}`, src: a.image, alt: a.name }));
 }
 
 /** 3 slots: a slot the admin set shows that card; every other slot gets the next automatic pick. */
@@ -323,7 +323,7 @@ export function combineHero(slots: Map<number, HeroCard>, auto: HeroCard[] | nul
 export async function heroFallback(db: SupabaseClient): Promise<HeroCard[]> {
   const picked = (await fetchFeatured(db).catch(() => [])).filter((f) => f.visible && !isGold(f.card.rarity) && (f.card.image_large || f.card.image_small));
   if (picked.length) {
-    return picked.slice(0, 3).map((f) => ({ id: f.card.id, to: `/karten/karte/${f.card.id}`, src: (f.card.image_large ?? f.card.image_small)!, alt: f.card.name }));
+    return picked.slice(0, 3).map((f) => ({ id: f.card.id, to: `/cards/card/${f.card.id}`, src: (f.card.image_large ?? f.card.image_small)!, alt: f.card.name }));
   }
   const { data, error } = await db
     .from("products")
@@ -339,7 +339,7 @@ export async function heroFallback(db: SupabaseClient): Promise<HeroCard[]> {
   const seen = new Set<string>();
   return ((data ?? []) as unknown as Row[])
     .filter((p) => !(p.sku ?? "").startsWith("BULK:") && !isGold(p.rarity ?? p.card?.rarity))
-    .map((p) => ({ id: null, to: `/produkt/${p.slug}`, src: p.card?.image_large ?? p.card?.image_small ?? p.images?.[0] ?? "", alt: p.name_en ?? p.name_de }))
+    .map((p) => ({ id: null, to: `/product/${p.slug}`, src: p.card?.image_large ?? p.card?.image_small ?? p.images?.[0] ?? "", alt: p.name_en ?? p.name_de }))
     .filter((c) => c.src && !seen.has(c.src) && seen.add(c.src))
     .slice(0, 3);
 }

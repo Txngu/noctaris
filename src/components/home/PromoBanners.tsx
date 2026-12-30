@@ -64,7 +64,7 @@ export function PromoBanners() {
           <p className="kicker">{t("promo.accKicker")}</p>
           <h2 className="mt-2 text-[24px] font-extrabold leading-tight tracking-tight md:text-[27px]">{t("promo.accTitle")}</h2>
           <p className="mt-2 text-[14px] text-muted">{t("promo.accText")}</p>
-          <ButtonLink to="/zubehoer" variant="light" className="mt-6">
+          <ButtonLink to="/accessories" variant="light" className="mt-6">
             {t("promo.accCta")}
           </ButtonLink>
         </div>

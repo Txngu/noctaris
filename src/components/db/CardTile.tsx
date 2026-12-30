@@ -38,7 +38,7 @@ export function CardTile({
   const only = printings.length === 1 && printings[0] !== "normal" ? printings[0] : null;
   return (
     <article className={cn("group relative flex flex-col rounded-tile border bg-surface p-2.5 shadow-tile transition hover:shadow-pop", owned ? "border-brand/40" : "border-line")}>
-      <Link to={`/karten/karte/${card.id}`} className="relative block" aria-label={name}>
+      <Link to={`/cards/card/${card.id}`} className="relative block" aria-label={name}>
         <span className="relative block overflow-hidden rounded-[4.5%/3.2%] transition-transform duration-300 group-hover:-translate-y-0.5">
           <CardImage src={card.image_small ?? card.image_large} alt="" label={`${name} · #${card.number ?? "—"}`} fit="cover" className={cn("aspect-[63/88]", !owned && signedIn && "opacity-90")} />
           <FinishSheen finish={only} />
@@ -54,7 +54,7 @@ export function CardTile({
           {card.rarity && <span className="truncate">{term("rarity", card.rarity, lang, card.game)}</span>}
         </p>
         <h3 className="mt-0.5 line-clamp-2 text-[13.5px] font-bold leading-snug">
-          <Link to={`/karten/karte/${card.id}`} className="hover:text-link">{name}</Link>
+          <Link to={`/cards/card/${card.id}`} className="hover:text-link">{name}</Link>
         </h3>
         {as && (as.translated ? null : <NoTranslation compact className="mt-1 self-start" />)}
         {printings.length > 0 && (
@@ -68,7 +68,7 @@ export function CardTile({
             {!stockReady ? (
               <span className="block h-4 w-14 animate-pulse rounded bg-sunken" />
             ) : shop ? (
-              <Link to={`/karten/karte/${card.id}`} className="block">
+              <Link to={`/cards/card/${card.id}`} className="block">
                 <span className="text-[11px] font-semibold text-ok">{t("db.inStockShort", { n: shop.units })}</span>
                 <span className="block text-[15px] font-extrabold tracking-tight">{t("db.fromPrice", { price: formatPrice(shop.minCents, lang) })}</span>
               </Link>
@@ -78,7 +78,7 @@ export function CardTile({
           </span>
           {/* In stock with us: orange cart = "you can buy this" (opens the card page with our offers). */}
           {stockReady && shop && (
-            <Link to={`/karten/karte/${card.id}`} aria-label={`${t("db.buyHere")}: ${name}`} title={t("db.buyHere")}
+            <Link to={`/cards/card/${card.id}`} aria-label={`${t("db.buyHere")}: ${name}`} title={t("db.buyHere")}
               className="grid size-9 shrink-0 place-items-center rounded-[8px] bg-accent text-on-accent transition hover:bg-accent-hover">
               <LuShoppingCart className="size-[18px]" />
             </Link>

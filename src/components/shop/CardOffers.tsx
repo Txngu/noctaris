@@ -7,7 +7,7 @@ import { useStore } from "../../lib/store";
 import { formatPrice } from "../../lib/format";
 import { cn } from "../../lib/cn";
 import { useQuery } from "../../data/useQuery";
-import { fetchCardOffers } from "../../data/shop";
+import { OFFER_PAGE, fetchCardOfferSummary, fetchOffersById, type OfferSummary } from "../../data/shop";
 import { availability, canBuy, type Product } from "../../data/types";
 import { langLabel } from "../db/games";
 import { FinishBadge, FinishSheen, finishOf } from "../ui/Finish";
@@ -213,42 +213,72 @@ export function OwnedBadge({ owned, long = false }: { owned: boolean; long?: boo
 export function CardOffers({ cardId, region, game, currentId, title = true }: { cardId: number; region: string | null; game: string; currentId?: string; title?: boolean }) {
   const { t, lang } = useI18n();
   const { cart } = useStore();
-  const q = useQuery(`offers-${cardId}`, (db) => fetchCardOffers(db, cardId), { cache: false });
+  // All copies in short (language, condition, stock, price) – order, language chips, "from" price, count.
+  const q = useQuery(`offers-${cardId}`, (db) => fetchCardOfferSummary(db, cardId), { cache: false });
   // Signed-in customers: do they already own this card in exactly this language? (never shown to guests)
   const ids = useMemo(() => [cardId], [cardId]);
   const my = useMyCards(ids);
 
+  // Order: the copy on this page first, then English, German, French …, best condition first, cheapest first.
+  const summary = q.status === "ok" ? q.data : null;
+  const order = useMemo(() => {
+    if (!summary) return [] as OfferSummary[];
+    return [...summary].sort((a, b) => {
+      if (a.id === currentId || b.id === currentId) return a.id === currentId ? -1 : 1;
+      const la = EU_LANGS.indexOf(norm(a.card_language)), lb = EU_LANGS.indexOf(norm(b.card_language));
+      if (la !== lb) return (la < 0 ? 99 : la) - (lb < 0 ? 99 : lb) || norm(a.card_language).localeCompare(norm(b.card_language));
+      const ca = COND_ORDER.indexOf(a.condition ?? ""), cb = COND_ORDER.indexOf(b.condition ?? "");
+      if (ca !== cb) return (ca < 0 ? 99 : ca) - (cb < 0 ? 99 : cb);
+      return a.price_cents - b.price_cents;
+    });
+  }, [summary, currentId]);
+
+  // Full rows, 10 at a time: the first page right away, more with "Show more" (loaded live).
+  const [rows, setRows] = useState<Map<string, Product>>(new Map());
+  const [shown, setShown] = useState(OFFER_PAGE);
+  const [pageState, setPageState] = useState<"idle" | "loading" | "error">("idle");
+  const [attempt, setAttempt] = useState(0); // "Try again" after a failed page
+  const want = useMemo(() => order.slice(0, shown).map((o) => o.id), [order, shown]);
+  useEffect(() => { setRows(new Map()); setShown(OFFER_PAGE); }, [cardId]);
+  useEffect(() => {
+    const missing = want.filter((id) => !rows.has(id));
+    if (!missing.length || !supabase) return;
+    let alive = true;
+    setPageState("loading");
+    fetchOffersById(supabase, missing).then(
+      (list) => { if (!alive) return; setRows((m) => { const n = new Map(m); for (const p of list) n.set(p.id, p); return n; }); setPageState("idle"); },
+      () => { if (alive) setPageState("error"); },
+    );
+    return () => { alive = false; };
+  }, [want, rows, attempt]);
+
   if (q.status === "offline") return null;
-  if (q.status === "loading") return <div className="h-40 animate-pulse rounded-tile bg-sunken" aria-busy="true" />;
-  if (q.status === "error") {
+  if (q.status === "loading" || (want.length > 0 && rows.size === 0 && pageState !== "error")) return <div className="h-40 animate-pulse rounded-tile bg-sunken" aria-busy="true" />;
+  if (q.status === "error" || (rows.size === 0 && pageState === "error")) {
     return (
       <div className="rounded-tile border border-line bg-surface p-5 text-[13.5px] text-muted">
-        {t("state.error")} <button onClick={q.retry} className="font-semibold text-link hover:underline">{t("state.retry")}</button>
+        {t("state.error")} <button onClick={() => { setPageState("idle"); if (q.status === "error") q.retry(); else setAttempt((n) => n + 1); }} className="font-semibold text-link hover:underline">{t("state.retry")}</button>
       </div>
     );
   }
 
-  const offers = [...q.data].sort((a, b) => {
-    const la = EU_LANGS.indexOf(norm(a.card_language)), lb = EU_LANGS.indexOf(norm(b.card_language));
-    if (la !== lb) return (la < 0 ? 99 : la) - (lb < 0 ? 99 : lb) || norm(a.card_language).localeCompare(norm(b.card_language));
-    const ca = COND_ORDER.indexOf(a.condition ?? ""), cb = COND_ORDER.indexOf(b.condition ?? "");
-    if (ca !== cb) return (ca < 0 ? 99 : ca) - (cb < 0 ? 99 : cb);
-    return a.price_cents - b.price_cents;
-  });
+  const all = order; // every copy, in short
+  const offers = want.map((id) => rows.get(id)).filter((p): p is Product => !!p);
+  const left = all.length - offers.length;
 
   const isEuPokemon = game === "pokemon" && region === "eu";
   // Starting price = cheapest copy that can be bought right now (our own prices only).
-  const buyable = offers.filter((o) => canBuy(o));
+  const buyable = all.filter((o) => canBuy(o));
   const from = buyable.length ? Math.min(...buyable.map((o) => o.price_cents)) : null;
-  const inStock = (l: string) => offers.some((o) => norm(o.card_language) === l && canBuy(o));
-  const langs = isEuPokemon ? EU_LANGS : [...new Set(offers.map((o) => norm(o.card_language)).filter(Boolean))];
+  const inStock = (l: string) => all.some((o) => norm(o.card_language) === l && canBuy(o));
+  const langs = isEuPokemon ? EU_LANGS : [...new Set(all.map((o) => norm(o.card_language)).filter(Boolean))];
 
   return (
     <section className="rounded-tile border border-line bg-surface p-5 shadow-tile" aria-labelledby={`offers-${cardId}`}>
       {title && (
         <div className="flex flex-wrap items-end justify-between gap-2">
           <h2 id={`offers-${cardId}`} className="text-[17px] font-extrabold tracking-tight">{t("pdp.offers")}</h2>
-          {offers.length > 0 && (
+          {all.length > 0 && (
             from != null ? (
               <p className="text-[13px] text-muted">{t("pdp.ourPriceFrom")} <b className="text-[22px] font-extrabold tracking-tight text-ink">{formatPrice(from, lang)}</b></p>
             ) : (
@@ -280,7 +310,7 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
         </div>
       )}
 
-      {offers.length === 0 ? (
+      {all.length === 0 ? (
         <p className="mt-3 text-[13.5px] text-muted">{t("pdp.noOffers")}</p>
       ) : (
         <div className="-mx-5 mt-4 overflow-x-auto px-5">
@@ -288,7 +318,7 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
             <thead>
               <tr className="text-[11.5px] uppercase tracking-wide text-faint">
                 <th className="border-b border-line pb-2 font-semibold">{t("pdp.colLang")}</th>
-                <th className="border-b border-line pb-2 font-semibold"><Link to="/zustaende" className="underline decoration-dotted underline-offset-2 hover:text-link">{t("pdp.colCond")}</Link></th>
+                <th className="border-b border-line pb-2 font-semibold"><Link to="/conditions" className="underline decoration-dotted underline-offset-2 hover:text-link">{t("pdp.colCond")}</Link></th>
                 <th className="hidden border-b border-line pb-2 font-semibold sm:table-cell">{t("finish.label")}</th>
                 <th className="border-b border-line pb-2 text-center font-semibold">{t("pdp.colPhoto")}</th>
                 <th className="border-b border-line pb-2 text-right font-semibold">{t("pdp.colPrice")}</th>
@@ -322,13 +352,13 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
                       {my.signedIn && l && <OwnedBadge owned={my.ownedIn(cardId, langKey(l)) > 0} />}
                     </td>
                     <td className="border-b border-line py-2.5 pr-3 font-semibold" title={o.condition ? t(`pdp.cond${o.condition}`) : undefined}>
-                      <Link to="/zustaende" className="hover:text-link">{cond}</Link>
+                      <Link to="/conditions" className="hover:text-link">{cond}</Link>
                       <span className="mt-0.5 block sm:hidden"><FinishBadge finish={finishOf(o.variant)} label={o.variant} /></span>
                     </td>
                     <td className="hidden border-b border-line py-2.5 pr-3 sm:table-cell"><FinishBadge finish={finishOf(o.variant)} label={o.variant} /></td>
                     <td className="border-b border-line py-2.5 text-center"><PhotoButton offer={o} label={label} /></td>
                     <td className="border-b border-line py-2.5 text-right">
-                      <Link to={`/produkt/${o.slug}`} className="font-extrabold hover:text-link">{formatPrice(o.price_cents, lang)}</Link>
+                      <Link to={`/product/${o.slug}`} className="font-extrabold hover:text-link">{formatPrice(o.price_cents, lang)}</Link>
                       <span className="block sm:hidden">{stock}</span>
                     </td>
                     <td className="hidden border-b border-line py-2.5 pl-4 sm:table-cell">{stock}</td>
@@ -340,7 +370,22 @@ export function CardOffers({ cardId, region, game, currentId, title = true }: { 
           </table>
         </div>
       )}
-      {offers.length > 0 && <p className="mt-3 text-[12px] text-faint">{t("pdp.photoNote")} <Link to="/zustaende" className="font-semibold text-link hover:underline">{t("cond.howWeGrade")}</Link></p>}
+      {all.length > OFFER_PAGE && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+          <p className="text-muted" aria-live="polite">{t("pdp.showing", { n: offers.length, total: all.length })}</p>
+          {left > 0 && (
+            <button type="button" disabled={pageState === "loading"} onClick={() => setShown(all.length)}
+              className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-line bg-surface px-3.5 font-semibold text-ink hover:border-brand/40 hover:bg-tint disabled:opacity-60">
+              {pageState === "loading" && <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />}
+              {t("pdp.showAll", { n: all.length })}
+            </button>
+          )}
+          {pageState === "error" && (
+            <p role="alert" className="w-full text-sale">{t("net.errorText")} <button type="button" onClick={() => { setPageState("idle"); setAttempt((n) => n + 1); }} className="font-semibold underline">{t("net.reload")}</button></p>
+          )}
+        </div>
+      )}
+      {all.length > 0 && <p className="mt-3 text-[12px] text-faint">{t("pdp.photoNote")} <Link to="/conditions" className="font-semibold text-link hover:underline">{t("cond.howWeGrade")}</Link></p>}
     </section>
   );
 }

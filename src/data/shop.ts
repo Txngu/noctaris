@@ -192,6 +192,31 @@ export async function fetchCardOffers(db: SupabaseClient, cardId: number): Promi
   return data ?? [];
 }
 
+/**
+ * Offers table, page by page (owner, 30 Dec 2026): every physical copy is its own row (two English copies differ in
+ * centering, photo, price). A small list of all copies (language, condition, stock, price) gives the order, the
+ * language chips and the "from" price; the first 10 full rows load right away, "Show all" loads the rest at once.
+ */
+export const OFFER_PAGE = 10;
+export type OfferSummary = Pick<Product, "id" | "card_language" | "condition" | "grader" | "grade" | "stock" | "status" | "price_cents">;
+export async function fetchCardOfferSummary(db: SupabaseClient, cardId: number): Promise<OfferSummary[]> {
+  const { data, error } = await db.from("product_cards").select("id,card_language,condition,grader,grade,stock,status,price_cents")
+    .eq("card_id", cardId).in("kind", ["single", "graded"]).neq("status", "draft").order("price_cents").order("id").limit(1000);
+  if (error) throw error;
+  return (data ?? []) as OfferSummary[];
+}
+/** Full rows of the given copies (one page of the offers table). */
+export async function fetchOffersById(db: SupabaseClient, ids: string[]): Promise<Product[]> {
+  if (!ids.length) return [];
+  // "Show all" can ask for many copies at once: in parts of 100, loaded together
+  const parts = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
+  const res = await Promise.all(parts.map((part) => withPictureFallback<Product[]>((f) =>
+    db.from("product_cards").select(f).in("id", part) as unknown as PromiseLike<{ data: Product[] | null; error: { message: string } | null }>)));
+  const bad = res.find((r) => r.error);
+  if (bad?.error) throw bad.error;
+  return res.flatMap((r) => r.data ?? []);
+}
+
 /** What Noctaris has in stock for each card: cheapest sellable copy and total units. Inventory only – never market data. */
 export type CardStock = { minCents: number; units: number; finishes: string[] };
 export async function fetchStockForCards(db: SupabaseClient, cardIds: number[]): Promise<Map<number, CardStock>> {

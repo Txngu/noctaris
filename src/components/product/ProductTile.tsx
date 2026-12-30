@@ -37,7 +37,7 @@ export function ProductTile({ product, className }: { product: Product; classNam
   const subtitle = pick(product, "subtitle", lang);
   const wished = isWished(product.id);
   const soldOut = product.stock <= 0 && product.status !== "preorder";
-  const href = `/produkt/${product.slug}`;
+  const href = `/product/${product.slug}`;
 
   const onAdd = () => {
     addToCart(product.id);
@@ -92,7 +92,7 @@ export function ProductTile({ product, className }: { product: Product; classNam
         {subtitle && <p className="line-clamp-2 text-[13px] leading-snug text-muted">{subtitle}</p>}
         {(product.condition || product.variant) && (
           <p className="relative z-10 mt-1 flex flex-wrap gap-1">
-            {product.condition && <Link to="/zustaende" className="rounded-[5px] bg-ok/12 px-1.5 py-0.5 text-[10.5px] font-bold text-ok hover:underline">{product.condition}</Link>}
+            {product.condition && <Link to="/conditions" className="rounded-[5px] bg-ok/12 px-1.5 py-0.5 text-[10.5px] font-bold text-ok hover:underline">{product.condition}</Link>}
             {product.variant && <FinishBadge finish={finishOf(product.variant)} label={finishOf(product.variant) ? null : product.variant} />}
           </p>
         )}

@@ -61,7 +61,7 @@ export function IssuePage({ kind, onRetry, extra }: { kind: IssueKind; onRetry?:
         <p className="mt-2 text-muted">{t(text)}</p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
           {kind === "notFound"
-            ? <ButtonLink to="/einzelkarten">{t("cart.continue")}</ButtonLink>
+            ? <ButtonLink to="/singles">{t("cart.continue")}</ButtonLink>
             : <button onClick={onRetry ?? (() => location.reload())} className={button()}>{t("net.reload")}</button>}
           <ButtonLink to="/" variant="outline">{t("page.home")}</ButtonLink>
         </div>

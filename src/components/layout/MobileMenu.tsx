@@ -14,7 +14,7 @@ export function MobileMenu({ open, onClose }: { open: boolean; onClose: () => vo
   const { path, query } = useLocation();
   // The one menu link that best matches the current page (path + its ?filters), so only that one is highlighted.
   const current = (() => {
-    const all = NAV.flatMap((n) => ("columns" in n ? n.columns.flatMap((c) => [c.to, ...c.links.map((l) => l.to)]) : [n.to])).concat(["/konto", "/wunschliste"]);
+    const all = NAV.flatMap((n) => ("columns" in n ? n.columns.flatMap((c) => [c.to, ...c.links.map((l) => l.to)]) : [n.to])).concat(["/account", "/wishlist"]);
     let best: string | null = null;
     let score = -1;
     for (const to of all) {
@@ -134,10 +134,10 @@ export function MobileMenu({ open, onClose }: { open: boolean; onClose: () => vo
           </ul>
 
           <div className="mt-3 grid grid-cols-2 gap-2 px-1">
-            <Link to="/konto" onClick={go("/konto")} className={cn("flex items-center gap-2 rounded-[10px] border px-3 py-2.5 text-[13.5px] font-semibold", here("/konto") ? "border-brand/40 bg-brand/10 text-link" : "border-line")}>
+            <Link to="/account" onClick={go("/account")} className={cn("flex items-center gap-2 rounded-[10px] border px-3 py-2.5 text-[13.5px] font-semibold", here("/account") ? "border-brand/40 bg-brand/10 text-link" : "border-line")}>
               <LuUser className="size-[18px]" /> {t("header.account")}
             </Link>
-            <Link to="/wunschliste" onClick={go("/wunschliste")} className={cn("flex items-center gap-2 rounded-[10px] border px-3 py-2.5 text-[13.5px] font-semibold", here("/wunschliste") ? "border-brand/40 bg-brand/10 text-link" : "border-line")}>
+            <Link to="/wishlist" onClick={go("/wishlist")} className={cn("flex items-center gap-2 rounded-[10px] border px-3 py-2.5 text-[13.5px] font-semibold", here("/wishlist") ? "border-brand/40 bg-brand/10 text-link" : "border-line")}>
               <LuHeart className="size-[18px]" /> {t("header.wishlist")}
             </Link>
           </div>

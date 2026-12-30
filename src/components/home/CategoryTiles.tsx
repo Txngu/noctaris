@@ -9,12 +9,12 @@ type Tile = { key: string; title: string; to: string; bg: string };
 
 // A colour per game (shown while the artwork loads or if it fails) + card artwork filling the tile.
 const TILES: Tile[] = [
-  { key: "pokemon", title: "games.pokemon", to: "/spiel/pokemon", bg: "linear-gradient(155deg,#ffd75e 0%,#f3a514 55%,#a8580a 100%)" },
-  { key: "onepiece", title: "games.onepiece", to: "/spiel/onepiece", bg: "linear-gradient(155deg,#f0616b 0%,#b3243a 55%,#4d0c1d 100%)" },
-  { key: "magic", title: "games.magic", to: "/spiel/magic", bg: "linear-gradient(155deg,#5b74e8 0%,#2a3394 55%,#0f1240 100%)" },
-  { key: "yugioh", title: "games.yugioh", to: "/spiel/yugioh", bg: "linear-gradient(155deg,#b38cff 0%,#6b2fd6 55%,#2a0c63 100%)" },
-  { key: "riftbound", title: "games.riftbound", to: "/spiel/riftbound", bg: "linear-gradient(155deg,#3fd1c4 0%,#1c5f7a 55%,#0a1b2e 100%)" },
-  { key: "accessories", title: "nav.accessories", to: "/zubehoer", bg: "linear-gradient(155deg,var(--t-primary) 0%,var(--t-night-3) 55%,var(--t-night) 100%)" },
+  { key: "pokemon", title: "games.pokemon", to: "/game/pokemon", bg: "linear-gradient(155deg,#ffd75e 0%,#f3a514 55%,#a8580a 100%)" },
+  { key: "onepiece", title: "games.onepiece", to: "/game/onepiece", bg: "linear-gradient(155deg,#f0616b 0%,#b3243a 55%,#4d0c1d 100%)" },
+  { key: "magic", title: "games.magic", to: "/game/magic", bg: "linear-gradient(155deg,#5b74e8 0%,#2a3394 55%,#0f1240 100%)" },
+  { key: "yugioh", title: "games.yugioh", to: "/game/yugioh", bg: "linear-gradient(155deg,#b38cff 0%,#6b2fd6 55%,#2a0c63 100%)" },
+  { key: "riftbound", title: "games.riftbound", to: "/game/riftbound", bg: "linear-gradient(155deg,#3fd1c4 0%,#1c5f7a 55%,#0a1b2e 100%)" },
+  { key: "accessories", title: "nav.accessories", to: "/accessories", bg: "linear-gradient(155deg,var(--t-primary) 0%,var(--t-night-3) 55%,var(--t-night) 100%)" },
 ];
 
 export function CategoryTiles() {

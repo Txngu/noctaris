@@ -30,7 +30,7 @@ export function CatalogHeader({ game, section, sectionTo, extra }: {
             <LuChevronRight aria-hidden="true" className="size-3.5" />
             {gameName ? (
               <>
-                <Link to={`/spiel/${game}`} className="hover:text-link hover:underline">{gameName}</Link>
+                <Link to={`/game/${game}`} className="hover:text-link hover:underline">{gameName}</Link>
                 <LuChevronRight aria-hidden="true" className="size-3.5" />
                 <Link to={sectionTo} className="hover:text-link hover:underline">{section}</Link>
               </>

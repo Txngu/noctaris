@@ -16,7 +16,7 @@ export function GameTabs({ base, active }: { base: string; active: Game | null }
             key={g ?? "all"}
             game={g}
             on={active === g}
-            onClick={() => navigate(g ? `${base}?spiel=${g}` : base)}
+            onClick={() => navigate(g ? `${base}?game=${g}` : base)}
             label={g ? t(`games.${g}`) : t("singles.all")}
           />
         ))}

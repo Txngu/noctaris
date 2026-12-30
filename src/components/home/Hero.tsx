@@ -16,7 +16,7 @@ type Slide = { key: string; to: string; cards: Card[] };
 // empty slots automatic) – never placeholder art; slides 2 and 3 keep their fixed placeholder artwork.
 const SLIDES: Slide[] = [
   { key: "", to: "/sealed", cards: [] },
-  { key: "s2", to: "/einzelkarten", cards: [ART.blackLotus, ART.charizard, ART.theOneRing] },
+  { key: "s2", to: "/singles", cards: [ART.blackLotus, ART.charizard, ART.theOneRing] },
   { key: "s3", to: "/events", cards: [ART.pikachu, ART.blackLotus, ART.mew] },
 ];
 

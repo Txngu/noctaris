@@ -39,9 +39,9 @@ function SearchBox({ className, autoFocus }: { className?: string; autoFocus?: b
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const pickItem = active >= 0 ? res?.items[active] : null;
-    if (pickItem) return go(`/produkt/${pickItem.slug}`);
+    if (pickItem) return go(`/product/${pickItem.slug}`);
     const v = q.trim();
-    if (v) go(`/suche?q=${encodeURIComponent(v)}`);
+    if (v) go(`/search?q=${encodeURIComponent(v)}`);
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     const n = res?.items.length ?? 0;
@@ -83,7 +83,7 @@ function SearchBox({ className, autoFocus }: { className?: string; autoFocus?: b
                 const img = productImage(p);
                 return (
                   <li key={p.slug} role="option" aria-selected={i === active}>
-                    <button type="button" onMouseEnter={() => setActive(i)} onClick={() => go(`/produkt/${p.slug}`)}
+                    <button type="button" onMouseEnter={() => setActive(i)} onClick={() => go(`/product/${p.slug}`)}
                       className={cn("flex w-full items-center gap-3 px-3 py-2 text-left", i === active ? "bg-sunken" : "hover:bg-sunken")}>
                       <span className="grid h-12 w-9 shrink-0 place-items-center overflow-hidden rounded-[4px] bg-sunken">
                         {img ? <img src={img} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}
@@ -170,10 +170,10 @@ export function Header() {
             <LuSearch className="size-[22px]" />
           </button>
           <span className="hidden sm:contents">
-            <HeaderAction to="/konto" icon={<LuUser className="size-[22px]" />} label={t("header.account")} />
-            <HeaderAction to="/wunschliste" icon={<LuHeart className="size-[22px]" />} label={t("header.wishlist")} badge={wishlist.length || undefined} />
+            <HeaderAction to="/account" icon={<LuUser className="size-[22px]" />} label={t("header.account")} />
+            <HeaderAction to="/wishlist" icon={<LuHeart className="size-[22px]" />} label={t("header.wishlist")} badge={wishlist.length || undefined} />
           </span>
-          <HeaderAction to="/warenkorb" icon={<LuShoppingCart className="size-[22px]" />} label={t("header.cart")} badge={cartCount} />
+          <HeaderAction to="/cart" icon={<LuShoppingCart className="size-[22px]" />} label={t("header.cart")} badge={cartCount} />
         </div>
       </div>
 

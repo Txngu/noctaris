@@ -19,7 +19,7 @@ export function DbHeader({ crumbs, title, children, side }: { crumbs: Crumb[]; t
       <div className="container-x py-6 md:py-8">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {/* Opened directly → the closest level above (set → game sets → card database). */}
-        <BackButton fallback={[...crumbs].reverse().find((c) => c.to)?.to ?? "/karten"} />
+        <BackButton fallback={[...crumbs].reverse().find((c) => c.to)?.to ?? "/cards"} />
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-[13px] text-muted">
           <Link to="/" className="hover:text-link">Noctaris</Link>
           {crumbs.map((c, i) => (
@@ -40,7 +40,7 @@ export function DbHeader({ crumbs, title, children, side }: { crumbs: Crumb[]; t
             {children}
           </div>
           {side ?? (user && (
-            <Link to="/sammlung" className={cn(button({ variant: "outline", size: "md" }))}>
+            <Link to="/collection" className={cn(button({ variant: "outline", size: "md" }))}>
               <LuLibrary className="size-[18px]" /> {t("db.collection")}
             </Link>
           ))}

@@ -3,11 +3,11 @@ import { Link } from "../../lib/router";
 
 /** Games Noctaris sells (Lorcana and Digimon removed, Dec 2026) – typographic placeholders for the official game logos. */
 const ITEMS = [
-  { name: "Pokémon", to: "/spiel/pokemon", font: "font-extrabold tracking-tight" },
-  { name: "ONE PIECE", to: "/spiel/onepiece", font: "font-extrabold tracking-[0.02em]" },
-  { name: "MAGIC", to: "/spiel/magic", font: "font-semibold tracking-[0.12em]", serif: true },
-  { name: "Yu-Gi-Oh!", to: "/spiel/yugioh", font: "font-extrabold italic tracking-tight" },
-  { name: "RIFTBOUND", to: "/spiel/riftbound", font: "font-bold tracking-[0.14em]" },
+  { name: "Pokémon", to: "/game/pokemon", font: "font-extrabold tracking-tight" },
+  { name: "ONE PIECE", to: "/game/onepiece", font: "font-extrabold tracking-[0.02em]" },
+  { name: "MAGIC", to: "/game/magic", font: "font-semibold tracking-[0.12em]", serif: true },
+  { name: "Yu-Gi-Oh!", to: "/game/yugioh", font: "font-extrabold italic tracking-tight" },
+  { name: "RIFTBOUND", to: "/game/riftbound", font: "font-bold tracking-[0.14em]" },
 ];
 
 /**

@@ -9,32 +9,32 @@ export type NavItem =
   | { label: string; to: string; columns: NavColumn[] };
 
 export const NAV: NavItem[] = [
-  { label: "nav.new", to: "/neuheiten" },
+  { label: "nav.new", to: "/new" },
   // Sealed products, Single cards and Graded cards are plain categories (no drop-down): the game is chosen with the
   // game tabs on the page itself (owner, 19 Dec 2026).
   { label: "nav.sealed", to: "/sealed" },
-  { label: "nav.singles", to: "/einzelkarten" },
+  { label: "nav.singles", to: "/singles" },
   { label: "nav.graded", to: "/graded" },
   {
     label: "db.nav",
-    to: "/karten",
-    columns: [{ title: "db.nav", to: "/karten", links: GAMES.map((g) => ({ label: `games.${g}`, to: `/karten/${g}` })) }],
+    to: "/cards",
+    columns: [{ title: "db.nav", to: "/cards", links: GAMES.map((g) => ({ label: `games.${g}`, to: `/cards/${g}` })) }],
   },
   {
     label: "nav.deals",
-    to: "/angebote",
+    to: "/deals",
     columns: [
       {
         title: "nav.deals",
-        to: "/angebote",
+        to: "/deals",
         links: [
-          { label: "nav.dealsAll", to: "/angebote" },
+          { label: "nav.dealsAll", to: "/deals" },
           { label: "nav.preorders", to: "/pre-orders" },
         ],
       },
     ],
   },
-  { label: "nav.accessories", to: "/zubehoer" },
+  { label: "nav.accessories", to: "/accessories" },
   {
     label: "nav.events",
     to: "/events",
@@ -51,16 +51,16 @@ export const NAV: NavItem[] = [
   },
   {
     label: "nav.more",
-    to: "/info/ueber-uns",
+    to: "/info/about",
     columns: [
       {
         title: "nav.more",
-        to: "/info/ueber-uns",
+        to: "/info/about",
         links: [
-          { label: "nav.about", to: "/info/ueber-uns" },
+          { label: "nav.about", to: "/info/about" },
           { label: "nav.faq", to: "/info/faq" },
-          { label: "nav.conditions", to: "/zustaende" },
-          { label: "nav.contact", to: "/info/kontakt" },
+          { label: "nav.conditions", to: "/conditions" },
+          { label: "nav.contact", to: "/info/contact" },
         ],
       },
     ],

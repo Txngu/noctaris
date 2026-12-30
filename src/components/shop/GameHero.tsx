@@ -88,12 +88,12 @@ export function GameHero({ game, productCount, active }: { game: TcgGame | null;
   const data = q.status === "ok" ? q.data : null;
   // Bright backdrops (Pokémon yellow) need dark text to stay readable.
   const light = game === "pokemon";
-  const qs = game ? `?spiel=${game}` : "";
+  const qs = game ? `?game=${game}` : "";
   const links: { key: HeroSection; to: string; label: string; icon: typeof LuPackage }[] = [
     { key: "sealed", to: `/sealed${qs}`, label: t("nav.sealed"), icon: LuPackage },
-    { key: "singles", to: `/einzelkarten${qs}`, label: t("nav.singles"), icon: LuLayers },
-    { key: "sets", to: game ? `/karten/${game}` : "/karten", label: t("db.nav"), icon: LuDatabase },
-    { key: "new", to: `/neuheiten${qs}`, label: t("nav.new"), icon: LuSparkles },
+    { key: "singles", to: `/singles${qs}`, label: t("nav.singles"), icon: LuLayers },
+    { key: "sets", to: game ? `/cards/${game}` : "/cards", label: t("db.nav"), icon: LuDatabase },
+    { key: "new", to: `/new${qs}`, label: t("nav.new"), icon: LuSparkles },
     { key: "preorders", to: `/pre-orders${qs}`, label: t("nav.preorders"), icon: LuClock },
   ];
   const btn = (on: boolean) =>
@@ -119,7 +119,7 @@ export function GameHero({ game, productCount, active }: { game: TcgGame | null;
               <>
                 <Link to="/sealed" className="hover:underline">{t("nav.games")}</Link>
                 <LuChevronRight className="size-3.5" />
-                {activeLabel ? <Link to={`/spiel/${game}`} className="hover:underline">{t(`games.${game}`)}</Link> : <span className={light ? "text-[#2a1700]" : "text-white"}>{t(`games.${game}`)}</span>}
+                {activeLabel ? <Link to={`/game/${game}`} className="hover:underline">{t(`games.${game}`)}</Link> : <span className={light ? "text-[#2a1700]" : "text-white"}>{t(`games.${game}`)}</span>}
               </>
             ) : (
               <span>{t("singles.all")}</span>
@@ -169,7 +169,7 @@ export function GameHero({ game, productCount, active }: { game: TcgGame | null;
               const spots = all.length === 3 ? [44, 22, 0] : all.length === 2 ? [30, 4] : [16];
               const tilt = all.length === 3 ? [-10, 2, 11] : all.length === 2 ? [-6, 7] : [3];
               return (
-                <Link key={c.slug} to={`/produkt/${c.slug}`} title={c.name}
+                <Link key={c.slug} to={`/product/${c.slug}`} title={c.name}
                   className="group absolute top-1/2 aspect-[63/88] h-[86%] rounded-[4.5%/3.2%] shadow-[0_28px_50px_-16px_rgba(0,0,0,0.6)] transition-[filter] duration-200 hover:brightness-110 focus-visible:outline-2"
                   style={{ right: `${spots[i]}%`, transform: `translateY(-50%) rotate(${tilt[i]}deg)`, zIndex: i === 1 ? 2 : 1 }}>
                   <CardImage src={c.image} alt={c.name} fit="cover" className="size-full rounded-[inherit] bg-transparent" />
@@ -185,7 +185,7 @@ export function GameHero({ game, productCount, active }: { game: TcgGame | null;
               const w = (0.86 * 320 * 63) / 88; // card width
               const rad = (tilt[i] * Math.PI) / 180;
               return (
-                <Link key={`p-${c.slug}`} to={`/produkt/${c.slug}`} tabIndex={-1} aria-hidden="true"
+                <Link key={`p-${c.slug}`} to={`/product/${c.slug}`} tabIndex={-1} aria-hidden="true"
                   className="absolute z-10 whitespace-nowrap rounded-full bg-accent px-3 py-1.5 text-[14px] font-extrabold text-on-accent shadow-[0_6px_16px_-6px_rgba(0,0,0,0.55)] ring-2 ring-white/80 transition hover:bg-accent-hover"
                   style={{ right: `calc(${spots[i]}% + ${w / 2 - half * Math.sin(rad)}px)`, top: `calc(50% - ${half * Math.cos(rad)}px)`, transform: "translate(50%, -70%)" }}>
                   {formatPrice(c.price_cents, lang)}
@@ -198,7 +198,7 @@ export function GameHero({ game, productCount, active }: { game: TcgGame | null;
           {data?.cards.slice(0, 3).map((c, i) => (
             <Link
               key={c.id}
-              to={`/karten/karte/${c.id}`}
+              to={`/cards/card/${c.id}`}
               aria-label={localName(c, lang)}
               title={localName(c, lang)}
               className="absolute top-1/2 aspect-[63/88] h-[92%] rounded-[4.5%/3.2%] shadow-[0_28px_50px_-16px_rgba(0,0,0,0.6)] transition-[filter] duration-200 hover:brightness-110"
@@ -217,7 +217,7 @@ export function GameHero({ game, productCount, active }: { game: TcgGame | null;
           <div className="container-x flex items-center gap-3 overflow-x-auto py-3 no-scrollbar">
             <span className={cn("shrink-0 text-[12px] font-bold uppercase tracking-[0.14em]", light ? "text-[#2a1700]/70" : "text-white/70")}>{t("gameHero.latestSets")}</span>
             {data.sets.map((set) => (
-              <Link key={set.id} to={`/karten/set/${set.id}`} className={cn("flex h-11 shrink-0 items-center gap-2 rounded-[8px] px-3 text-[13px] font-semibold ring-1", light ? "bg-white/45 ring-[#2a1700]/10 hover:bg-white/70" : "bg-white/10 ring-white/15 hover:bg-white/20")}>
+              <Link key={set.id} to={`/cards/set/${set.id}`} className={cn("flex h-11 shrink-0 items-center gap-2 rounded-[8px] px-3 text-[13px] font-semibold ring-1", light ? "bg-white/45 ring-[#2a1700]/10 hover:bg-white/70" : "bg-white/10 ring-white/15 hover:bg-white/20")}>
                 {(set.logo_url || set.symbol_url) && <img src={set.logo_url ?? set.symbol_url!} alt="" className="h-6 w-auto max-w-[70px] object-contain" loading="lazy" />}
                 <span className="whitespace-nowrap">{localName(set, lang)}</span>
               </Link>

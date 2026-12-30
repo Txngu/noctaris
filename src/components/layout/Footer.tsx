@@ -105,33 +105,33 @@ export function Footer() {
         <Col
           title={t("footer.shop")}
           links={[
-            ...GAMES.map((g) => [`games.${g}`, `/spiel/${g}`] as [string, string]),
+            ...GAMES.map((g) => [`games.${g}`, `/game/${g}`] as [string, string]),
             ["nav.sealedAll", "/sealed"],
-            ["nav.singles", "/einzelkarten"],
-            ["nav.accessories", "/zubehoer"],
-            ["nav.new", "/neuheiten"],
-            ["nav.deals", "/angebote"],
+            ["nav.singles", "/singles"],
+            ["nav.accessories", "/accessories"],
+            ["nav.new", "/new"],
+            ["nav.deals", "/deals"],
           ]}
         />
         <Col
           title={t("footer.service")}
           links={[
-            ["footer.shippingInfo", "/info/versand"],
-            ["footer.trackOrder", "/bestellung/verfolgen"],
-            ["footer.payment", "/info/zahlung"],
-            ["footer.returns", "/info/widerruf"],
+            ["footer.shippingInfo", "/info/shipping"],
+            ["footer.trackOrder", "/order/track"],
+            ["footer.payment", "/info/payment"],
+            ["footer.returns", "/info/returns"],
             ["footer.faq", "/info/faq"],
-            ["footer.contact", "/info/kontakt"],
+            ["footer.contact", "/info/contact"],
             ["nav.events", "/events"],
           ]}
         />
         <Col
           title={t("footer.legal")}
           links={[
-            ["footer.terms", "/info/agb"],
-            ["footer.returns", "/info/widerruf"],
-            ["footer.privacy", "/info/datenschutz"],
-            ["footer.imprint", "/info/impressum"],
+            ["footer.terms", "/info/terms"],
+            ["footer.returns", "/info/returns"],
+            ["footer.privacy", "/info/privacy"],
+            ["footer.imprint", "/info/imprint"],
             ["footer.cookies", "/info/cookies"],
           ]}
         />
