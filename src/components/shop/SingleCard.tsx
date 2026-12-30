@@ -2,7 +2,7 @@
 // Redesign 22 Dec 2026: the card artwork carries the colour; text in a fixed order – name, set · number,
 // language, rarity · condition, price + cart. Thin borders instead of shadows, full names instead of codes.
 import { useState } from "react";
-import { LuShoppingCart, LuHeart, LuCheck, LuGlobe } from "react-icons/lu";
+import { LuShoppingCart, LuHeart, LuCheck } from "react-icons/lu";
 import { useI18n, pick } from "../../lib/i18n";
 import { Link } from "../../lib/router";
 import { useStore } from "../../lib/store";
@@ -13,7 +13,7 @@ import { LangFlag } from "../ui/LangFlag";
 import { FinishSheen, finishOf } from "../ui/Finish";
 import { CardImage } from "../ui/CardImage";
 import { cn } from "../../lib/cn";
-import { langRegion, type CardGroup } from "../../data/cardGroups";
+import type { CardGroup } from "../../data/cardGroups";
 
 function useSingleActions(p: Product) {
   const { addToCart, toggleWish, isWished, cart } = useStore();
@@ -42,40 +42,17 @@ export function CardLanguage({ code, className }: { code: string | null | undefi
   );
 }
 
-/** EU flag (12 gold stars on blue) – European prints in several languages. Fixed colours like the language flags. */
-function EuFlag() {
-  return (
-    <svg viewBox="0 0 30 20" aria-hidden="true" className="h-[13px] w-[19.5px] shrink-0 rounded-[2px] shadow-[0_0_0_1px_rgba(42,15,46,0.12)]">
-      <rect width="30" height="20" fill="#003399" />
-      {Array.from({ length: 12 }, (_, i) => {
-        const a = (i / 12) * Math.PI * 2;
-        return <circle key={i} cx={15 + 6 * Math.sin(a)} cy={10 - 6 * Math.cos(a)} r="1.05" fill="#FFCC00" />;
-      })}
-    </svg>
-  );
-}
-
 /**
- * Copies in several languages (owner, 30 Dec 2026): EU flag for European prints, an "Asia" mark for Asian prints
- * (there is no official Asian flag), then the language codes – one language shows its flag and name as before.
+ * Copies in several languages: each language with its own flag and code, like before (owner, 30 Dec 2026:
+ * the EU flag / "Asia" mark were removed again). More than 4 languages → "+n".
  */
 export function GroupLanguages({ langs }: { langs: string[] }) {
-  const { t, lang } = useI18n();
   if (langs.length <= 1) return <CardLanguage code={langs[0]} />;
-  const eu = langs.filter((l) => langRegion(l) === "eu"), asia = langs.filter((l) => langRegion(l) === "asia");
+  const shown = langs.slice(0, 4);
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
-      {eu.length > 0 && (
-        <span className="inline-flex items-center gap-1.5" title={t("singles.euPrints")}>
-          <EuFlag /><span>{eu.length > 1 ? eu.join(" · ") : languageName(eu[0], lang)}</span>
-        </span>
-      )}
-      {asia.length > 0 && (
-        <span className="inline-flex items-center gap-1" title={t("singles.asiaPrints")}>
-          <span className="inline-flex items-center gap-0.5 rounded-[3px] bg-sunken px-1 text-[10.5px] font-bold leading-[13px] text-ink"><LuGlobe aria-hidden="true" className="size-2.5" />{t("singles.asia")}</span>
-          <span>{asia.join(" · ")}</span>
-        </span>
-      )}
+      {shown.map((l) => <LangFlag key={l} code={l} />)}
+      {langs.length > shown.length && <span className="font-semibold text-muted">+{langs.length - shown.length}</span>}
     </span>
   );
 }
