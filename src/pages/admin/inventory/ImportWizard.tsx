@@ -133,10 +133,10 @@ export function ImportWizard() {
       const list = /\.(csv|tsv|txt)$/i.test(f.name) ? [readCsv(await f.text(), f.name)] : await readXlsx(await f.arrayBuffer());
       const p = list.map(planSheet).filter((x): x is SheetPlan => !!x);
       if (!p.length) throw new Error("No sheet with recognisable columns (name, quantity, SKU …) was found.");
-      // A file written by a script (or saved without calculating) has formulas but no results: SKU, stock and price
-      // would all be empty. Stop here instead of importing half the information (owner, 30 Dec 2026).
-      const blank = list.filter((sh) => p.some((x) => x.name === sh.name) && (sh.unsaved ?? 0) > 20);
-      if (blank.length) throw new Error(`This file was saved without calculated values – SKU, stock (Bestand) and price (VK) are formulas without a result in: ${blank.map((b) => `${b.name} (${b.unsaved} cells)`).join(", ")}. Open the file in Excel, wait until everything is calculated, save it, then choose it here again.`);
+      // A file written by a script (openpyxl …) has formulas without results. readXlsx calculates them itself;
+      // only if some could not be calculated we stop, instead of importing rows without price (owner, 30 Dec 2026).
+      const blank = list.filter((sh) => p.some((x) => x.name === sh.name) && (sh.unsaved ?? 0) > 0);
+      if (blank.length) throw new Error(`Some formulas in this file could not be calculated by the website (${blank.map((b) => `${b.name}: ${b.unsaved} cells`).join(", ")}), so SKU, stock or price could be missing. Open the file in Excel, let it calculate, save it, then choose it here again.`);
       setFileName(f.name);
       setSheetSets(readSetsSheet(list)); // "Sets" sheet: Set-Code + Sprache → PokéWallet Set ID
       setSheets(list);
@@ -549,6 +549,12 @@ export function ImportWizard() {
           <input type="file" accept=".xlsx,.csv,.tsv,.txt" onChange={onFile} className="sr-only" />
         </label>
         {readError && <p className="mt-3 flex items-center gap-2 text-[13.5px] text-sale"><LuCircleAlert className="size-4" /> {readError}</p>}
+        {!readError && sheets.some((x) => (x.calculated ?? 0) > 0) && (
+          <p className="mt-3 flex items-start gap-2 text-[13px] text-muted" role="status">
+            <LuCircleAlert className="mt-0.5 size-4 shrink-0" />
+            This file was saved without calculated values (e.g. by a script). The website calculated {sheets.reduce((n, x) => n + (x.calculated ?? 0), 0).toLocaleString("en")} formulas itself (SKU, Bestand, VK …) the same way Excel does.
+          </p>
+        )}
         {sheetSets.length > 0 && (
           <details className="mt-3 rounded-[10px] border border-line bg-surface p-3 text-[13px]">
             <summary className="cursor-pointer font-semibold">
