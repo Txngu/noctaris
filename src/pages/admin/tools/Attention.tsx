@@ -58,9 +58,9 @@ export const LEGACY_CONDITIONS = ["MP", "HP", "DMG"];
  * nothing can be "marked done" without fixing it.
  */
 type LastRun = { source: string; checked: number; linked: number; relinked: number; unlinked: number; attention: number; failed: number; finished_at: string | null };
-type Issue = { issue: string; game: string | null; category: string; item_id: string; name: string; set_name: string | null; detail: string | null; provider: string | null; detected_at: string; image: string | null };
+export type Issue = { issue: string; game: string | null; category: string; item_id: string; name: string; set_name: string | null; detail: string | null; provider: string | null; detected_at: string; image: string | null };
 
-const ISSUES: Record<string, string> = {
+export const ISSUES: Record<string, string> = {
   legacy_condition: "Old condition code",
   missing_product_image: "Missing product image",
   unlinked_card: "Card not linked to the card database",
@@ -78,7 +78,7 @@ const CATEGORIES: Record<string, string> = { single: "Single cards", sealed: "Se
 
 // One shared request: the admin menu badge, the start-page banner and the list don't each run the (heavy) check.
 let shared: { at: number; p: Promise<Issue[]> } | null = null;
-function fetchIssues(fresh = false): Promise<Issue[]> {
+export function fetchIssues(fresh = false): Promise<Issue[]> {
   if (!fresh && shared && Date.now() - shared.at < 60_000) return shared.p;
   const p = fetchIssuesRaw();
   shared = { at: Date.now(), p };

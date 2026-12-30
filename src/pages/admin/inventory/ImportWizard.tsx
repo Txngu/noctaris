@@ -92,7 +92,8 @@ export function ImportWizard() {
   const [reading, setReading] = useState(false);
   const [readError, setReadError] = useState("");
 
-  const [mode, setMode] = useState<Mode>("sync");
+  // Default = the usual case (owner, 30 Dec 2026): update everything from the Excel, add new rows, stock = Excel total.
+  const [mode, setMode] = useState<Mode>("update");
   const [stockMode, setStockMode] = useState<StockMode>("set");
   const [clearEmpty, setClearEmpty] = useState(false);
   const [addNew, setAddNew] = useState(true);
@@ -336,12 +337,18 @@ export function ImportWizard() {
     return duplicatePairs(decisions.map((d) => ({ item: d.item, product: d.product })), prep.products, fileSkus);
   }, [decisions, prep, items]);
 
+  // Shop products with stock that no row of this file belongs to (old copies, e.g. an older SKU of a card that is now
+  // in the file under its new SKU – the import of 30 Dec 2026 left 33 such twins with stock). Products a row is
+  // matched to (by SKU or by card) are never in this list. Bulk (BULK:…) and normal products are kept apart:
+  // importing INVENTORY never touches the Bulk Master's cards and the other way round.
   const missing = useMemo(() => {
-    if (!prep || mode !== "sync") return [];
+    if (!prep || (mode !== "sync" && mode !== "update")) return [];
     const inFile = new Set(items.map((i) => i.sku).filter(Boolean));
+    const used = new Set(decisions.map((d) => d.product?.id).filter(Boolean));
     const kinds = new Set(items.map((i) => i.kind));
-    return prep.products.filter((p) => p.sku && !inFile.has(p.sku) && p.stock > 0 && kinds.has(p.kind));
-  }, [prep, items, mode]);
+    const bulkFile = items.some((i) => i.category === "bulk");
+    return prep.products.filter((p) => p.sku && !inFile.has(p.sku) && !used.has(p.id) && p.stock > 0 && p.status !== "archived" && kinds.has(p.kind) && p.sku.startsWith("BULK:") === bulkFile);
+  }, [prep, items, mode, decisions]);
 
   const counts = useMemo(() => {
     const c = { create: 0, update: 0, stock: 0, skip: 0, error: 0, choose: 0, draft: 0, linkCheck: 0, sold: 0, noPrice: 0, differ: 0 };
@@ -438,7 +445,7 @@ export function ImportWizard() {
         qty: it.qty,
       });
     }
-    if (mode === "sync" && zeroMissing) for (const p of missing) rows.push({ action: "zero", product_id: p.id, product: {} });
+    if (zeroMissing) for (const p of missing) rows.push({ action: "zero", product_id: p.id, product: {} });
     return rows;
   };
 
@@ -513,7 +520,7 @@ export function ImportWizard() {
     }
   };
 
-  const changes = counts.create + counts.update + counts.stock + (mode === "sync" && zeroMissing ? missing.length : 0);
+  const changes = counts.create + counts.update + counts.stock + (zeroMissing ? missing.length : 0);
 
   // ─── UI ──────────────────────────────────────────────────────
   return (
@@ -632,6 +639,19 @@ export function ImportWizard() {
       {plans.length > 0 && (
         <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
           <h2 className="text-[16px] font-bold">2 · What should happen?</h2>
+          <div className="mt-3 rounded-[12px] border-2 border-brand/40 bg-brand/5 p-4">
+            <p className="text-[15px] font-bold">{mode === "update" && addNew && stockMode === "set" ? "✓ " : ""}Update my shop from this Excel <span className="font-normal text-muted">(recommended)</span></p>
+            <ul className="mt-1.5 space-y-0.5 text-[13px] text-muted">
+              <li>• New rows become new products, existing ones get the Excel's price, stock and details.</li>
+              <li>• Stock = the number in your Excel. Nothing is deleted.</li>
+              <li>• You see everything before anything is saved.</li>
+            </ul>
+            {!(mode === "update" && addNew && stockMode === "set") && (
+              <button type="button" onClick={() => { setMode("update"); setAddNew(true); setStockMode("set"); }} className={cn(button({ size: "sm" }), "mt-3")}>Use this</button>
+            )}
+          </div>
+          <details className="mt-3">
+            <summary className="cursor-pointer text-[13px] font-semibold text-link">Other options (only stock, only new products, full sync …)</summary>
           <div className="mt-3 grid gap-2 md:grid-cols-2">
             {MODES.map((m) => (
               <label key={m.id} className={cn("flex cursor-pointer gap-3 rounded-[10px] border p-3", mode === m.id ? "border-brand bg-tint/40" : "border-line hover:border-brand/40")}>
@@ -664,10 +684,11 @@ export function ImportWizard() {
             )}
             <p className="flex items-start gap-2 text-[12.5px] text-muted"><LuEyeOff className="mt-0.5 size-4 shrink-0" /> Rows without a price are saved but only visible in admin. <b>Notes</b> are saved as internal admin notes – customers never see them, and the product stays visible.</p>
           </div>
+          </details>
 
           <button onClick={check} disabled={!!preparing || !items.length} className={cn(button({ size: "md" }), "mt-4")}>
             {preparing ? <LuLoaderCircle className="size-4 animate-spin" /> : <LuArrowRight className="size-4" />}
-            {preparing || `Check ${items.length} rows against the shop`}
+            {preparing || `Check ${items.length} rows against the shop (nothing is saved yet)`}
           </button>
           {prepError && <p className="mt-2 text-[13.5px] text-sale">{prepError}</p>}
         </section>
@@ -723,21 +744,31 @@ export function ImportWizard() {
       {prep && (
         <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
           <h2 className="text-[16px] font-bold">3 · Preview</h2>
-          <div className="mt-3 flex flex-wrap gap-2 text-[12.5px]">
+          {/* Summary first (owner, 30 Dec 2026): what will happen, in big numbers – click one to see those rows. */}
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {([
+              ["create", "New products", counts.create, "text-ok"],
+              ["update", "Updated", counts.update, "text-link"],
+              ["choose", "Need your decision", counts.choose, counts.choose ? "text-low" : "text-faint"],
+              ["error", "Problems in the Excel", counts.error, counts.error ? "text-sale" : "text-faint"],
+            ] as const).map(([k, label, n, tone]) => (
+              <button key={k} onClick={() => { setFilter(k); setPage(0); }} aria-pressed={filter === k} className={cn("rounded-[12px] border-2 bg-surface p-3 text-left transition hover:border-brand/40", filter === k ? "border-brand" : "border-line")}>
+                <span className={cn("block text-[28px] font-extrabold leading-none", tone)}>{n}</span>
+                <span className="mt-1 block text-[13px] font-semibold">{label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5 text-[12px]">
             {[
-              ["changes", `Changes (${counts.create + counts.update + counts.stock})`],
-              ["create", `New (${counts.create})`],
-              ["update", `Updated (${counts.update})`],
+              ["changes", `All changes (${counts.create + counts.update + counts.stock})`],
               ["stock", `Stock only (${counts.stock})`],
-              ["attention", `Needs attention`],
-              ["error", `Errors (${counts.error})`],
-              ["choose", `Choose (${counts.choose})`],
+              ["attention", "Needs attention"],
               ["differ", `Shop ≠ Excel (${counts.differ})`],
               ["draft", `Admin only (${counts.draft})`],
-              ["skip", `Skipped (${counts.skip})`],
-              ["all", `All (${decisions.length})`],
+              ["skip", `Unchanged (${counts.skip})`],
+              ["all", `All rows (${decisions.length})`],
             ].map(([k, label]) => (
-              <button key={k} onClick={() => { setFilter(k); setPage(0); }} className={cn("rounded-full border px-3 py-1.5 font-semibold", filter === k ? "border-brand bg-brand text-white" : "border-line hover:border-brand/40")}>{label}</button>
+              <button key={k} onClick={() => { setFilter(k); setPage(0); }} className={cn("rounded-full border px-2.5 py-1 font-semibold", filter === k ? "border-brand bg-brand text-white" : "border-line text-muted hover:border-brand/40")}>{label}</button>
             ))}
           </div>
           {mode === "update" && (
@@ -887,10 +918,10 @@ export function ImportWizard() {
             </div>
           )}
 
-          {mode === "sync" && missing.length > 0 && (
+          {missing.length > 0 && (
             <div className="mt-5 rounded-[10px] border border-low/50 bg-low/10 p-4">
               <p className="text-[14px] font-bold">{missing.length} products with stock are in the shop but not in this file</p>
-              <p className="mt-0.5 text-[12.5px] text-muted">{missing.slice(0, 8).map((p) => `${p.name_de} (${p.stock})`).join(", ")}{missing.length > 8 ? " …" : ""}</p>
+              <p className="mt-0.5 text-[12.5px] text-muted">Usually old copies of cards that are now in your Excel under a new SKU – otherwise the shop counts them twice. {missing.slice(0, 8).map((p) => `${p.name_de} (${p.stock}, ${p.sku})`).join(", ")}{missing.length > 8 ? " …" : ""}</p>
               <label className="mt-2 flex items-center gap-2 text-[13.5px] font-semibold">
                 <input type="checkbox" checked={zeroMissing} onChange={(e) => setZeroMissing(e.target.checked)} className="size-4 accent-brand" />
                 Set these {missing.length} products to stock 0 (they are not deleted)
@@ -902,7 +933,7 @@ export function ImportWizard() {
           <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
             <p className="flex-1 text-[13.5px]">
               Mode <b>{MODES.find((m) => m.id === mode)?.title}</b>{mode !== "add" && <> · Stock <b>{stockMode === "set" ? "set to the Excel quantity" : "Excel quantity added"}</b></>}
-              <br /><span className="text-muted">{counts.create} new · {counts.update} updated · {counts.stock} stock changes{mode === "sync" && zeroMissing ? ` · ${missing.length} set to 0` : ""}</span>
+              <br /><span className="text-muted">{counts.create} new · {counts.update} updated · {counts.stock} stock changes{zeroMissing ? ` · ${missing.length} set to 0` : ""}</span>
             </p>
             <button onClick={apply} disabled={!!running || changes === 0} className={button({ size: "lg" })}>
               {running ? <LuLoaderCircle className="size-5 animate-spin" /> : <LuCircleCheck className="size-5" />}

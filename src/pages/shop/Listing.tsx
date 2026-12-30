@@ -6,7 +6,9 @@ import { SingleTile, SinglesTable } from "../../components/shop/SingleCard";
 import { groupCopies } from "../../data/cardGroups";
 import { useI18n, pick } from "../../lib/i18n";
 import { useQuery } from "../../data/useQuery";
-import { fetchScope, scopeKey, type Scope } from "../../data/shop";
+import { countBulk, fetchScope, scopeKey, type Scope } from "../../data/shop";
+import { useSettings } from "../../data/useSettings";
+import { formatPrice } from "../../lib/format";
 import { availability, graderOf, gradeOf, CONDITIONS, type Product } from "../../data/types";
 import { langLabel } from "../../components/db/games";
 import { CatalogHeader } from "../../components/shop/CatalogHeader";
@@ -75,7 +77,19 @@ export const RETURN_KEY = "noc-return";
 
 export function Listing({ config }: { config: ListingConfig }) {
   const { t, lang } = useI18n();
-  const q = useQuery(`scope-${scopeKey(config.scope)}`, (db) => fetchScope(db, config.scope));
+  const settings = useSettings();
+  const minCents = settings.singles_min_cents ?? 100;
+  // Game pages: bulk single cards (under the owner's minimum) are only downloaded when switched on – same switch as
+  // on Single cards (owner, 30 Dec 2026). Lists for new/deals/pre-orders/search keep everything.
+  const sc = config.scope;
+  const bulkSwitch = (!sc.kinds || sc.kinds.includes("single")) && !sc.search && !sc.isNew && !sc.deals && !sc.preorder;
+  const [showCheap, setShowCheap] = useState<boolean>(() => {
+    try { return JSON.parse(sessionStorage.getItem(`noc-list:${window.location.hash.slice(1)}`) ?? "{}").cheap === true; } catch { return false; }
+  });
+  const scope = bulkSwitch && !showCheap ? { ...sc, minSingleCents: minCents } : sc;
+  const q = useQuery(`scope-${scopeKey(scope)}`, (db) => fetchScope(db, scope));
+  const bulkQ = useQuery(`bulk-count-${sc.game ?? "all"}`, (db) => (bulkSwitch ? countBulk(db, sc.game) : Promise.resolve(0)));
+  const cheapCount = bulkSwitch && bulkQ.status === "ok" ? bulkQ.data : 0;
   const all = q.status === "ok" ? q.data : [];
 
   const maxPrice = useMemo(() => Math.max(10, Math.ceil(Math.max(0, ...all.map((p) => p.price_cents)) / 100)), [all]);
@@ -103,10 +117,10 @@ export function Listing({ config }: { config: ListingConfig }) {
   useEffect(() => {
     if (q.status !== "ok") return; // remember only real choices, not the state while loading
     try {
-      sessionStorage.setItem(listKey, JSON.stringify({ price, priceOn: price[1] > 0 && (price[0] > 0 || price[1] < maxPrice), sets, kinds, langs, brands, search, games, avail, graders, grades, conds, sort, page, view }));
+      sessionStorage.setItem(listKey, JSON.stringify({ price, priceOn: price[1] > 0 && (price[0] > 0 || price[1] < maxPrice), sets, kinds, langs, brands, search, games, avail, graders, grades, conds, sort, page, view, cheap: showCheap }));
       sessionStorage.setItem(RETURN_KEY, JSON.stringify({ to: window.location.hash.slice(1), title: document.title }));
     } catch { /* storage full / private mode */ }
-  }, [q.status, maxPrice, listKey, price, sets, kinds, langs, brands, search, games, avail, graders, grades, conds, sort, page, view]);
+  }, [q.status, maxPrice, listKey, price, sets, kinds, langs, brands, search, games, avail, graders, grades, conds, sort, page, view, showCheap]);
   useEffect(() => {
     const sk = `noc-scroll:${window.location.hash}`;
     const y = Number(sessionStorage.getItem(sk) ?? 0);
@@ -145,10 +159,13 @@ export function Listing({ config }: { config: ListingConfig }) {
   const dex = usePokedex();
   const textMatch = useMemo(() => makeMatcher(search, lang, dex), [search, lang, dex]);
 
+  // "Carrying on His Will" and "Carrying On His Will" are one set: the first spelling seen is used for both.
+  const setNames = useMemo(() => { const m = new Map<string, string>(); for (const p of all) if (p.set_name) { const k = p.set_name.trim().toLowerCase(); if (!m.has(k)) m.set(k, p.set_name.trim()); } return m; }, [all]);
+  const setOf = (p: Product) => (p.set_name ? setNames.get(p.set_name.trim().toLowerCase()) ?? p.set_name : null);
   // Apply every filter except one → that filter's counts stay meaningful.
   const pass = (p: Product, skip?: string) =>
     (skip === "price" || !priceActive || (p.price_cents >= price[0] * 100 && p.price_cents <= price[1] * 100)) &&
-    (skip === "set" || !sets.length || sets.includes(p.set_name ?? "")) &&
+    (skip === "set" || !sets.length || sets.includes(setOf(p) ?? "")) &&
     (skip === "kind" || !kinds.length || kinds.includes(p.kind)) &&
     (skip === "game" || !games.length || games.includes(p.game)) &&
     (skip === "avail" || !avail.length || avail.includes(availKey(p) as Avail)) &&
@@ -167,7 +184,7 @@ export function Listing({ config }: { config: ListingConfig }) {
     }
     return m;
   };
-  const setCounts = count("set", (p) => p.set_name ?? null);
+  const setCounts = count("set", setOf);
   const kindCounts = count("kind", (p) => p.kind);
   const gameCounts = count("game", (p) => p.game);
   const availCounts = count("avail", availKey);
@@ -229,13 +246,18 @@ export function Listing({ config }: { config: ListingConfig }) {
         <p className="flex items-center gap-2 text-[16px] font-bold"><LuFilter className="size-[18px]" /> {t("list.filter")}</p>
         {activeCount > 0 && <button onClick={reset} className="text-[13px] font-semibold text-link underline-offset-2 hover:underline">{t("list.reset")}</button>}
       </div>
-      {/* Same order on every list as on Single cards (owner, 30 Dec 2026): search → availability → language → set →
-          type / grading → price last. Groups only show when the list has values for them. */}
+      {/* Same order on every list as on Single cards (owner, 30 Dec 2026): search → price → in stock → language → set →
+          condition → type / grading. Groups only show when the list has values for them. */}
       <label className="relative mb-4 block">
           <span className="sr-only">{cardLook ? t("singles.searchName") : t("list.searchHere")}</span>
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={cardLook ? t("singles.searchName") : t("list.searchHere")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10" />
           <LuSearch className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
         </label>
+      {all.length > 0 && (
+        <FilterGroup title={t("list.price")}>
+          <PriceRange min={0} max={maxPrice} value={price[1] ? price : [0, maxPrice]} onChange={setPrice} />
+        </FilterGroup>
+      )}
       {availCounts.size > 0 && (
         <div className="mb-2 space-y-2 border-b border-line pb-4 text-[13.5px]">
           <label className="flex cursor-pointer items-start gap-2.5">
@@ -298,10 +320,14 @@ export function Listing({ config }: { config: ListingConfig }) {
           <CheckList options={[...brandCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={brands} onToggle={toggle(brands, setBrands)} />
         </FilterGroup>
       )}
-      {all.length > 0 && (
-        <FilterGroup title={t("list.price")}>
-          <PriceRange min={0} max={maxPrice} value={price[1] ? price : [0, maxPrice]} onChange={setPrice} />
-        </FilterGroup>
+      {cheapCount > 0 && (
+        <label className="mt-4 flex cursor-pointer items-start gap-2.5 border-t border-line pt-4 text-[13.5px]">
+          <input type="checkbox" checked={showCheap} onChange={(e) => setShowCheap(e.target.checked)} className="mt-0.5 size-4 accent-brand" />
+          <span>
+            <span className="block font-semibold">{t("singles.showCheap", { price: formatPrice(minCents, lang) })}</span>
+            <span className="text-[12.5px] text-muted">{t("singles.showCheapNote", { n: cheapCount })}</span>
+          </span>
+        </label>
       )}
     </div>
   );

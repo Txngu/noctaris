@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { langCode } from "../../components/db/games";
-import { LuPackage, LuReceipt, LuCalendarDays, LuLandmark, LuMapPin, LuPercent, LuTruck, LuSettings, LuFileText, LuStar, LuMail, LuNewspaper, LuShieldAlert, LuUsers, LuLifeBuoy, LuKeyRound } from "react-icons/lu";
+import { LuPackage, LuReceipt, LuCalendarDays, LuLandmark, LuPercent, LuHouse, LuWrench, LuTruck, LuSettings, LuFileText, LuStar, LuMail, LuNewspaper, LuShieldAlert, LuUsers, LuLifeBuoy, LuKeyRound } from "react-icons/lu";
 import { useAuth } from "../../lib/auth";
 import { MfaGate, Security } from "./tools/Security";
 import { supabase } from "../../lib/supabase";
@@ -28,10 +28,12 @@ import { ImageProviders } from "./tools/ImageProviders";
 import { CardLinking } from "./tools/CardLinking";
 import { PokeWallet } from "./tools/PokeWallet";
 import { LinkFormField } from "./tools/LinkFormField";
-import { LuCloud, LuLink, LuChevronRight } from "react-icons/lu";
+import { LuCloud, LuLink } from "react-icons/lu";
 
 /** Admin pages that are not simple tables. */
 const PAGES = {
+  today: { icon: LuHouse, title: "Today", el: () => <Today /> },
+  fixer: { icon: LuWrench, title: "Card fixer", el: () => <CardFixer /> },
   inventory: { icon: LuBoxes, title: "Inventory", el: () => <div className="space-y-4"><AttentionBanner /><InventoryDashboard /></div> },
   setstock: { icon: LuLibrary, title: "Inventory by set", el: () => <SetInventory /> },
   pictures: { icon: LuImages, title: "Card pictures", el: () => <ImageProviders /> },
@@ -57,6 +59,8 @@ import { ButtonLink } from "../../components/ui/Button";
 import { AdminTable, CardLookup, slugify, type Resource, type Row } from "./AdminTable";
 import { cn } from "../../lib/cn";
 import { OrderPicking } from "./tools/OrderPicking";
+import { Today } from "./tools/Today";
+import { CardFixer } from "./tools/CardFixer";
 
 const eur = (c: unknown) => (c == null ? "—" : formatPrice(Number(c), "de"));
 const date = (d: unknown) => (d ? new Date(String(d)).toLocaleString("de-LU", { dateStyle: "short", timeStyle: "short" }) : "—");
@@ -315,7 +319,7 @@ function useResources(locations: { value: string; label: string }[]): Record<str
     events: {
       icon: LuCalendarDays,
       table: "events",
-      title: "Events",
+      title: "Events & conventions",
       order: { column: "starts_at" },
       searchColumns: ["title_de", "slug", "type"],
       defaults: { type: "tournament", published: false },
@@ -335,7 +339,7 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "title_en", label: "Title (EN)", type: "text" },
         { key: "starts_at", label: "Starts", type: "datetime", required: true },
         { key: "ends_at", label: "Ends", type: "datetime" },
-        { key: "location_id", label: "Location", type: "select", options: locations },
+        { key: "location_id", label: "Location", type: "select", options: locations, showIf: () => locations.length > 0 },
         { key: "capacity", label: "Spots (empty = unlimited)", type: "number" },
         { key: "published", label: "Visible on the site", type: "checkbox" },
         { key: "slug", label: "URL name (slug)", type: "text", help: "Leave empty → made from title + date." },
@@ -373,21 +377,6 @@ function useResources(locations: { value: string; label: string }[]): Record<str
         { key: "lng", label: "Longitude", type: "number" },
         { key: "published", label: "Visible on the site", type: "checkbox" },
         { key: "image_url", label: "Image", type: "image" },
-      ],
-    },
-    locations: {
-      icon: LuMapPin,
-      table: "locations",
-      title: "Store locations",
-      order: { column: "sort", ascending: true },
-      defaults: { country: "LU", sort: 0 },
-      columns: [{ key: "name", label: "Name" }, { key: "city", label: "City" }, { key: "address", label: "Address" }],
-      fields: [
-        { key: "name", label: "Name", type: "text", required: true },
-        { key: "city", label: "City", type: "text", required: true },
-        { key: "address", label: "Address", type: "text", wide: true },
-        { key: "country", label: "Country (code)", type: "text" },
-        { key: "sort", label: "Order", type: "number" },
       ],
     },
     discounts: {
@@ -589,7 +578,9 @@ export function Admin() {
   const resources = useResources(locations);
   const attention = useAttentionCount();
   const q = query.get("tab") ?? "";
-  const tab = q in PAGES || resources[q] ? q : "inventory";
+  // Old addresses still work: conventions + events are one page now; store locations were removed (owner, 30 Dec 2026).
+  const asked = q === "conventions" ? "events" : q;
+  const tab = asked in PAGES || resources[asked] ? asked : "today";
   const page = PAGES[tab as keyof typeof PAGES];
 
   if (!ready || (user && isAdmin === null)) return <div className="container-x py-10"><div className="h-40 animate-pulse rounded-tile bg-sunken" /></div>;
@@ -612,39 +603,35 @@ export function Admin() {
         <p className="flex items-center gap-2 px-3 py-2 text-[12px] font-bold uppercase tracking-wide text-faint"><LuShieldAlert className="size-4" /> Admin</p>
         <AdminNav tab={tab} attention={attention} items={{ ...Object.fromEntries(Object.entries(PAGES).map(([k, v]) => [k, { icon: v.icon, title: v.title }])), ...Object.fromEntries(Object.entries(resources).map(([k, v]) => [k, { icon: v.icon, title: v.title }])) }} />
       </nav>
-      <div className="min-w-0"><MfaGate>{page ? page.el() : <AdminTable key={tab} res={resources[tab]} />}</MfaGate></div>
+      <div className="min-w-0"><MfaGate>{page ? page.el() : tab === "events" ? <EventsBoth events={resources.events} conventions={resources.conventions} /> : <AdminTable key={tab} res={resources[tab]} />}</MfaGate></div>
     </div>
   );
 }
 
 /** Sidebar in groups – the open group is the one of the current page; the others fold away (remembered per browser). */
 const NAV_GROUPS: { id: string; title: string; keys: string[] }[] = [
-  { id: "shop", title: "Shop & orders", keys: ["packing", "orders", "products", "bulkphotos", "inventory", "setstock", "import", "discounts", "shipping", "featured"] },
-  { id: "cards", title: "Cards & pictures", keys: ["attention", "linking", "images", "setimages", "pictures", "pokewallet", "conditions"] },
-  { id: "customers", title: "Customers", keys: ["customers", "messages", "tickets", "wishdemand", "reviews", "restock", "newsletter", "cleanup"] },
-  { id: "content", title: "Events & content", keys: ["events", "conventions", "locations", "pages", "settings", "launch", "security"] },
+  { id: "start", title: "", keys: ["today"] },
+  { id: "orders", title: "Orders", keys: ["packing", "orders"] },
+  { id: "products", title: "Products & stock", keys: ["products", "import", "inventory", "setstock", "bulkphotos", "featured", "discounts"] },
+  { id: "cards", title: "Fix cards", keys: ["fixer", "attention", "linking", "images", "setimages", "pictures", "pokewallet"] },
+  { id: "customers", title: "Customers", keys: ["customers", "tickets", "messages", "reviews", "wishdemand", "restock", "newsletter"] },
+  { id: "events", title: "Events", keys: ["events"] },
+  { id: "settings", title: "Settings", keys: ["settings", "shipping", "pages", "conditions", "launch", "security", "cleanup"] },
 ];
 type NavItem = { icon: typeof LuUsers; title: string };
 function AdminNav({ tab, attention, items }: { tab: string; attention: number; items: Record<string, NavItem> }) {
+  // Always open, short groups (owner, 30 Dec 2026: the folding menu felt heavy). "More" only for pages not listed.
   const known = new Set(NAV_GROUPS.flatMap((g) => g.keys));
-  const groups = [...NAV_GROUPS.map((g) => ({ ...g, keys: g.keys.filter((k) => items[k]) })), { id: "other", title: "More", keys: Object.keys(items).filter((k) => !known.has(k)) }].filter((g) => g.keys.length);
+  const groups = [...NAV_GROUPS.map((g) => ({ ...g, keys: g.keys.filter((k) => items[k]) })), { id: "other", title: "More", keys: Object.keys(items).filter((k) => !known.has(k) && k !== "conventions") }].filter((g) => g.keys.length);
   const current = groups.find((g) => g.keys.includes(tab))?.id;
-  const [open, setOpen] = useState<Set<string>>(() => {
-    try { const v = JSON.parse(localStorage.getItem("noc-admin-nav") ?? "null"); if (Array.isArray(v)) return new Set(v); } catch { /* ignore */ }
-    return new Set(["shop", "cards"]);
-  });
-  const toggle = (id: string) => setOpen((o) => {
-    const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id);
-    try { localStorage.setItem("noc-admin-nav", JSON.stringify([...n])); } catch { /* ignore */ }
-    return n;
-  });
   const Item = ({ k }: { k: string }) => {
     const r = items[k]; const Icon = r.icon;
+    const badge = (k === "fixer" || k === "attention") && attention > 0;
     return (
       <li className="shrink-0">
-        <button onClick={() => navigate(`/admin?tab=${k}`)} aria-current={tab === k ? "page" : undefined} className={cn("flex w-full items-center gap-2.5 rounded-[8px] px-3 py-1.5 text-left text-[14px] font-semibold", tab === k ? "bg-tint text-tint-ink" : "text-muted hover:bg-sunken hover:text-ink")}>
-          <Icon className="size-[17px] shrink-0" /> <span className="truncate">{r.title}</span>
-          {k === "attention" && attention > 0 && <span className="ml-auto rounded-full bg-sale px-1.5 text-[11px] font-bold text-white">{attention}</span>}
+        <button onClick={() => navigate(`/admin?tab=${k}`)} aria-current={tab === k ? "page" : undefined} className={cn("flex w-full items-center gap-2.5 rounded-[8px] px-3 py-1.5 text-left text-[13.5px] font-semibold transition-colors", tab === k ? "bg-brand text-on-brand" : "text-muted hover:bg-sunken hover:text-ink")}>
+          <Icon aria-hidden="true" className="size-[16px] shrink-0" /> <span className="truncate">{r.title}</span>
+          {badge && <span className={cn("ml-auto rounded-full px-1.5 text-[11px] font-bold", tab === k ? "bg-white/25 text-white" : "bg-sale text-white")}>{attention}</span>}
         </button>
       </li>
     );
@@ -655,24 +642,29 @@ function AdminNav({ tab, attention, items }: { tab: string; attention: number; i
       <ul className="no-scrollbar flex gap-1 overflow-x-auto lg:hidden">
         {[...groups].sort((a, b) => (a.id === current ? -1 : b.id === current ? 1 : 0)).flatMap((g) => g.keys).map((k) => <Item key={k} k={k} />)}
       </ul>
-      <div className="hidden lg:block">
-        {groups.map((g) => {
-          const isOpen = open.has(g.id) || g.id === current;
-          const badge = g.keys.includes("attention") && attention > 0 && !isOpen;
-          return (
-            <section key={g.id} className="border-t border-line first:border-t-0">
-              <button onClick={() => toggle(g.id)} aria-expanded={isOpen} className="flex w-full items-center gap-2 px-3 py-2 text-left text-[11.5px] font-bold uppercase tracking-wide text-faint hover:text-ink">
-                <LuChevronRight className={cn("size-3.5 transition-transform", isOpen && "rotate-90")} /> {g.title}
-                {badge && <span className="ml-auto rounded-full bg-sale px-1.5 text-[10.5px] font-bold text-white">{attention}</span>}
-              </button>
-              {isOpen && <ul className="space-y-0.5 pb-2">{g.keys.map((k) => <Item key={k} k={k} />)}</ul>}
-            </section>
-          );
-        })}
-        <div className="border-t border-line pt-1">
-          <Link to="/collection" className="flex items-center gap-2.5 rounded-[8px] px-3 py-1.5 text-[14px] font-semibold text-muted hover:bg-sunken"><LuUsers className="size-[17px]" /> My collection</Link>
-        </div>
+      <div className="hidden space-y-3 lg:block">
+        {groups.map((g) => (
+          <section key={g.id}>
+            {g.title && <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wide text-faint">{g.title}</p>}
+            <ul className="space-y-0.5">{g.keys.map((k) => <Item key={k} k={k} />)}</ul>
+          </section>
+        ))}
       </div>
     </>
+  );
+}
+
+/** Events and conventions on one page (owner, 30 Dec 2026) – two lists, one switch. */
+function EventsBoth({ events, conventions }: { events: Resource; conventions: Resource }) {
+  const [which, setWhich] = useState<"events" | "conventions">("events");
+  return (
+    <div className="space-y-3">
+      <div className="inline-flex rounded-[10px] border border-line bg-surface p-1 shadow-tile" role="tablist" aria-label="Events">
+        {([["events", "Our events"], ["conventions", "Conventions"]] as const).map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={which === k} onClick={() => setWhich(k)} className={cn("rounded-[8px] px-4 py-1.5 text-[14px] font-semibold", which === k ? "bg-brand text-on-brand" : "text-muted hover:text-ink")}>{label}</button>
+        ))}
+      </div>
+      <AdminTable key={which} res={which === "events" ? events : conventions} />
+    </div>
   );
 }

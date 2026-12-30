@@ -1,5 +1,5 @@
 // Search results (owner, 30 Dec 2026): looks exactly like the catalogue pages. One row of tabs – Single cards,
-// Graded cards, Sealed products, Accessories – each with its number of results; every tab IS that page (same
+// Graded cards, Sealed products, Accessories – only tabs with results, no numbers; every tab IS that page (same
 // filters, tiles and list view) with the search already filled in. /search?q=Mew&type=graded
 import { useMemo, type ReactNode } from "react";
 import { useI18n } from "../../lib/i18n";
@@ -48,8 +48,9 @@ export function SearchPage() {
       <CatalogHeader game={null} section={q ? `${t("list.searchTitleA").trim()} “${q}”` : t("list.searchTitleA").replace(/[:\s]+$/, "")} sectionTo="/search" />
       <div className="container-x pt-4">
         <nav aria-label={t("list.searchTitleA").replace(/[:\s]+$/, "")} className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 py-0.5">
-          {SEARCH_TYPES.map((k) => (
-            <GameTabLink key={k} to={`/search?q=${encodeURIComponent(q)}&type=${k}`} on={type === k} label={label[k]} sub={ready ? String(counts[k]) : "…"} />
+          {/* No numbers on the tabs (the page below shows the count); tabs without results are hidden (owner, 30 Dec 2026). */}
+          {SEARCH_TYPES.filter((k) => k === type || !ready || counts[k] > 0).map((k) => (
+            <GameTabLink key={k} to={`/search?q=${encodeURIComponent(q)}&type=${k}`} on={type === k} label={label[k]} />
           ))}
         </nav>
       </div>

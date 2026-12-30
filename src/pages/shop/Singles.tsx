@@ -7,12 +7,12 @@ import { CONDITION_DOT, languageName, rarityKey, rarityName } from "../../data/c
 import { LangFlag } from "../../components/ui/LangFlag";
 import { makeMatcher, usePokedex } from "../../data/pokedex";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LuLayoutGrid, LuList, LuTrendingUp, LuArrowRight, LuSearch, LuDatabase, LuSlidersHorizontal, LuX } from "react-icons/lu";
+import { LuLayoutGrid, LuList, LuTrendingUp, LuSearch, LuDatabase, LuSlidersHorizontal, LuX } from "react-icons/lu";
 import { useI18n, pick } from "../../lib/i18n";
 import { Link, useLocation } from "../../lib/router";
 import { formatPrice } from "../../lib/format";
 import { useQuery } from "../../data/useQuery";
-import { fetchSinglesAll } from "../../data/shop";
+import { countBulk, fetchSinglesAll, fetchSinglesMain } from "../../data/shop";
 import { productImage, GAMES, CONDITIONS, type Game, type Product } from "../../data/types";
 import { StickyPanel } from "../../components/shop/StickyPanel";
 import { FilterGroup, CheckList, PriceRange, Pagination } from "../../components/shop/Filters";
@@ -57,19 +57,26 @@ export function Singles({ search }: { search?: { q: string; header: ReactNode } 
   const { query } = useLocation();
   const gameParam = query.get("game");
   const game = gameParam && (GAMES as string[]).includes(gameParam) ? (gameParam as Game) : null;
-  const q = useQuery("singles-all", fetchSinglesAll);
-  // sold out = gone from the list (it stays reachable by its own link and in the search)
-  const loaded = useMemo(() => (q.status === "ok" ? q.data.filter((p) => p.stock > 0 || p.status === "preorder") : []), [q]);
   const settings = useSettings();
   const minCents = settings.singles_min_cents ?? 100;
   const [init] = useState(() => readState(query));
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [name, setName] = useState(init.name);
   const [showCheap, setShowCheap] = useState(init.cheap);
+  // Bulk (under the owner's minimum) is only downloaded when it is switched on or a name is searched.
+  const needAll = showCheap || !!name.trim();
+  const qAll = useQuery(needAll ? "singles-all" : "singles-main", needAll ? fetchSinglesAll : fetchSinglesMain);
+  const bulkQ = useQuery(`singles-bulk-${game ?? "all"}`, (db) => countBulk(db, game));
+  // While the full list loads after switching bulk on, keep showing the smaller list (no empty page).
+  const [lastOk, setLastOk] = useState<typeof qAll | null>(null);
+  useEffect(() => { if (qAll.status === "ok") setLastOk(qAll); }, [qAll]);
+  const q = qAll.status === "ok" || !lastOk ? qAll : lastOk;
+  // sold out = gone from the list (it stays reachable by its own link and in the search)
+  const loaded = useMemo(() => (q.status === "ok" ? q.data.filter((p) => p.stock > 0 || p.status === "preorder") : []), [q]);
   // Graded cards have their own page. Bulk (below the owner's minimum price) is left out of normal browsing,
   // but a name search or the switch still finds it – nothing is deleted.
   const raw = loaded.filter((p) => p.kind === "single");
-  const cheapCount = raw.filter((p) => p.price_cents < minCents).length;
+  const cheapCount = needAll && q === qAll ? raw.filter((p) => p.price_cents < minCents && (!game || p.game === game)).length : bulkQ.status === "ok" ? bulkQ.data : 0;
   const all = showCheap || name.trim() ? raw : raw.filter((p) => p.price_cents >= minCents);
   const inGame = game ? all.filter((p) => p.game === game) : all;
 
@@ -157,9 +164,12 @@ export function Singles({ search }: { search?: { q: string; header: ReactNode } 
   // Name search in the website language: "Glurak" (DE) / "Dracaufeu" (FR) also finds the English "Charizard" cards.
   const dex = usePokedex();
   const nameMatch = useMemo(() => makeMatcher(name, lang, dex), [name, lang, dex]);
+  // Set names that only differ in capital letters are one set (first spelling seen is shown).
+  const setNames = useMemo(() => { const m = new Map<string, string>(); for (const p of inGame) if (p.set_name) { const k = p.set_name.trim().toLowerCase(); if (!m.has(k)) m.set(k, p.set_name.trim()); } return m; }, [inGame]);
+  const setOf = (p: Product) => (p.set_name ? setNames.get(p.set_name.trim().toLowerCase()) ?? p.set_name : null);
   const pass = (p: Product, skip?: string) =>
     (!name.trim() || nameMatch(pick(p, "name", lang), p.name_en, p.name_de, p.name_fr, p.set_name, p.card_number)) &&
-    (skip === "set" || !setFilter || p.set_name === setFilter) &&
+    (skip === "set" || !setFilter || setOf(p) === setFilter) &&
     (skip === "lang" || !langs.length || langs.includes(p.card_language ?? "")) &&
     (skip === "cond" || !conds.length || conds.includes(p.condition ?? "")) &&
     (skip === "rar" || !rars.length || rars.includes(rarityKey(p.rarity, p.game) ?? "")) &&
@@ -174,7 +184,7 @@ export function Singles({ search }: { search?: { q: string; header: ReactNode } 
     return m;
   };
   const rarTotal = useMemo(() => { const m = new Map<string, number>(); inGame.forEach((p) => { const k = rarityKey(p.rarity, p.game); if (k) m.set(k, (m.get(k) ?? 0) + 1); }); return m; }, [inGame]);
-  const setCounts = counts("set", (p) => p.set_name);
+  const setCounts = counts("set", setOf);
   const langCounts = counts("lang", (p) => p.card_language);
   const condCounts = counts("cond", (p) => p.condition);
   const rarCounts = counts("rar", (p) => rarityKey(p.rarity, p.game));
@@ -228,21 +238,13 @@ export function Singles({ search }: { search?: { q: string; header: ReactNode } 
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("singles.searchNameNum")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10" />
         <LuSearch aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
       </label>
+      {/* One filter layout on every list (owner, 30 Dec 2026): price at the top, "under €1" at the very bottom. */}
+      {inGame.length > 0 && <FilterGroup title={t("list.price")}><PriceRange min={0} max={maxPrice} value={price} onChange={setPrice} /></FilterGroup>}
       <div className="mb-2 space-y-2 border-b border-line pb-4 text-[13.5px]">
         <label className="flex cursor-pointer items-start gap-2.5">
           <input type="checkbox" checked={stockOnly} onChange={(e) => setStockOnly(e.target.checked)} className="mt-0.5 size-4 accent-brand" />
           <span><span className="block font-semibold">{t("singles.inStockOnly")}</span><span className="text-[12.5px] text-muted">{t("singles.inStockNote")}</span></span>
         </label>
-        {/* Bulk switch near the top (Single cards redesign, 22 Dec 2026) – bulk stays hidden unless switched on */}
-        {cheapCount > 0 && (
-          <label className="flex cursor-pointer items-start gap-2.5">
-            <input type="checkbox" checked={showCheap} onChange={(e) => setShowCheap(e.target.checked)} className="mt-0.5 size-4 accent-brand" />
-            <span>
-              <span className="block font-semibold">{t("singles.showCheap", { price: formatPrice(minCents, lang) })}</span>
-              <span className="text-[12.5px] text-muted">{t("singles.showCheapNote", { n: cheapCount })}</span>
-            </span>
-          </label>
-        )}
       </div>
       {langCounts.size > 0 && (
         <FilterGroup title={t("singles.language")}>
@@ -276,7 +278,16 @@ export function Singles({ search }: { search?: { q: string; header: ReactNode } 
           <CheckList options={[...varCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: v, count: n }))} selected={vars} onToggle={toggle(vars, setVars)} />
         </FilterGroup>
       )}
-      {inGame.length > 0 && <FilterGroup title={t("list.price")}><PriceRange min={0} max={maxPrice} value={price} onChange={setPrice} /></FilterGroup>}
+    {/* Bulk switch at the very bottom (owner, 30 Dec 2026) – bulk stays hidden unless switched on */}
+      {cheapCount > 0 && (
+        <label className="mt-4 flex cursor-pointer items-start gap-2.5 border-t border-line pt-4 text-[13.5px]">
+          <input type="checkbox" checked={showCheap} onChange={(e) => setShowCheap(e.target.checked)} className="mt-0.5 size-4 accent-brand" />
+          <span>
+            <span className="block font-semibold">{t("singles.showCheap", { price: formatPrice(minCents, lang) })}</span>
+            <span className="text-[12.5px] text-muted">{t("singles.showCheapNote", { n: cheapCount })}</span>
+          </span>
+        </label>
+      )}
     </>
   );
 
@@ -325,13 +336,10 @@ export function Singles({ search }: { search?: { q: string; header: ReactNode } 
         )}
 
         <div className="min-w-0">
-          {/* Toolbar: count (our stock – not the card database), sort, view; active filters below */}
+          {/* Toolbar: count, sort, view; active filters below (the card-database link was removed – owner, 30 Dec 2026) */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
             <div className="min-w-0">
               <p aria-live="polite" className="text-[15px] font-bold">{q.status === "ok" ? t("singles.inStock", { n: cards.length.toLocaleString(lang) }) : "\u00a0"}</p>
-              <Link to={game ? `/cards/${game}` : "/cards"} className="inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-link">
-                <LuDatabase aria-hidden="true" className="size-3.5" /> {t("singles.dbNote")} <LuArrowRight aria-hidden="true" className="size-3.5" />
-              </Link>
             </div>
             <div className="flex items-center gap-2">
               <button onClick={() => setFiltersOpen(true)} className="flex h-10 items-center gap-2 rounded-[6px] border border-line bg-surface px-3 text-[13.5px] font-semibold hover:border-brand/40 lg:hidden">

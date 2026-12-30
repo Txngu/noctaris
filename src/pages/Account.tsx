@@ -11,7 +11,7 @@ import { useAuth, type AuthCode } from "../lib/auth";
 import { Link } from "../lib/router";
 import { button } from "../components/ui/Button";
 import { cn } from "../lib/cn";
-import { MyOrders } from "./shop/Track";
+import { OrdersList } from "../components/account/OrdersList";
 import { PageHero } from "../components/layout/PageHero";
 import { useStore } from "../lib/store";
 
@@ -140,6 +140,11 @@ export function Account() {
     if (r.ok) { setPwSent(true); setCool((c) => ({ ...c, reset: 60 })); }
   };
   const signedIn = ready && !!user && !recovery;
+  const tabs = ["orders", "things", "address", "settings"] as const;
+  const [tab, setTab] = useState<(typeof tabs)[number]>(() => {
+    const k = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("tab");
+    return (tabs as readonly string[]).includes(k ?? "") ? (k as (typeof tabs)[number]) : "orders";
+  });
   // Initial for the avatar: first letter of the e-mail name.
   const initial = (user?.email ?? "?").trim().charAt(0).toUpperCase();
   const shortcuts = [
@@ -172,71 +177,75 @@ export function Account() {
 
       <section className="container-x py-8 md:py-10">
         {!ready ? (
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="mx-auto max-w-[880px] space-y-3">
+            <div className="h-12 animate-pulse rounded-[8px] bg-sunken" />
             <div className="h-48 animate-pulse rounded-tile bg-sunken" />
-            <div className="h-72 animate-pulse rounded-tile bg-sunken" />
           </div>
         ) : user && recovery ? (
           <div className="mx-auto max-w-md"><NewPassword /></div>
         ) : user ? (
-          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-            <MyOrders className="" />
-            <aside className="space-y-6 lg:sticky lg:top-[130px]">
-              <nav aria-labelledby="acc-shortcuts">
-                <h2 id="acc-shortcuts" className="text-[20px] font-extrabold tracking-tight">{t("account.shortcuts")}</h2>
-                <ul className="mt-3 divide-y divide-line overflow-hidden rounded-tile border border-line bg-surface">
+          /* Signed in (owner, 30 Dec 2026): tabs instead of the side column – Orders, My things, Address, Settings. */
+          <div>
+            <nav aria-label={t("auth.title")} className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto border-b border-line px-1">
+              {tabs.map((k) => (
+                <button key={k} type="button" onClick={() => setTab(k)} aria-current={tab === k ? "page" : undefined}
+                  className={cn("relative h-12 shrink-0 px-4 text-[15px] font-bold transition", tab === k ? "text-ink after:absolute after:inset-x-3 after:bottom-[-1px] after:h-[3px] after:rounded-full after:bg-brand" : "text-muted hover:text-ink")}>
+                  {t(`account.tab_${k}`)}
+                </button>
+              ))}
+              {isAdmin && (
+                <Link to="/admin" className="ml-auto flex h-12 shrink-0 items-center gap-1.5 px-3 text-[14px] font-bold text-link hover:underline">
+                  <LuShieldAlert aria-hidden="true" className="size-4" /> Admin
+                </Link>
+              )}
+            </nav>
+            <div className="mx-auto max-w-[880px] pt-6">
+              {tab === "orders" && <OrdersList />}
+              {tab === "things" && (
+                <ul className="grid gap-3 sm:grid-cols-2">
                   {shortcuts.map(({ to, icon: Icon, title, text, meta }) => (
                     <li key={to}>
-                      <Link to={to} className="group flex items-center gap-3 px-4 py-3 transition hover:bg-sunken/60 focus-visible:bg-sunken/60">
-                        <Icon aria-hidden="true" className="size-5 shrink-0 text-link" />
+                      <Link to={to} className="group flex h-full items-center gap-4 rounded-tile border border-line bg-surface p-4 shadow-tile transition hover:border-brand/40">
+                        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-tint text-tint-ink"><Icon aria-hidden="true" className="size-5" /></span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[14.5px] font-bold">{title}</span>
-                          <span className="block text-[12.5px] text-muted">{text}</span>
+                          <span className="block text-[15.5px] font-bold">{title}</span>
+                          <span className="block text-[13px] text-muted">{text}</span>
                         </span>
                         {meta && <span className="shrink-0 rounded-full bg-tint px-2 py-0.5 text-[12px] font-semibold text-tint-ink">{meta}</span>}
                         <LuChevronRight aria-hidden="true" className="size-4 shrink-0 text-faint transition group-hover:translate-x-0.5 group-hover:text-ink" />
                       </Link>
                     </li>
                   ))}
-                  {isAdmin && (
-                    <li>
-                      <Link to="/admin" className="group flex items-center gap-3 bg-tint/40 px-4 py-3 transition hover:bg-tint/70">
-                        <LuShieldAlert aria-hidden="true" className="size-5 shrink-0 text-link" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[14.5px] font-bold">Admin</span>
-                          <span className="block text-[12.5px] text-muted">{t("account.adminText")}</span>
-                        </span>
-                        <LuChevronRight aria-hidden="true" className="size-4 shrink-0 text-faint" />
-                      </Link>
-                    </li>
-                  )}
                 </ul>
-              </nav>
-
-              <section aria-labelledby="acc-settings">
-                <h2 id="acc-settings" className="text-[20px] font-extrabold tracking-tight">{t("account.settings")}</h2>
-                <div className="mt-3 space-y-3">
-                  <NotifyToggle />
-                  <SavedAddress />
-                  <div className="rounded-[10px] border border-line bg-surface p-3 text-[13.5px]">
-                    <b className="flex items-center gap-1.5"><LuKeyRound aria-hidden="true" className="size-4 text-link" /> {t("account.passwordTitle")}</b>
-                    <p className="mt-0.5 text-muted">{t("account.passwordText", { email: user.email ?? "" })}</p>
-                    <button type="button" onClick={() => void sendPasswordLink()} disabled={busy || cool.reset > 0} className={cn(button({ variant: "outline", size: "sm" }), "mt-2.5")}>
+              )}
+              {tab === "address" && <SavedAddress />}
+              {tab === "settings" && (
+                <div className="space-y-4">
+                  <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
+                    <h2 className="text-[16px] font-bold">{t("account.emailTitle")}</h2>
+                    <p className="mt-1 text-[14px] text-muted">{user.email}</p>
+                  </section>
+                  <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">
+                    <h2 className="flex items-center gap-2 text-[16px] font-bold"><LuKeyRound aria-hidden="true" className="size-4 text-link" /> {t("account.passwordTitle")}</h2>
+                    <p className="mt-1 text-[14px] text-muted">{t("account.passwordText", { email: user.email ?? "" })}</p>
+                    <button type="button" onClick={() => void sendPasswordLink()} disabled={busy || cool.reset > 0} className={cn(button({ variant: "outline" }), "mt-3")}>
                       {busy && <LuLoaderCircle className="size-4 animate-spin" />}
                       {cool.reset > 0 ? t("auth.resendIn", { s: cool.reset }) : t("account.passwordSend")}
                     </button>
-                    <p aria-live="polite" className="mt-1.5 text-[12.5px] text-ok">{pwSent ? t("account.passwordSent") : ""}</p>
-                  </div>
+                    <p aria-live="polite" className="mt-1.5 text-[13px] text-ok">{pwSent ? t("account.passwordSent") : ""}</p>
+                  </section>
+                  <NotifyToggle />
                   <DeleteAccount />
                 </div>
-              </section>
-            </aside>
+              )}
+            </div>
           </div>
         ) : (
           /* Signed out: sign-in form + "why an account" as one block, centred on the page (owner, 22 Dec 2026). */
-          <div className={cn("mx-auto grid w-full items-center gap-10", mode === "up" ? "max-w-[760px]" : "max-w-[440px] lg:max-w-[880px] lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] lg:gap-14")}>
-          <form onSubmit={submit} noValidate className="w-full space-y-4 rounded-tile border border-line bg-surface p-6 shadow-tile">
-            <h2 className="text-[18px] font-bold">{t(`auth.title_${mode}`)}</h2>
+          /* Centred and larger (owner, 30 Dec 2026): one card in the middle, the reasons for an account below it. */
+          <div className={cn("mx-auto w-full", mode === "up" ? "max-w-[760px]" : "max-w-[540px]")}>
+          <form onSubmit={submit} noValidate className="w-full space-y-5 rounded-tile border border-line bg-surface p-6 shadow-tile sm:p-9">
+            <h2 className="text-center text-[26px] font-extrabold tracking-tight">{t(`auth.title_${mode}`)}</h2>
             {mode === "forgot" && <p className="text-[13.5px] leading-relaxed text-muted">{t("auth.forgotText")}</p>}
             <label className="block">
               <span className="mb-1.5 block text-[13.5px] font-semibold">{t("auth.email")}</span>
@@ -311,16 +320,16 @@ export function Account() {
               )}
             </div>
           </form>
-            <div className={mode === "up" ? "hidden" : undefined}>
-              <h2 className="text-[20px] font-extrabold tracking-tight">{t("account.whyTitle")}</h2>
-              <ul className="mt-4 space-y-4">
+            <div className={mode === "up" ? "hidden" : "mt-8 px-2"}>
+              <h2 className="text-center text-[16px] font-bold">{t("account.whyTitle")}</h2>
+              <ul className="mt-4 grid gap-3 sm:grid-cols-2">
                 {[
                   { icon: LuTruck, text: t("account.why1") },
                   { icon: LuShoppingCart, text: t("account.why2") },
                   { icon: LuLibrary, text: t("account.why3") },
                   { icon: LuHeart, text: t("account.why4") },
                 ].map(({ icon: Icon, text }) => (
-                  <li key={text} className="flex items-start gap-3 text-[15px]">
+                  <li key={text} className="flex items-start gap-3 text-[14px] text-muted">
                     <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-link" />
                     <span>{text}</span>
                   </li>

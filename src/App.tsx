@@ -1,5 +1,5 @@
 import { prefetch } from "./data/useQuery";
-import { fetchSinglesAll } from "./data/shop";
+import { fetchSinglesMain } from "./data/shop";
 import { useLocation, matchPath } from "./lib/router";
 import { TopBar } from "./components/layout/TopBar";
 import { Header } from "./components/layout/Header";
@@ -124,7 +124,8 @@ function Page() {
 // After the first page is shown, quietly load the Single cards list in the background – opening
 // "Single cards" is then instant (also on the first visit).
 if (typeof window !== "undefined") {
-  const go = () => void prefetch("singles-all", fetchSinglesAll);
+  // without the bulk cards (they only load when "under €1" is switched on)
+  const go = () => void prefetch("singles-main", fetchSinglesMain);
   const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
   window.addEventListener("load", () => (idle ? idle(go, { timeout: 4000 }) : window.setTimeout(go, 2500)), { once: true });
 }
