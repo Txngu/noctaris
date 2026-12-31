@@ -19,6 +19,8 @@ import { fetchIssues, ISSUES, type Issue } from "./Attention";
 
 const CARD_ISSUES = new Set(["unlinked_card", "wrong_card_link", "reference_picture_only", "missing_product_image", "legacy_condition", "missing_info"]);
 type Full = LinkProduct & { sku: string | null; condition: string | null };
+/** Where the physical copy is (admin-only data: stock_locations from the Excel imports, product_private.location). */
+type Place = { lagerplatz: string | null; batch: string | null; scan_no: number | null; sheet: string | null; qty: number; csv_file: string | null };
 
 function Big({ src, label }: { src: string | null | undefined; label: string }) {
   return src
@@ -43,6 +45,7 @@ export function CardFixer() {
   const [product, setProduct] = useState<Full | null>(null);
   const [diag, setDiag] = useState<Diagnosis | null>(null);
   const [linked, setLinked] = useState<LinkCard | null>(null);
+  const [places, setPlaces] = useState<Place[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState({ name: "", set: "", number: "" });
@@ -65,12 +68,22 @@ export function CardFixer() {
   useEffect(() => {
     if (!cur || !ctx || !supabase) return;
     let live = true;
-    setProduct(null); setDiag(null); setLinked(null); setFound(null);
+    setProduct(null); setDiag(null); setLinked(null); setFound(null); setPlaces(null);
     (async () => {
       const { data } = await supabase!.from("products").select(`${PRODUCT_FIELDS},sku,condition`).eq("id", cur.item_id).maybeSingle();
       if (!live || !data) return;
       const p = data as unknown as Full;
       setProduct(p);
+      void Promise.all([
+        supabase!.from("stock_locations").select("lagerplatz,batch,scan_no,sheet,qty,csv_file").eq("product_id", p.id).eq("active", true).order("lagerplatz"),
+        supabase!.from("product_private").select("location").eq("product_id", p.id).maybeSingle(),
+      ]).then(([a, b]) => {
+        if (!live) return;
+        const list = ((a.data ?? []) as Place[]).filter((x) => x.lagerplatz || x.batch || x.scan_no != null);
+        const loc = (b.data as { location: string | null } | null)?.location;
+        if (!list.length && loc) list.push({ lagerplatz: loc, batch: null, scan_no: null, sheet: null, qty: p.stock, csv_file: null });
+        setPlaces(list);
+      });
       setSearch({ name: p.name_en ?? p.name_de ?? "", set: p.set_code ?? p.set_name ?? "", number: p.card_number ?? "" });
       const [d, c] = await Promise.all([diagnose(p, ctx).catch(() => null), p.card_id ? fetchCard(ctx.db, p.card_id) : Promise.resolve(null)]);
       if (!live) return;
@@ -177,6 +190,24 @@ export function CardFixer() {
                   <Row k="Price · stock" v={`${formatPrice(product.price_cents, "de")} · ${product.stock}`} />
                   <Row k="SKU" v={product.sku} />
                 </dl>
+              </div>
+              {/* Where to find the physical card – to check by hand which card it really is */}
+              <div className="mt-3 rounded-[10px] bg-sunken px-3 py-2.5 text-[13px]">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Where it is</p>
+                {places == null ? <p className="text-faint">Loading…</p> : places.length === 0 ? (
+                  <p className="text-muted">No storage place saved – import the Excel (Lagerplatz) to see it here.</p>
+                ) : (
+                  <ul className="mt-1 space-y-0.5">
+                    {places.slice(0, 6).map((x, k) => (
+                      <li key={k} className="font-semibold">
+                        {x.lagerplatz ? `Lagerplatz ${x.lagerplatz}` : "—"}
+                        {x.batch ? ` · Batch ${x.batch}` : ""}{x.scan_no != null ? ` · Scan No ${x.scan_no}` : ""}
+                        <span className="font-normal text-muted">{x.qty ? ` · ${x.qty}×` : ""}{x.sheet ? ` · sheet ${x.sheet}` : ""}{x.csv_file ? ` · ${x.csv_file}` : ""}</span>
+                      </li>
+                    ))}
+                    {places.length > 6 && <li className="text-muted">+{places.length - 6} more places</li>}
+                  </ul>
+                )}
               </div>
               <Link to={`/admin?tab=products&open=${product.id}`} className="mt-3 inline-flex items-center gap-1 text-[13px] font-semibold text-link hover:underline">Edit product (name, set, number …) <LuExternalLink aria-hidden="true" className="size-3.5" /></Link>
             </section>

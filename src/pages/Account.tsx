@@ -128,8 +128,7 @@ export function Account() {
     setPassword("");
   };
 
-  const { cart, wishlist } = useStore();
-  const cartCount = cart.reduce((n, l) => n + l.qty, 0);
+  const { wishlist } = useStore();
   const count = (n: number) => (n === 1 ? t("account.item") : t("account.items", { n }));
   const [pwSent, setPwSent] = useState(false);
   const sendPasswordLink = async () => {
@@ -140,7 +139,8 @@ export function Account() {
     if (r.ok) { setPwSent(true); setCool((c) => ({ ...c, reset: 60 })); }
   };
   const signedIn = ready && !!user && !recovery;
-  const tabs = ["orders", "things", "address", "settings"] as const;
+  // Owner, 30 Dec 2026: no separate address tab – the address sits with the saved lists; no cart shortcut (it's in the header).
+  const tabs = ["orders", "things", "settings"] as const;
   const [tab, setTab] = useState<(typeof tabs)[number]>(() => {
     const k = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("tab");
     return (tabs as readonly string[]).includes(k ?? "") ? (k as (typeof tabs)[number]) : "orders";
@@ -151,7 +151,6 @@ export function Account() {
     { to: "/collection", icon: LuLibrary, title: t("db.collection"), text: t("account.collectionText") },
     { to: "/wishlist", icon: LuHeart, title: t("wish.title"), text: t("account.wishText"), meta: wishlist.length ? count(wishlist.length) : undefined },
     { to: "/binder", icon: LuBookOpen, title: t("binder.title"), text: t("account.bindersText") },
-    { to: "/cart", icon: LuShoppingCart, title: t("header.cart"), text: t("account.cartText"), meta: cartCount ? count(cartCount) : undefined },
   ];
 
   return (
@@ -218,7 +217,8 @@ export function Account() {
                   ))}
                 </ul>
               )}
-              {tab === "address" && <SavedAddress />}
+              {tab === "things" && <div className="mt-6"><SavedAddress /></div>}
+
               {tab === "settings" && (
                 <div className="space-y-4">
                   <section className="rounded-tile border border-line bg-surface p-5 shadow-tile">

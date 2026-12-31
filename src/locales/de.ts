@@ -122,6 +122,7 @@ const de = {
   },
   product: {
     onlyLeft: "Nur noch {n}",
+    fewerLeft: "Weniger als {n} übrig",
     addToCart: "In den Warenkorb",
     added: "Im Warenkorb",
     wishAdd: "Zur Wunschliste hinzufügen",
@@ -1053,7 +1054,7 @@ const de = {
   },
   account: {
     tab_orders: "Bestellungen",
-    tab_things: "Meine Sachen",
+    tab_things: "Gespeichert",
     tab_address: "Adresse",
     tab_settings: "Einstellungen",
     emailTitle: "E-Mail-Adresse",

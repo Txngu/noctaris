@@ -119,6 +119,7 @@ const fr: Dict = {
   },
   product: {
     onlyLeft: "Plus que {n}",
+    fewerLeft: "Moins de {n} restants",
     addToCart: "Ajouter au panier",
     added: "Dans le panier",
     wishAdd: "Ajouter aux favoris",
@@ -1050,7 +1051,7 @@ const fr: Dict = {
   },
   account: {
     tab_orders: "Commandes",
-    tab_things: "Mes affaires",
+    tab_things: "Enregistré",
     tab_address: "Adresse",
     tab_settings: "Paramètres",
     emailTitle: "Adresse e-mail",

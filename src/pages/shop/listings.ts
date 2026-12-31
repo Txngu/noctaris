@@ -66,7 +66,7 @@ export function listingFor(path: string, query: URLSearchParams, t: T): ListingC
   // Old "all games" page – replaced by Sealed products; old links keep working.
   if (path === "/games") return listingFor("/sealed", query, t);
   if (path === "/accessories") {
-    return { scope: { kinds: ACCESSORY_KINDS }, crumbs: [{ label: t("nav.accessories") }], titleA: t("list.accTitleA"), titleB: t("list.accTitleB"), text: t("list.accText"), typeChips: ACCESSORY_KINDS, initialKinds: query.get("type") && (ACCESSORY_KINDS as string[]).includes(query.get("type")!) ? [query.get("type")!] : undefined };
+    return { accessoriesHero: true, scope: { kinds: ACCESSORY_KINDS }, crumbs: [{ label: t("nav.accessories") }], titleA: t("list.accTitleA"), titleB: t("list.accTitleB"), text: t("list.accText"), typeChips: ACCESSORY_KINDS, initialKinds: query.get("type") && (ACCESSORY_KINDS as string[]).includes(query.get("type")!) ? [query.get("type")!] : undefined };
   }
   m = matchPath("/accessories/:kind", path);
   if (m && KIND_SLUG[m.kind]) {

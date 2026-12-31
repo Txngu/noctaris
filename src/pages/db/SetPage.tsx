@@ -11,7 +11,13 @@ import { formatDate } from "../../components/db/Price";
 import { useMyCards } from "../../components/db/useMyCards";
 import { langLabel } from "../../components/db/games";
 import { AsSetNameNote } from "../../components/db/NoTranslation";
-import { SearchInput, Select, Segmented } from "../../components/ui/Field";
+import { Select } from "../../components/ui/Field";
+import { FilterGroup, CheckList, PriceRange } from "../../components/shop/Filters";
+import { LangFlag } from "../../components/ui/LangFlag";
+import { CONDITION_DOT, languageName } from "../../data/cardLabels";
+import { CONDITIONS } from "../../data/types";
+import { cn } from "../../lib/cn";
+import { LuSearch, LuSlidersHorizontal } from "react-icons/lu";
 import { StateNotice } from "../../components/ui/StateNotice";
 import { CardImage } from "../../components/ui/CardImage";
 import { button } from "../../components/ui/Button";
@@ -41,8 +47,12 @@ export function SetPage({ id }: { id: number }) {
   const price = (c: TcgCard) => shop.stock.get(c.id)?.minCents ?? null;
 
   const [search, setSearch] = useState("");
-  const [rarity, setRarity] = useState("");
-  const [type, setType] = useState("");
+  const [rarities_, setRarities] = useState<string[]>([]);
+  const [types_, setTypes] = useState<string[]>([]);
+  const [langs, setLangs] = useState<string[]>([]);
+  const [conds, setConds] = useState<string[]>([]);
+  const [priceSel, setPriceSel] = useState<[number, number] | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [sort, setSort] = useState<Sort>("number");
   const [show, setShow] = useState<Show>("all");
   const [limit, setLimit] = useState(PAGE);
@@ -50,13 +60,29 @@ export function SetPage({ id }: { id: number }) {
   const rarities = useMemo(() => [...new Set(cards.map((c) => c.rarity).filter(Boolean) as string[])], [cards]);
   const types = useMemo(() => [...new Set(cards.map((c) => c.category).filter(Boolean) as string[])].sort(), [cards]);
 
+  // Language / condition / price filters are about OUR copies (owner, 30 Dec 2026: same filters as Single cards,
+  // but the whole set stays visible – no "under €1" switch here). Choosing one of them shows only cards we have.
+  const offers = (c: TcgCard) => shop.stock.get(c.id)?.offers ?? [];
+  const maxPrice = useMemo(() => Math.max(10, Math.ceil(Math.max(0, ...[...shop.stock.values()].map((x) => Math.max(...x.offers.map((o) => o.cents), 0))) / 100)), [shop.stock]);
+  const price2: [number, number] = priceSel ?? [0, maxPrice];
+  const priceActive = !!priceSel && (priceSel[0] > 0 || priceSel[1] < maxPrice);
+  const offerOk = (o: { lang: string | null; cond: string | null; cents: number }) =>
+    (!langs.length || langs.includes(o.lang ?? "")) && (!conds.length || conds.includes(o.cond ?? "")) && (!priceActive || (o.cents >= price2[0] * 100 && o.cents <= price2[1] * 100));
+  const copyFilter = langs.length > 0 || conds.length > 0 || priceActive;
+  const langCounts = useMemo(() => { const m = new Map<string, number>(); for (const c of cards) for (const l of new Set(offers(c).map((o) => o.lang).filter(Boolean) as string[])) m.set(l, (m.get(l) ?? 0) + 1); return m; }, [cards, shop.stock]); // eslint-disable-line react-hooks/exhaustive-deps
+  const condCounts = useMemo(() => { const m = new Map<string, number>(); for (const c of cards) for (const k of new Set(offers(c).map((o) => o.cond).filter(Boolean) as string[])) m.set(k, (m.get(k) ?? 0) + 1); return m; }, [cards, shop.stock]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (list: string[], set: (v: string[]) => void) => (v: string) => { set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]); setLimit(PAGE); };
+  const reset = () => { setSearch(""); setRarities([]); setTypes([]); setLangs([]); setConds([]); setPriceSel(null); setStockF("all"); setShow("all"); setLimit(PAGE); };
+  const active = rarities_.length + types_.length + langs.length + conds.length + (priceActive ? 1 : 0) + (stockF !== "all" ? 1 : 0) + (show !== "all" ? 1 : 0) + (search ? 1 : 0);
+
   const dex = usePokedex();
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
     const match = makeMatcher(search, lang, dex);
     let list = cards.filter((c) => {
-      if (rarity && c.rarity !== rarity) return false;
-      if (type && c.category !== type) return false;
+      if (rarities_.length && !rarities_.includes(c.rarity ?? "")) return false;
+      if (types_.length && !types_.includes(c.category ?? "")) return false;
+      if (copyFilter && !offers(c).some(offerOk)) return false;
       if (needle && !match(c.name, localName(c, lang), ...Object.values(c.names ?? {}), c.number)) return false;
       if (show === "owned" && !my.ownedQty(c.id)) return false;
       if (show === "missing" && my.ownedQty(c.id)) return false;
@@ -79,7 +105,7 @@ export function SetPage({ id }: { id: number }) {
     }
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cards, search, rarity, type, sort, show, my, lang, stockF, shop.stock, dex]);
+  }, [cards, search, rarities_, types_, langs, conds, priceSel, sort, show, my, lang, stockF, shop.stock, dex]);
 
   if (setQ.status === "ok" && !setQ.data) return <Placeholder notFound />;
   const set = setQ.status === "ok" ? setQ.data : null;
@@ -136,56 +162,66 @@ export function SetPage({ id }: { id: number }) {
       </DbHeader>
 
       <div className="container-x py-6 md:py-8">
-        <div className="flex flex-col gap-2.5 md:flex-row">
-          <SearchInput value={search} onChange={(v) => { setSearch(v); setLimit(PAGE); }} placeholder={t("db.searchCards")} className="md:flex-1" />
-          <Select label={t("db.rarity")} className="md:w-52" value={rarity} onChange={(v) => { setRarity(v); setLimit(PAGE); }}>
-            <option value="">{t("db.allRarities")}</option>
-            {rarities.map((r) => <option key={r} value={r}>{term("rarity", r, lang, set?.game)}</option>)}
-          </Select>
-          <Select label={t("db.type")} className="md:w-52" value={type} onChange={(v) => { setType(v); setLimit(PAGE); }}>
-            <option value="">{t("db.allTypes")}</option>
-            {types.map((r) => <option key={r} value={r}>{term("category", r, lang, set?.game)}</option>)}
-          </Select>
-          <Select label={t("db.sort")} className="md:w-52" value={sort} onChange={(v) => setSort(v as Sort)}>
+        <div className="grid items-start gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+        {/* Filters – same look and order as Single cards (owner, 30 Dec 2026) */}
+        <aside className={cn("rounded-tile border border-line bg-surface p-4 shadow-tile lg:sticky lg:top-24 lg:block", panelOpen ? "block" : "hidden")} aria-label={t("list.filters")}>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-[15px] font-bold">{t("list.filters")}</h2>
+            {active > 0 && <button onClick={reset} className="text-[13px] font-semibold text-link hover:underline">{t("list.reset")}</button>}
+          </div>
+          <label className="relative mb-4 block">
+            <span className="sr-only">{t("db.searchCards")}</span>
+            <input value={search} onChange={(e) => { setSearch(e.target.value); setLimit(PAGE); }} placeholder={t("db.searchCards")} className="h-11 w-full rounded-[8px] border border-line bg-surface pl-3 pr-10 text-[14px] outline-none focus:border-brand focus:ring-4 focus:ring-brand/15" />
+            <LuSearch aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
+          </label>
+          {shop.stock.size > 0 && <FilterGroup title={t("list.price")}><PriceRange min={0} max={maxPrice} value={price2} onChange={(v) => { setPriceSel(v); setLimit(PAGE); }} /></FilterGroup>}
+          <FilterGroup title={t("db.stockFilter")}>
+            <CheckList options={[{ value: "in", label: t("db.stockIn"), count: cards.filter((c) => shop.stock.has(c.id)).length }, { value: "out", label: t("db.stockOut"), count: cards.filter((c) => !shop.stock.has(c.id)).length }]} selected={stockF === "all" ? [] : [stockF]} onToggle={(v) => { setStockF(stockF === v ? "all" : (v as StockF)); setLimit(PAGE); }} />
+          </FilterGroup>
+          {my.signedIn && (
+            <FilterGroup title={t("db.show")}>
+              <CheckList options={[{ value: "owned", label: t("db.showOwned"), count: owned }, { value: "missing", label: t("db.showMissing"), count: cards.length - owned }, { value: "wanted", label: t("db.showWanted"), count: cards.filter((c) => my.wants.has(c.id)).length }]} selected={show === "all" ? [] : [show]} onToggle={(v) => { setShow(show === v ? "all" : (v as Show)); setLimit(PAGE); }} />
+            </FilterGroup>
+          )}
+          {langCounts.size > 0 && (
+            <FilterGroup title={t("singles.language")}>
+              <CheckList options={[...langCounts].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: languageName(v, lang) ?? v.toUpperCase(), icon: <LangFlag code={v} showCode={false} hideName />, count: n }))} selected={langs} onToggle={toggle(langs, setLangs)} />
+            </FilterGroup>
+          )}
+          {rarities.length > 0 && (
+            <FilterGroup title={t("db.rarity")}>
+              <CheckList options={rarities.map((r) => ({ value: r, label: term("rarity", r, lang, set?.game) ?? r, count: cards.filter((c) => c.rarity === r).length }))} selected={rarities_} onToggle={toggle(rarities_, setRarities)} />
+            </FilterGroup>
+          )}
+          {types.length > 0 && (
+            <FilterGroup title={t("db.type")}>
+              <CheckList options={types.map((r) => ({ value: r, label: term("category", r, lang, set?.game) ?? r, count: cards.filter((c) => c.category === r).length }))} selected={types_} onToggle={toggle(types_, setTypes)} />
+            </FilterGroup>
+          )}
+          {condCounts.size > 0 && (
+            <FilterGroup title={t("singles.condition")}>
+              <CheckList options={[...condCounts].sort((a, b) => CONDITIONS.indexOf(a[0] as (typeof CONDITIONS)[number]) - CONDITIONS.indexOf(b[0] as (typeof CONDITIONS)[number])).map(([v, n]) => ({ value: v, label: t(`condName.${v}`) !== `condName.${v}` ? t(`condName.${v}`) : v, icon: <span aria-hidden="true" className={cn("size-2 rounded-full", CONDITION_DOT[v] ?? "bg-faint")} />, count: n }))} selected={conds} onToggle={toggle(conds, setConds)} />
+            </FilterGroup>
+          )}
+        </aside>
+        <div className="min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setPanelOpen((v) => !v)} aria-expanded={panelOpen} className={cn(button({ variant: "outline", size: "sm" }), "lg:hidden")}>
+              <LuSlidersHorizontal aria-hidden="true" className="size-4" /> {t("list.filters")}{active ? ` (${active})` : ""}
+            </button>
+            {cardsQ.status === "ok" && <p className="text-[14px] font-bold">{t("db.cardsFound", { n: filtered.length })}</p>}
+          </div>
+          <Select label={t("db.sort")} className="w-52" value={sort} onChange={(v) => setSort(v as Sort)}>
             <option value="number">{t("db.sortNumber")}</option>
             <option value="name">{t("db.sortName")}</option>
             <option value="priceDesc">{t("db.sortPriceDesc")}</option>
             <option value="priceAsc">{t("db.sortPriceAsc")}</option>
           </Select>
         </div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-          <Segmented
-            label={t("db.stockFilter")}
-            value={stockF}
-            onChange={(v) => { setStockF(v as StockF); setLimit(PAGE); }}
-            options={[
-              { value: "all", label: t("db.stockAll") },
-              { value: "in", label: t("db.stockIn") },
-              { value: "out", label: t("db.stockOut") },
-            ]}
-          />
-          {my.signedIn ? (
-            <Segmented
-              label={t("db.show")}
-              value={show}
-              onChange={(v) => { setShow(v); setLimit(PAGE); }}
-              options={[
-                { value: "all", label: t("db.showAll") },
-                { value: "owned", label: t("db.showOwned") },
-                { value: "missing", label: t("db.showMissing") },
-                { value: "wanted", label: t("db.showWanted") },
-              ]}
-            />
-          ) : (
-            <p className="text-[13.5px] text-muted">
-              {t("db.loginToCollect")}{" "}
-              <Link to="/account" className="font-semibold text-link hover:underline">{t("db.login")}</Link>
-            </p>
-          )}
-          </div>
-          {cardsQ.status === "ok" && <p className="text-[13.5px] font-semibold text-muted">{t("db.cardsFound", { n: filtered.length })}</p>}
-        </div>
+        {!my.signedIn && (
+          <p className="mt-2 text-[13.5px] text-muted">{t("db.loginToCollect")} <Link to="/account" className="font-semibold text-link hover:underline">{t("db.login")}</Link></p>
+        )}
         {my.error && <p className="mt-3 rounded-[8px] bg-sale/10 px-3 py-2 text-[13px] text-sale">{t("db.saveError")}</p>}
 
         <div className="mt-5">
@@ -200,7 +236,7 @@ export function SetPage({ id }: { id: number }) {
           {cardsQ.status === "ok" && cards.length > 0 && filtered.length === 0 && <StateNotice kind="empty" title={t("db.noCardsFound")} text={t("db.noSetsFoundText")} />}
           {filtered.length > 0 && (
             <>
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
                 {filtered.slice(0, limit).map((c) => (
                   <li key={c.id}>
                     <CardTile
@@ -225,6 +261,8 @@ export function SetPage({ id }: { id: number }) {
               )}
             </>
           )}
+        </div>
+        </div>
         </div>
       </div>
     </>

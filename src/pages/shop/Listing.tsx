@@ -13,6 +13,7 @@ import { availability, graderOf, gradeOf, CONDITIONS, type Product } from "../..
 import { langLabel } from "../../components/db/games";
 import { CatalogHeader } from "../../components/shop/CatalogHeader";
 import { makeMatcher, usePokedex } from "../../data/pokedex";
+import { AccessoriesHero } from "../../components/shop/AccessoriesHero";
 import { GameHero } from "../../components/shop/GameHero";
 import { StickyPanel } from "../../components/shop/StickyPanel";
 import type { TcgGame } from "../../data/catalog";
@@ -42,6 +43,8 @@ export type ListingConfig = {
   bannerTo?: string;
   /** Product types preselected from the address (e.g. /sealed?type=booster_display). */
   initialKinds?: string[];
+  /** Accessories landing: types A–Z and our accessories instead of the standard banner. */
+  accessoriesHero?: boolean;
   /** Game landing page: the game's own hero instead of the standard banner. */
   heroGame?: TcgGame;
   /** Catalogue page: compact header + game row instead of a banner (owner, 22 Dec 2026). */
@@ -339,6 +342,8 @@ export function Listing({ config }: { config: ListingConfig }) {
     <div>
       {config.searchHeader ? (
         config.searchHeader
+      ) : config.accessoriesHero ? (
+        <AccessoriesHero products={q.status === "ok" ? all : null} />
       ) : config.heroGame ? (
         <GameHero game={config.heroGame} productCount={q.status === "ok" ? all.length : undefined} />
       ) : config.catalogHeader ? (
@@ -457,7 +462,9 @@ export function Listing({ config }: { config: ListingConfig }) {
                   <SinglesTable items={shown} groups={groupById} />
                 )) : (
                 <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
-                  {shown.map((p) => <li key={p.id} className="flex"><ProductTile product={p} className="w-full" /></li>)}
+                  {/* Single cards look like on the Single cards page (name, set, number, language, rarity, condition,
+                      "from" price, copies) – owner, 30 Dec 2026; sealed, slabs and accessories keep the product tile. */}
+                  {shown.map((p) => <li key={p.id} className="flex">{p.kind === "single" ? <SingleTile p={p} group={groupById.get(p.id)} /> : <ProductTile product={p} className="w-full" />}</li>)}
                 </ul>
                 )}
                 <Pagination page={page} pages={pages} onChange={(n) => { setPage(n); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
