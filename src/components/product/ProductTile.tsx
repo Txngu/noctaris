@@ -112,9 +112,6 @@ export function ProductTile({ product, className }: { product: Product; classNam
             )}
             {soldOut ? (
               <p className="text-[12px] font-semibold text-sale">{t("product.soldOut")}</p>
-            ) : product.status !== "preorder" && product.status !== "coming_soon" && product.stock < 10 ? (
-              // A range, not the exact number (owner, 30 Dec 2026) – the product page shows the exact stock.
-              <p className="text-[12px] font-semibold text-low dark:text-low">{t("product.fewerLeft", { n: product.stock < 3 ? 3 : product.stock < 5 ? 5 : 10 })}</p>
             ) : null}
           </div>
           <button

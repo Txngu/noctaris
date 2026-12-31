@@ -1,8 +1,9 @@
+import { BASE_FIELDS } from "./shop";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Game, Product, ShopSettings } from "./types";
 
-const CARD_FIELDS =
-  "id,slug,game,kind,name_de,name_fr,name_en,subtitle_de,subtitle_fr,subtitle_en,price_cents,compare_at_cents,stock,status,is_new,images,rating_avg,rating_count,sold_count";
+// Same fields as every other list (incl. card_image) – bestsellers now include single cards, which need the card picture.
+const CARD_FIELDS = BASE_FIELDS;
 
 /** Bestsellers = most units sold (paid orders), visible products only. Slabs are left out: each one is unique, so
  *  "bestseller" would be misleading (owner, 30 Dec 2026). Bulk singles under €1 are left out too. */

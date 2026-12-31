@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { foldSearch, ilikeOr } from "../shared/searchText.mjs";
 import type { Game, Product, ProductFull, Review, ShippingRate } from "./types";
 
-const BASE_FIELDS =
+export const BASE_FIELDS =
   "id,slug,game,kind,name_de,name_fr,name_en,subtitle_de,subtitle_fr,subtitle_en,price_cents,compare_at_cents,stock,status,is_new,images,rating_avg,rating_count,sold_count,set_name,product_language,release_date,created_at,card_id,card_number,rarity,condition,card_language,grader,grade,sku,set_code,variant,brand,grade_label,cert_number,card_image";
 /** Product columns for lists. The two picture columns come with shop13.sql; until it ran, the old list is used. */
 let pictureCols = true;

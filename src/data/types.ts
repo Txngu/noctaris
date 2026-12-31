@@ -8,10 +8,10 @@ export type ProductStatus = "active" | "preorder" | "coming_soon" | "draft";
 export const KINDS = [
   "booster_display", "elite_trainer_box", "booster_bundle", "booster_pack", "collection", "premium_collection",
   "special_collection", "tin", "mini_tin", "blister", "starter_deck", "theme_deck", "case", "single", "graded",
-  "sleeves", "toploader", "binder", "binder_pages", "deckbox", "playmat", "storage_box", "card_protection", "other",
+  "sleeves", "toploader", "binder", "binder_pages", "deckbox", "playmat", "storage_box", "card_protection", "graded_guard", "other",
 ] as const;
 export type Kind = (typeof KINDS)[number];
-export const ACCESSORY_KINDS: Kind[] = ["sleeves", "toploader", "binder", "deckbox", "playmat", "storage_box", "card_protection"];
+export const ACCESSORY_KINDS: Kind[] = ["sleeves", "toploader", "binder", "deckbox", "playmat", "storage_box", "card_protection", "graded_guard"];
 /** Everything that is neither a single card nor an accessory. */
 export const NOT_SEALED: string[] = ["single", "graded", ...ACCESSORY_KINDS];
 /** Noctaris' own condition scale, best first (see the condition guide). */

@@ -46,9 +46,6 @@ export function CardLanguage({ code, className }: { code: string | null | undefi
  * Copies in several languages: each language with its own flag and code, like before (owner, 30 Dec 2026:
  * the EU flag / "Asia" mark were removed again). More than 4 languages → "+n".
  */
-/** Lists show a range, never the exact stock (owner, 30 Dec 2026); the card page shows the exact number. */
-const stockRange = (n: number) => (n < 3 ? "< 3" : n < 5 ? "< 5" : n < 10 ? "< 10" : "10+");
-
 export function GroupLanguages({ langs }: { langs: string[] }) {
   if (langs.length <= 1) return <CardLanguage code={langs[0]} />;
   const shown = langs.slice(0, 4);
@@ -153,7 +150,6 @@ export function SinglesTable({ items, groups }: { items: Product[]; groups?: Map
             <th className={th}>{t("singles.language")}</th>
             <th className={th}>{t("singles.condition")}</th>
             <th className={cn(th, "hidden 2xl:table-cell")}>{t("singles.colVariant")}</th>
-            <th className={cn(th, "text-right")}>{t("singles.colQty")}</th>
             <th className={cn(th, "text-right")}>{t("list.price")}</th>
             <th className={cn(th, "w-[52px] pr-3")}><span className="sr-only">{t("product.addToCart")}</span></th>
           </tr>
@@ -188,7 +184,6 @@ export function SinglesTable({ items, groups }: { items: Product[]; groups?: Map
                 <td className="hidden whitespace-nowrap px-2 py-2 align-middle md:table-cell">{many ? <GroupLanguages langs={g!.langs} /> : <CardLanguage code={p.card_language} />}</td>
                 <td className="hidden whitespace-nowrap px-2 py-2 align-middle md:table-cell"><CardCondition p={p} /></td>
                 <td className="hidden px-2 py-2 align-middle text-muted 2xl:table-cell">{variantLabel(p.variant) ?? "—"}</td>
-                <td className="hidden px-2 py-2 text-right align-middle tabular-nums md:table-cell">{stockRange(g ? g.units : p.stock)}</td>
                 <td className="whitespace-nowrap px-2 py-2 text-right align-middle text-[14.5px] font-extrabold tabular-nums">
                   {many && <span className="block text-[11px] font-medium text-muted">{t("singles.from")}</span>}
                   {formatPrice(p.price_cents, lang)}

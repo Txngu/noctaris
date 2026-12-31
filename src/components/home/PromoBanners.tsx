@@ -1,6 +1,7 @@
 import { useI18n } from "../../lib/i18n";
 import { useQuery } from "../../data/useQuery";
 import { fetchWithPhotos } from "../../data/shop";
+import { ACCESSORY_KINDS } from "../../data/types";
 import { Link } from "../../lib/router";
 import { ButtonLink } from "../ui/Button";
 
@@ -22,7 +23,7 @@ function SlabPhotos() {
 
 /** Our accessory photos; until there are any, the simple deck-box shapes. */
 function AccessoryPhotos() {
-  const q = useQuery("home-acc-photos", (db) => fetchWithPhotos(db, ["sleeves", "toploader", "binder", "deckbox", "playmat", "storage_box", "card_protection"], 2));
+  const q = useQuery("home-acc-photos", (db) => fetchWithPhotos(db, ACCESSORY_KINDS, 2));
   const list = q.status === "ok" ? q.data : [];
   if (!list.length) return <DeckBoxes />;
   return (
