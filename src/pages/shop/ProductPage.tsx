@@ -6,6 +6,7 @@ import {
   LuHouse, LuChevronRight, LuChevronLeft, LuMaximize2, LuMinus, LuPlus, LuShoppingCart, LuHeart, LuShieldCheck,
   LuTruck, LuPackage, LuCheck, LuArrowLeft, LuArrowRight, LuX, LuBadgeCheck, LuStar,
 } from "react-icons/lu";
+import { languageName } from "../../data/cardLabels";
 import { useI18n, pick } from "../../lib/i18n";
 import { Link } from "../../lib/router";
 import { useStore } from "../../lib/store";
@@ -419,8 +420,9 @@ export function ProductPage({ slug }: { slug: string }) {
         <span className="text-ink" aria-current="page">{name}</span>
       </nav>
 
-      <section className={cn("container-x mt-4 grid gap-8 lg:gap-10", isCard ? "lg:grid-cols-[0.85fr_1.15fr]" : "lg:grid-cols-[1.25fr_1fr]")}>
-        <Gallery images={galleryImages} alt={name} portrait={isCard} hi={galleryHi} note={pictureNote} />
+      {/* items-start + sticky picture: a long copies table no longer stretches the picture box (owner, 31 Dec 2026) */}
+      <section className={cn("container-x mt-4 grid items-start gap-8 lg:gap-10", isCard ? "lg:grid-cols-[0.85fr_1.15fr]" : "lg:grid-cols-[1.25fr_1fr]")}>
+        <div className="lg:sticky lg:top-24"><Gallery images={galleryImages} alt={name} portrait={isCard} hi={galleryHi} note={pictureNote} /></div>
         {isCard ? (
           <SingleCardSide p={p} card={card} />
         ) : (
@@ -449,7 +451,11 @@ export function ProductPage({ slug }: { slug: string }) {
             ))}
           </div>
           <div className="pt-5 text-[14.5px] leading-relaxed" role="tabpanel">
-            {tab === "desc" && (desc ? <div className="max-w-none whitespace-pre-line text-ink/90">{desc}</div> : <p className="text-muted">{t("pdp.noDesc")}</p>)}
+            {/* No text from the Excel ("Beschreibung" column) yet: single cards show their facts from our own data instead
+                of "no description" – nothing invented (owner, 31 Dec 2026). */}
+            {tab === "desc" && (desc ? <div className="max-w-none whitespace-pre-line text-ink/90">{desc}</div> : isCard ? (
+              <p className="text-ink/90">{[name, [p.set_name, p.card_number && `#${p.card_number}`].filter(Boolean).join(" "), p.rarity, p.card_language ? languageName(p.card_language, lang) : null, p.condition ? (t(`condName.${p.condition}`) !== `condName.${p.condition}` ? t(`condName.${p.condition}`) : p.condition) : null].filter(Boolean).join(" · ")}</p>
+            ) : <p className="text-muted">{t("pdp.noDesc")}</p>)}
             {tab === "details" && (
               <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
                 {details.filter(([, v]) => v).map(([k, v]) => (

@@ -119,7 +119,6 @@ const fr: Dict = {
   },
   product: {
     onlyLeft: "Plus que {n}",
-    fewerLeft: "Moins de {n} restants",
     addToCart: "Ajouter au panier",
     added: "Dans le panier",
     wishAdd: "Ajouter aux favoris",
@@ -1051,7 +1050,7 @@ const fr: Dict = {
   },
   account: {
     tab_orders: "Commandes",
-    tab_things: "Enregistré",
+    tab_things: "Profil",
     tab_address: "Adresse",
     tab_settings: "Paramètres",
     emailTitle: "Adresse e-mail",
@@ -1206,6 +1205,7 @@ const fr: Dict = {
     playmat: "Tapis de jeu",
     storage_box: "Rangement",
     card_protection: "Protection des cartes",
+    graded_guard: "Protections pour cartes gradées",
     booster_display: "Displays de boosters",
     elite_trainer_box: "Coffrets Dresseur d’élite",
     booster_bundle: "Bundles de boosters",
@@ -1227,6 +1227,7 @@ const fr: Dict = {
     binder_pages: "Feuilles de classeur",
     storage_box: "Boîte de rangement",
     card_protection: "Protection de cartes",
+    graded_guard: "Protection pour carte gradée",
     booster_display: "Display de boosters",
     elite_trainer_box: "Coffret Dresseur d'élite",
     booster_bundle: "Bundle de boosters",

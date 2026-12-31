@@ -122,7 +122,6 @@ const de = {
   },
   product: {
     onlyLeft: "Nur noch {n}",
-    fewerLeft: "Weniger als {n} übrig",
     addToCart: "In den Warenkorb",
     added: "Im Warenkorb",
     wishAdd: "Zur Wunschliste hinzufügen",
@@ -1054,7 +1053,7 @@ const de = {
   },
   account: {
     tab_orders: "Bestellungen",
-    tab_things: "Gespeichert",
+    tab_things: "Profil",
     tab_address: "Adresse",
     tab_settings: "Einstellungen",
     emailTitle: "E-Mail-Adresse",
@@ -1209,6 +1208,7 @@ const de = {
     playmat: "Playmats",
     storage_box: "Aufbewahrung",
     card_protection: "Kartenschutz",
+    graded_guard: "Graded Guards",
     booster_display: "Booster Displays",
     elite_trainer_box: "Top-Trainer-Boxen",
     booster_bundle: "Booster Bundles",
@@ -1230,6 +1230,7 @@ const de = {
     binder_pages: "Binder-Seiten",
     storage_box: "Aufbewahrungsbox",
     card_protection: "Kartenschutz",
+    graded_guard: "Graded Guard",
     booster_display: "Booster Display",
     elite_trainer_box: "Top-Trainer-Box",
     booster_bundle: "Booster Bundle",

@@ -8,7 +8,7 @@ type T = (key: string, vars?: Record<string, string | number>) => string;
 /** Accessory category pages: /zubehoer/<slug>. */
 export const KIND_SLUG: Record<string, string> = {
   sleeves: "sleeves", toploader: "toploader", binder: "binder", deckboxes: "deckbox",
-  playmats: "playmat", storage: "storage_box", "card-protection": "card_protection",
+  playmats: "playmat", storage: "storage_box", "card-protection": "card_protection", "graded-guards": "graded_guard",
 };
 
 /** Which listing (if any) a path shows. One place defines every category page. */

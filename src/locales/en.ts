@@ -119,7 +119,6 @@ const en: Dict = {
   },
   product: {
     onlyLeft: "Only {n} left",
-    fewerLeft: "Fewer than {n} left",
     addToCart: "Add to cart",
     added: "In cart",
     wishAdd: "Add to wishlist",
@@ -1051,7 +1050,7 @@ const en: Dict = {
   },
   account: {
     tab_orders: "Orders",
-    tab_things: "Saved",
+    tab_things: "Profile",
     tab_address: "Address",
     tab_settings: "Settings",
     emailTitle: "E-mail address",
@@ -1206,6 +1205,7 @@ const en: Dict = {
     playmat: "Playmats",
     storage_box: "Storage",
     card_protection: "Card Protection",
+    graded_guard: "Graded Guards",
     booster_display: "Booster Displays",
     elite_trainer_box: "Elite Trainer Boxes",
     booster_bundle: "Booster Bundles",
@@ -1227,6 +1227,7 @@ const en: Dict = {
     binder_pages: "Binder pages",
     storage_box: "Storage box",
     card_protection: "Card protection",
+    graded_guard: "Graded guard",
     booster_display: "Booster display",
     elite_trainer_box: "Elite Trainer Box",
     booster_bundle: "Booster bundle",
