@@ -26,10 +26,10 @@ function SearchBox({ className, autoFocus }: { className?: string; autoFocus?: b
     let alive = true;
     setLoading(true);
     const id = window.setTimeout(() => {
-      fetchSuggestions(supabase!, term).then((r) => { if (alive) { setRes({ term, ...r }); setActive(-1); } }).catch(() => undefined).finally(() => alive && setLoading(false));
+      fetchSuggestions(supabase!, term, lang).then((r) => { if (alive) { setRes({ term, ...r }); setActive(-1); } }).catch(() => undefined).finally(() => alive && setLoading(false));
     }, 180);
     return () => { alive = false; window.clearTimeout(id); };
-  }, [q]);
+  }, [q, lang]);
   useEffect(() => {
     const close = (e: MouseEvent) => { if (!boxRef.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener("mousedown", close);
@@ -74,11 +74,15 @@ function SearchBox({ className, autoFocus }: { className?: string; autoFocus?: b
       </label>
       {show && res && (
         <div role="listbox" className="absolute inset-x-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-[12px] border border-line bg-surface shadow-pop">
-          {res.meant && <p className="border-b border-line px-4 py-2 text-[12.5px] text-muted">{t("search.meant")} <b className="text-ink">{res.meant}</b></p>}
+          {res.meant && (
+            <button type="button" onClick={() => setQ(res.meant!)} className="block w-full border-b border-line px-4 py-2 text-left text-[12.5px] text-muted hover:bg-sunken">
+              {t("search.meant")} <b className="text-link">{res.meant}</b>?
+            </button>
+          )}
           {res.items.length === 0 ? (
             <p className="px-4 py-3 text-[13.5px] text-muted">{t("search.noneYet", { q: res.term })}</p>
           ) : (
-            <ul className="max-h-[60vh] overflow-auto py-1">
+            <ul className="max-h-[60vh] overflow-auto py-1" onMouseLeave={() => setActive(-1)}>
               {res.items.map((p, i) => {
                 const img = productImage(p);
                 return (
@@ -102,7 +106,8 @@ function SearchBox({ className, autoFocus }: { className?: string; autoFocus?: b
               })}
             </ul>
           )}
-          <button type="submit" className="block w-full border-t border-line px-4 py-2.5 text-left text-[13px] font-semibold text-link hover:bg-sunken">
+          {/* Always the full results page – never the item the mouse passed last (bug: it opened the last card). */}
+          <button type="button" onMouseEnter={() => setActive(-1)} onClick={() => go(`/search?q=${encodeURIComponent(q.trim())}`)} className="block w-full border-t border-line px-4 py-2.5 text-left text-[13px] font-semibold text-link hover:bg-sunken">
             {t("search.all", { q: res.term })} ↵
           </button>
         </div>

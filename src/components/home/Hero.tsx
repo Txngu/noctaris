@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/cn";
-import { ART } from "../../data/art";
+import { useQuery } from "../../data/useQuery";
+import { fetchTopPerGame } from "../../data/shop";
+import { productImage } from "../../data/types";
+import { pick } from "../../lib/i18n";
 import { ButtonLink } from "../ui/Button";
 import { CardImage } from "../ui/CardImage";
 import { LogoMark } from "../layout/Logo";
@@ -14,10 +17,12 @@ type Slide = { key: string; to: string; cards: Card[] };
 
 // Text comes from i18n (hero.*, hero.s2*, hero.s3*). Slide 1 shows the featured cards (Admin → Featured cards,
 // empty slots automatic) – never placeholder art; slides 2 and 3 keep their fixed placeholder artwork.
+// Slide 2 (Single cards): our own single cards – one Pokémon, one Yu-Gi-Oh, one Riftbound (owner, 30 Dec 2026).
+// Slide 3 (Community): no cards – the backdrop only, until the owner decides what goes there.
 const SLIDES: Slide[] = [
   { key: "", to: "/sealed", cards: [] },
-  { key: "s2", to: "/singles", cards: [ART.blackLotus, ART.charizard, ART.theOneRing] },
-  { key: "s3", to: "/events", cards: [ART.pikachu, ART.blackLotus, ART.mew] },
+  { key: "s2", to: "/singles", cards: [] },
+  { key: "s3", to: "/events", cards: [] },
 ];
 
 /** The hero's placeholder scene: a soft dusk backdrop and a fan of three cards. */
@@ -74,7 +79,14 @@ export function Hero() {
   const { t } = useI18n();
   // Slide 1: featured cards (admin slots first, empty slots automatic). Until they are known: neutral shapes.
   const hero = useHeroCards();
+  const { lang } = useI18n();
+  const singlesQ = useQuery("home-singles-slide", (db) => fetchTopPerGame(db, "single", ["pokemon", "yugioh", "riftbound", "onepiece", "magic"], 3));
   const cardsOf = (n: number): Card[] | null => {
+    if (n === 1) {
+      if (singlesQ.status === "loading") return null;
+      const c = (singlesQ.status === "ok" ? singlesQ.data : []).map((p) => ({ src: productImage(p) ?? "", alt: pick(p, "name", lang), to: `/product/${p.slug}` })).filter((x) => x.src);
+      return c.length >= 3 ? [c[1], c[0], c[2]] : c;
+    }
     if (n !== 0) return SLIDES[n].cards;
     if (hero.status !== "ok") return hero.status === "loading" ? null : [];
     // first pick = the big card in the middle

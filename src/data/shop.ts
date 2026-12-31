@@ -1,4 +1,4 @@
-import { loadPokedex, makeMatcher, serverTerms } from "./pokedex";
+import { type DexEntry, loadPokedex, makeMatcher, serverTerms } from "./pokedex";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { foldSearch, ilikeOr } from "../shared/searchText.mjs";
 import type { Game, Product, ProductFull, Review, ShippingRate } from "./types";
@@ -157,7 +157,7 @@ export type Suggestion = { slug: string; name_de: string; name_en: string | null
  * Pokémon names in every language and small typos ("Victni" → Victini, "Glurak" → Charizard) via the Pokédex.
  * `meant` = the corrected name when the typed text itself is not a name.
  */
-export async function fetchSuggestions(db: SupabaseClient, term: string): Promise<{ items: Suggestion[]; meant: string | null }> {
+export async function fetchSuggestions(db: SupabaseClient, term: string, siteLang: string = "en"): Promise<{ items: Suggestion[]; meant: string | null }> {
   const raw = term.replace(/[%,()*]/g, " ").trim();
   if (raw.length < 2) return { items: [], meant: null };
   const dex = await loadPokedex().catch(() => null);
@@ -174,8 +174,62 @@ export async function fetchSuggestions(db: SupabaseClient, term: string): Promis
   const items = ((data ?? []) as Suggestion[])
     .sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0) || starts(a) - starts(b) || b.price_cents - a.price_cents)
     .slice(0, 8);
-  const meant = aliasTerms.find((a) => !a.toLowerCase().includes(low)) ?? null;
+  // "Did you mean" (owner, 31 Dec 2026), always in the website's language:
+  //  1. a name typed in another language → that Pokémon's name in the site language ("Charizard" on the German site → "Glurak");
+  //  2. a typo → the closest name ("MMew" → "Mew", "Pikachuu" → "Pikachu"), also given in the site language.
+  // Typing the site-language name itself never shows a suggestion.
+  const col = (["en", "de", "fr"].includes(siteLang) ? siteLang : "en") as "en" | "de" | "fr";
+  const own = (e: DexEntry) => e[col] ?? e.en;
+  let meant: string | null = null;
+  if (dex && fq.length >= 3) {
+    const exact = dex.find((e) => [e.en, e.de, e.fr, e.it, e.es, e.ja_roma].some((n) => n && foldSearch(n) === fq));
+    if (exact) {
+      if (foldSearch(own(exact)) !== fq) meant = own(exact);
+    } else {
+      const hasDirect = items.some((p) => [p.name_de, p.name_en, p.name_fr].some((n) => foldSearch(n).includes(fq)));
+      if (!hasDirect) {
+        const byName = new Map<string, DexEntry>();
+        for (const e of dex) for (const n of [e[col], e.en, e.de, e.fr]) if (n && !byName.has(n)) byName.set(n, e);
+        const hit = closestName(fq, [...byName.keys()]);
+        if (hit) meant = own(byName.get(hit)!);
+      }
+    }
+    if (meant && !items.length) {
+      const again = await fetchSuggestions(db, meant, siteLang);
+      return { items: again.items, meant };
+    }
+  }
+  void low;
   return { items, meant };
+}
+
+/** Closest name for a typo: a name the term contains ("mmew" → "Mew"), else edit distance ≤ 2 (≤ 1 for short words). */
+export function closestName(term: string, names: string[]): string | null {
+  const t = foldSearch(term);
+  let best: string | null = null, bestScore = Infinity;
+  for (const n of names) {
+    const f = foldSearch(n);
+    if (!f || Math.abs(f.length - t.length) > 2) continue;
+    const d = f.length >= 3 && t.includes(f) ? t.length - f.length : editDistance(t, f, 2);
+    const max = f.length <= 4 ? 1 : 2;
+    if (d <= max && (d < bestScore || (d === bestScore && best && n.length < best.length))) { best = n; bestScore = d; }
+  }
+  return best;
+}
+function editDistance(a: string, b: string, cap: number): number {
+  if (Math.abs(a.length - b.length) > cap) return cap + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      rowMin = Math.min(rowMin, cur[j]);
+    }
+    if (rowMin > cap) return cap + 1;
+    prev = cur;
+  }
+  return prev[b.length];
 }
 
 export async function fetchProductsByIds(db: SupabaseClient, ids: string[]): Promise<Product[]> {
@@ -243,24 +297,26 @@ export async function fetchOffersById(db: SupabaseClient, ids: string[]): Promis
 }
 
 /** What Noctaris has in stock for each card: cheapest sellable copy and total units. Inventory only – never market data. */
-export type CardStock = { minCents: number; units: number; finishes: string[] };
+/** offers: every copy in stock (language, condition, our price) – for the set page filters. */
+export type CardStock = { minCents: number; units: number; finishes: string[]; offers: { lang: string | null; cond: string | null; cents: number }[] };
 export async function fetchStockForCards(db: SupabaseClient, cardIds: number[]): Promise<Map<number, CardStock>> {
   const out = new Map<number, CardStock>();
   for (let i = 0; i < cardIds.length; i += 300) {
     const { data, error } = await db
       .from("product_cards")
-      .select("card_id,price_cents,stock,status,variant")
+      .select("card_id,price_cents,stock,status,variant,card_language,condition")
       .in("card_id", cardIds.slice(i, i + 300))
       .in("status", ["active", "preorder"])
       .gt("stock", 0);
     if (error) throw error;
-    for (const p of (data ?? []) as { card_id: number; price_cents: number; stock: number; variant: string | null }[]) {
+    for (const p of (data ?? []) as { card_id: number; price_cents: number; stock: number; variant: string | null; card_language: string | null; condition: string | null }[]) {
       if (p.stock <= 0) continue; // sold-out copies never count for the "from" price
       const cur = out.get(p.card_id);
       out.set(p.card_id, {
         minCents: cur ? Math.min(cur.minCents, p.price_cents) : p.price_cents,
         units: (cur?.units ?? 0) + p.stock,
         finishes: [...new Set([...(cur?.finishes ?? []), ...(p.variant ? [p.variant] : [])])],
+        offers: [...(cur?.offers ?? []), { lang: p.card_language?.toLowerCase() ?? null, cond: p.condition, cents: p.price_cents }],
       });
     }
   }
@@ -289,6 +345,60 @@ export async function fetchStockedSets(db: SupabaseClient, game: string): Promis
     const { data, error } = await db.from("tcg_cards").select("set_id").in("id", ids.slice(i, i + 300));
     if (error) throw error;
     for (const r of data as { set_id: number }[]) out.set(r.set_id, (out.get(r.set_id) ?? 0) + 1);
+  }
+  return out;
+}
+
+// ─── Home page showcases (owner, 30 Dec 2026): only our own products, never placeholder or random cards ──────────
+
+/** The most expensive item in stock with a picture, per game, in the order given (one per game). */
+export async function fetchTopPerGame(db: SupabaseClient, kind: "single" | "graded", games: Game[], n = 3): Promise<Product[]> {
+  const out: Product[] = [];
+  for (const game of games) {
+    if (out.length >= n) break;
+    const { data, error } = await withPictureFallback<Product[]>((f) =>
+      db.from("product_cards").select(f).eq("game", game).eq("kind", kind).eq("status", "active").gt("stock", 0).order("price_cents", { ascending: false }).limit(8));
+    if (error) throw error;
+    const hit = (data ?? []).find((p) => p.images?.length || p.card_image);
+    if (hit) out.push(hit);
+  }
+  return out;
+}
+
+/** Graded slabs or accessories with our own photo (most expensive first). */
+export async function fetchWithPhotos(db: SupabaseClient, kinds: string[], n = 2): Promise<Product[]> {
+  const { data, error } = await withPictureFallback<Product[]>((f) =>
+    db.from("product_cards").select(f).in("kind", kinds).eq("status", "active").gt("stock", 0).neq("images", "{}").order("price_cents", { ascending: false }).limit(n));
+  if (error) throw error;
+  return data ?? [];
+}
+
+/**
+ * "New releases": per game, our most expensive single card in stock from the NEWEST set we have cards of
+ * (e.g. Mega Lucario from the newest Pokémon set), one card per game, 3 games.
+ */
+export async function fetchNewestSetCards(db: SupabaseClient, games: Game[] = ["pokemon", "onepiece", "yugioh", "riftbound", "magic"], n = 3): Promise<Product[]> {
+  const out: Product[] = [];
+  for (const game of games) {
+    if (out.length >= n) break;
+    const { data, error } = await withPictureFallback<Product[]>((f) =>
+      db.from("product_cards").select(f).eq("game", game).eq("kind", "single").eq("status", "active").gt("stock", 0).gte("price_cents", 100).not("card_id", "is", null).limit(1000));
+    if (error) throw error;
+    const list = (data ?? []).filter((p) => p.card_image || p.images?.length);
+    if (!list.length) continue;
+    const ids = [...new Set(list.map((p) => p.card_id!))].slice(0, 900);
+    const { data: cards } = await db.from("tcg_cards").select("id,set_id").in("id", ids);
+    const setOf = new Map(((cards ?? []) as { id: number; set_id: number }[]).map((c) => [c.id, c.set_id]));
+    const setIds = [...new Set(setOf.values())];
+    const { data: sets } = await db.from("tcg_sets").select("id,release_date,code").in("id", setIds);
+    const all = (sets ?? []) as { id: number; release_date: string | null; code: string | null }[];
+    const dated = all.filter((x) => x.release_date).sort((a, b) => b.release_date!.localeCompare(a.release_date!));
+    // One Piece sets have no dates in the card database: the main set with the highest number (OP-14 > OP-13).
+    const numbered = all.map((x) => ({ x, m: /^OP-?(\d+)$/i.exec(x.code ?? "") })).filter((y) => y.m).sort((a, b) => Number(b.m![1]) - Number(a.m![1]));
+    const newest = dated[0] ?? numbered[0]?.x;
+    const pool = newest ? list.filter((p) => setOf.get(p.card_id!) === newest.id) : list;
+    const best = [...pool].sort((a, b) => b.price_cents - a.price_cents)[0];
+    if (best) out.push(best);
   }
   return out;
 }

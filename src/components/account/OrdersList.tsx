@@ -68,7 +68,7 @@ export function OrdersList() {
       </div>
     );
   }
-  return <div className="space-y-4">{orders.map((o, i) => <OrderCard key={o.id} o={o} pics={pics} settings={settings} open={i === 0} />)}</div>;
+  return <div className="space-y-4">{orders.map((o) => <OrderCard key={o.id} o={o} pics={pics} settings={settings} open={false} />)}</div>;
 }
 
 const STEPS = ["ordered", "packing", "shipped"] as const;

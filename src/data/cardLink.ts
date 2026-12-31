@@ -362,6 +362,10 @@ export async function diagnose(p: LinkProduct, ctx: LinkContext): Promise<Diagno
     }
     return { ...base, state: "linked", linked: c, summary: c ? `Linked to ${cardEnglishName(c)} #${c.number}.` : "Linked card no longer exists.", reasons: [], fix: c ? "" : "Unlink and link the correct card." };
   }
+  // One Piece DON!! cards are in none of the free card databases (checked 30 Dec 2026: 0 in EB03 and every other
+  // set) – so no link is possible. Not an error in the Excel: the product needs its own photo instead.
+  if (p.game === "onepiece" && /^\s*don\s*!!\s*$/i.test(p.name_en ?? p.name_de ?? ""))
+    return { ...base, state: "nocatalogue", summary: "DON!! cards are not in the card database (no free source has them), so they can't be linked.", reasons: ["The One Piece card database has no DON!! cards."], fix: "Nothing to fix – upload your own photo of this DON!! card (Admin → Bulk photos or the product)." };
   if (!CATALOGUE_GAMES.includes(p.game))
     return { ...base, state: "nocatalogue", summary: `There is no card database for ${p.game} yet, so this product cannot be linked.`, reasons: ["No data source for this game is connected."], fix: "Nothing to fix on the product – it stays unlinked until a card database for this game exists." };
   const hasCode = codeVariants(p.set_code, p.card_language).length > 0;

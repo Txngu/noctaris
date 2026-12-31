@@ -4,33 +4,20 @@ import type { Game, Product, ShopSettings } from "./types";
 const CARD_FIELDS =
   "id,slug,game,kind,name_de,name_fr,name_en,subtitle_de,subtitle_fr,subtitle_en,price_cents,compare_at_cents,stock,status,is_new,images,rating_avg,rating_count,sold_count";
 
-/** Bestsellers = most units sold (paid orders), visible products only. */
+/** Bestsellers = most units sold (paid orders), visible products only. Slabs are left out: each one is unique, so
+ *  "bestseller" would be misleading (owner, 30 Dec 2026). Bulk singles under €1 are left out too. */
 export async function fetchBestsellers(db: SupabaseClient, game: Game | "all", limit = 12): Promise<Product[]> {
   let q = db
     .from("product_cards")
     .select(CARD_FIELDS)
     .in("status", ["active", "preorder"])
-    .neq("kind", "single")
+    .neq("kind", "graded")
+    .or("kind.neq.single,price_cents.gte.100")
     .order("sold_count", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(limit);
   if (game !== "all") q = q.eq("game", game);
   const { data, error } = await q;
-  if (error) throw error;
-  return data as Product[];
-}
-
-/** Newest sealed products marked "new" that have a photo (for the releases banner). */
-export async function fetchNewReleases(db: SupabaseClient, limit = 3): Promise<Product[]> {
-  const { data, error } = await db
-    .from("product_cards")
-    .select(CARD_FIELDS)
-    .eq("is_new", true)
-    .in("status", ["active", "preorder"])
-    .neq("kind", "single")
-    .neq("images", "{}")
-    .order("created_at", { ascending: false })
-    .limit(limit);
   if (error) throw error;
   return data as Product[];
 }

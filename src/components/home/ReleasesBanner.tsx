@@ -1,45 +1,29 @@
 import { productImage } from "../../data/types";
 import { useI18n, pick } from "../../lib/i18n";
 import { useQuery } from "../../data/useQuery";
-import { fetchNewReleases } from "../../data/queries";
-import { ART } from "../../data/art";
+import { fetchNewestSetCards } from "../../data/shop";
+import { Link } from "../../lib/router";
 import { ButtonLink } from "../ui/Button";
 import { CardImage } from "../ui/CardImage";
 import { LogoMark } from "../layout/Logo";
-import { cn } from "../../lib/cn";
 
-/** Right side: the 3 newest products (real data). Until there are any, a card fan. */
+/**
+ * Right side (owner, 30 Dec 2026): 3 real cards we have, each from the NEWEST set of its game
+ * (Pokémon, One Piece, then Yu-Gi-Oh / Riftbound / Magic). Nothing in stock yet → nothing drawn (no random art).
+ */
 function Showcase() {
   const { lang } = useI18n();
-  const q = useQuery("new-releases", (db) => fetchNewReleases(db, 3));
-  const products = q.status === "ok" ? q.data : [];
-
-  if (products.length > 0) {
-    return (
-      <div className="flex h-full items-end justify-end gap-2 lg:gap-4">
-        {products.map((p, i) => (
-          <CardImage
-            key={p.id}
-            src={productImage(p)}
-            alt={pick(p, "name", lang)}
-            className={cn("aspect-square w-1/3 max-w-[230px] bg-transparent drop-shadow-[0_18px_22px_rgb(42_15_46/0.25)]", i === 1 && "-mb-2")}
-          />
-        ))}
-      </div>
-    );
-  }
-
-  const cards = [ART.mew, ART.charizard, ART.theOneRing];
+  const q = useQuery("home-newest-cards", (db) => fetchNewestSetCards(db));
+  const cards = q.status === "ok" ? q.data : [];
+  if (!cards.length) return null;
   return (
-    <div className="relative h-full" aria-hidden="true">
-      {cards.map((c, i) => (
-        <span
-          key={i}
-          className="absolute bottom-[-12%] aspect-[63/88] h-[112%] rounded-[4.5%/3.2%] shadow-[0_24px_40px_-10px_rgb(42_15_46/0.4)]"
-          style={{ right: `${8 + i * 22}%`, transform: `rotate(${[10, -2, -12][i]}deg)`, zIndex: i === 1 ? 2 : 1 }}
-        >
-          <CardImage src={c.src} alt="" className="size-full rounded-[inherit] bg-transparent" fit="cover" />
-        </span>
+    <div className="relative h-full">
+      {cards.map((p, i) => (
+        <Link key={p.id} to={`/product/${p.slug}`} aria-label={pick(p, "name", lang)}
+          className="absolute bottom-[-12%] aspect-[63/88] h-[112%] rounded-[4.5%/3.2%] shadow-[0_24px_40px_-10px_rgb(42_15_46/0.4)] transition hover:-translate-y-1"
+          style={{ right: `${8 + i * 22}%`, transform: `rotate(${[10, -2, -12][i]}deg)`, zIndex: i === 1 ? 2 : 1 }}>
+          <CardImage src={productImage(p)} alt="" className="size-full rounded-[inherit] bg-transparent" fit="cover" />
+        </Link>
       ))}
     </div>
   );

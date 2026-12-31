@@ -1,22 +1,37 @@
-import type { CSSProperties } from "react";
 import { useI18n } from "../../lib/i18n";
-import { ART } from "../../data/art";
+import { useQuery } from "../../data/useQuery";
+import { fetchWithPhotos } from "../../data/shop";
+import { Link } from "../../lib/router";
 import { ButtonLink } from "../ui/Button";
-import { CardImage } from "../ui/CardImage";
 
-/** A graded-card slab drawn in CSS around a real card image (placeholder art). */
-function Slab({ src, label, grade, className, style }: { src: string; label: string; grade: string; className?: string; style?: CSSProperties }) {
+/** Our own slab photos (graded products with a picture), most expensive first – no drawn placeholder slabs. */
+function SlabPhotos() {
+  const q = useQuery("home-slab-photos", (db) => fetchWithPhotos(db, ["graded"], 2));
+  const list = q.status === "ok" ? q.data : [];
   return (
-    <div
-      className={`absolute w-[150px] rounded-[10px] border border-white/70 bg-gradient-to-b from-white/90 to-white/60 p-2 shadow-[0_24px_40px_-12px_rgb(30_20_80/0.45)] backdrop-blur-sm dark:border-white/20 dark:from-white/20 dark:to-white/5 lg:w-[170px] ${className ?? ""}`}
-      style={style}
-      aria-hidden="true"
-    >
-      <div className="mb-2 flex items-center justify-between rounded-[5px] bg-white px-2 py-1.5 text-[8.5px] font-bold text-night ring-1 ring-[#d9534f]/50">
-        <span className="truncate">{label}</span>
-        <span className="text-[13px] font-extrabold text-[#c62f2a]">{grade}</span>
-      </div>
-      <CardImage src={src} alt="" fit="cover" className="aspect-[63/88] rounded-[4px] bg-transparent" />
+    <div className="absolute inset-y-0 right-0 hidden w-[48%] sm:block">
+      {list.map((p, i) => (
+        <Link key={p.id} to={`/product/${p.slug}`} tabIndex={-1} aria-hidden="true"
+          className={`absolute top-[12%] h-[76%] w-[38%] overflow-hidden rounded-[10px] bg-white/90 p-1.5 shadow-[0_24px_40px_-12px_rgb(30_20_80/0.45)] ${i === 0 ? "right-[42%] -rotate-[7deg]" : "right-[6%] rotate-[6deg]"}`}>
+          <img src={p.images![0]} alt="" loading="lazy" className="size-full rounded-[6px] object-contain" />
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+/** Our accessory photos; until there are any, the simple deck-box shapes. */
+function AccessoryPhotos() {
+  const q = useQuery("home-acc-photos", (db) => fetchWithPhotos(db, ["sleeves", "toploader", "binder", "deckbox", "playmat", "storage_box", "card_protection"], 2));
+  const list = q.status === "ok" ? q.data : [];
+  if (!list.length) return <DeckBoxes />;
+  return (
+    <div aria-hidden="true" className="absolute inset-y-0 right-0 w-[48%]">
+      {list.map((p, i) => (
+        <span key={p.id} className={`absolute top-[14%] grid h-[72%] w-[40%] place-items-center overflow-hidden rounded-[12px] bg-white p-2 shadow-[0_24px_40px_-14px_rgb(0_0_0/0.4)] ${i === 0 ? "right-[40%] -rotate-[5deg]" : "right-[6%] rotate-[5deg]"}`}>
+          <img src={p.images![0]} alt="" loading="lazy" className="size-full object-contain" />
+        </span>
+      ))}
     </div>
   );
 }
@@ -46,17 +61,14 @@ export function PromoBanners() {
     <section className="container-x grid gap-4 lg:grid-cols-2 lg:gap-5">
       <article className="relative isolate min-h-[250px] overflow-hidden rounded-banner border border-line surface-night shadow-tile">
         <div className="relative z-10 sm:max-w-[52%] p-7 md:p-9">
-          <p className="kicker text-legendary">{t("promo.gradedKicker")}</p>
+          <p className="kicker text-white/80">{t("promo.gradedKicker")}</p>
           <h2 className="mt-2 text-[24px] font-extrabold leading-tight tracking-tight text-white md:text-[27px]">{t("promo.gradedTitle")}</h2>
           <p className="mt-2 text-[14px] text-night-ink/80">{t("promo.gradedText")}</p>
           <ButtonLink to="/graded" variant="light" className="mt-6">
             {t("promo.gradedCta")}
           </ButtonLink>
         </div>
-        <div className="absolute inset-y-0 right-0 hidden w-[48%] sm:block">
-          <Slab src={ART.charizard.src} label="CHARIZARD EX · 151" grade="10" className="right-[38%] top-[16%] -rotate-[8deg]" />
-          <Slab src={ART.pikachu.src} label="PIKACHU · 151" grade="10" className="right-[6%] top-[10%] rotate-[6deg]" />
-        </div>
+        <SlabPhotos />
       </article>
 
       <article className="relative isolate min-h-[250px] overflow-hidden rounded-banner border border-line surface-soft shadow-tile">
@@ -69,7 +81,7 @@ export function PromoBanners() {
           </ButtonLink>
         </div>
         <div className="hidden sm:block">
-          <DeckBoxes />
+          <AccessoryPhotos />
         </div>
       </article>
     </section>
