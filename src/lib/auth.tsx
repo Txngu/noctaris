@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { AuthError, EmailOtpType, User } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { captchaToken } from "./captcha";
 
 /**
  * Accounts (Supabase Auth, e-mail + password, e-mail confirmation required).
@@ -28,6 +29,7 @@ export type AuthCode =
   | "linkExpired"
   | "linkOtherBrowser"
   | "network"
+  | "captcha"
   | "unknown";
 
 export type AuthResult = { ok: true; session?: boolean } | { ok: false; code: AuthCode; message?: string };
@@ -55,6 +57,12 @@ type Auth = {
 
 const AuthCtx = createContext<Auth | null>(null);
 
+/** Fresh CAPTCHA token (src/lib/captcha.ts). null = the check failed; undefined = CAPTCHA not set up. */
+async function captcha(): Promise<string | undefined | null> {
+  try { return await captchaToken(document.documentElement.lang); } catch { return null; }
+}
+const CAPTCHA_FAIL: AuthResult = { ok: false, code: "captcha" };
+
 /** Base address of the site without query or hash, e.g. https://txngu.github.io/noctaris/ */
 const base = () => `${window.location.origin}${window.location.pathname}`;
 
@@ -68,6 +76,7 @@ function mapError(e: AuthError | null | undefined): AuthResult {
     return { ok: false, code: "rateLimit" };
   if (code === "weak_password" || /password should|weak/i.test(msg)) return { ok: false, code: "weak", message: msg };
   if (code === "same_password" || /different from the old/i.test(msg)) return { ok: false, code: "samePassword" };
+  if (/captcha/i.test(code + msg)) return { ok: false, code: "captcha" };
   if (/otp_expired|expired|invalid.*(token|link)/i.test(code + msg)) return { ok: false, code: "linkExpired" };
   if (/code verifier|code_verifier|flow_state/i.test(code + msg)) return { ok: false, code: "linkOtherBrowser" };
   if (/fetch|network/i.test(msg)) return { ok: false, code: "network" };
@@ -165,15 +174,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearNotice: () => setNotice(null),
     signIn: async (email, password) => {
       if (!supabase) return { ok: false, code: "offline" };
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const captchaToken = await captcha();
+      if (captchaToken === null) return CAPTCHA_FAIL;
+      const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken } });
       return mapError(error);
     },
     signUp: async (email, password, profile) => {
       if (!supabase) return { ok: false, code: "offline" };
+      const captchaToken = await captcha();
+      if (captchaToken === null) return CAPTCHA_FAIL;
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: `${base()}?auth=signup`, data: profile },
+        options: { emailRedirectTo: `${base()}?auth=signup`, data: profile, captchaToken },
       });
       if (error) return mapError(error);
       // With confirmation switched off Supabase signs in right away; otherwise there is no session yet.
@@ -181,16 +194,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     resendConfirmation: async (email) => {
       if (!supabase) return { ok: false, code: "offline" };
-      const { error } = await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${base()}?auth=signup` } });
+      const captchaToken = await captcha();
+      if (captchaToken === null) return CAPTCHA_FAIL;
+      const { error } = await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${base()}?auth=signup`, captchaToken } });
       const r = mapError(error);
       // Do not reveal whether the address exists – only rate limits / network problems are shown.
-      return r.ok || (r.code !== "rateLimit" && r.code !== "network") ? { ok: true } : r;
+      return r.ok || (r.code !== "rateLimit" && r.code !== "network" && r.code !== "captcha") ? { ok: true } : r;
     },
     requestReset: async (email) => {
       if (!supabase) return { ok: false, code: "offline" };
-      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${base()}?auth=recovery` });
+      const captchaToken = await captcha();
+      if (captchaToken === null) return CAPTCHA_FAIL;
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${base()}?auth=recovery`, captchaToken });
       const r = mapError(error);
-      return r.ok || (r.code !== "rateLimit" && r.code !== "network") ? { ok: true } : r;
+      return r.ok || (r.code !== "rateLimit" && r.code !== "network" && r.code !== "captcha") ? { ok: true } : r;
     },
     setNewPassword: async (password) => {
       if (!supabase) return { ok: false, code: "offline" };
