@@ -76,6 +76,7 @@ const BinderView = lz(() => import("./pages/binder/BinderView"), "BinderView");
 const BinderPrint = lz(() => import("./pages/binder/BinderPrint"), "BinderPrint");
 const SharedBinder = lz(() => import("./pages/binder/SharedBinder"), "SharedBinder");
 const Events = lz(() => import("./pages/community/Events"), "Events");
+const SellTrade = lz(() => import("./pages/shop/SellTrade"), "SellTrade");
 const EventPage = lz(() => import("./pages/community/Events"), "EventPage");
 
 
@@ -96,6 +97,7 @@ function Page() {
   if (path === "/singles") return <Singles />;
   if (path === "/search") return <SearchPage />;
   if (path === "/events") return <Events />;
+  if (path === "/sell-trade") return <SellTrade />;
   if (path === "/conventions") return <Conventions />;
   if (path === "/order/success") return <OrderResult ok orderNo={query.get("order")} />;
   if (path === "/order/cancelled") return <OrderResult ok={false} />;

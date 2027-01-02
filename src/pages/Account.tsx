@@ -1,17 +1,20 @@
 import { NotifyToggle } from "../components/NotifyToggle";
 import { isNetworkError } from "../lib/net";
 import { useEffect, useState, type FormEvent } from "react";
-import { LuBookOpen, LuLibrary, LuLogOut, LuLoaderCircle, LuShieldAlert, LuHeart, LuEye, LuEyeOff, LuChevronRight, LuKeyRound, LuShoppingCart, LuTruck } from "react-icons/lu";
+import { LuBookOpen, LuLibrary, LuLogOut, LuLoaderCircle, LuShieldAlert, LuHeart, LuEye, LuEyeOff, LuChevronRight, LuKeyRound, LuShoppingCart, LuTruck, LuSparkles } from "react-icons/lu";
 import { AddressFields, Field, addressErrors, emptyAddress, type Address } from "../components/shop/AddressForm";
 import { SavedAddress } from "../components/account/SavedAddress";
 import { DeleteAccount, DELETED_FLAG } from "../components/account/DeleteAccount";
 import { supabase } from "../lib/supabase";
 import { useI18n } from "../lib/i18n";
 import { useAuth, type AuthCode } from "../lib/auth";
-import { Link } from "../lib/router";
+import { preloadCaptcha } from "../lib/captcha";
+import { Link, navigate } from "../lib/router";
 import { button } from "../components/ui/Button";
 import { cn } from "../lib/cn";
 import { OrdersList } from "../components/account/OrdersList";
+import { MyTrades } from "../components/account/MyTrades";
+import { AccountTour, tourSeen } from "../components/account/AccountTour";
 import { PageHero } from "../components/layout/PageHero";
 import { useStore } from "../lib/store";
 
@@ -47,6 +50,8 @@ export function Account() {
     const id = setTimeout(() => setCool((c) => ({ reset: Math.max(0, c.reset - 1), confirm: Math.max(0, c.confirm - 1) })), 1000);
     return () => clearTimeout(id);
   }, [cool]);
+  // Load the free Cloudflare security check early while the sign-in form is shown (src/lib/captcha.ts).
+  useEffect(() => { if (ready && !user) preloadCaptcha(); }, [ready, user]);
   // The account was just deleted (DeleteAccount signs out, the sign-in form shows this once).
   useEffect(() => {
     if (user) return;
@@ -140,13 +145,17 @@ export function Account() {
   };
   const signedIn = ready && !!user && !recovery;
   // Owner, 30 Dec 2026: no separate address tab – the address sits with the saved lists; no cart shortcut (it's in the header).
-  const tabs = ["orders", "things", "settings"] as const;
+  // Profile first (owner, 1 Jan 2027): opening "Account" shows your account; orders are one click away.
+  const tabs = ["things", "orders", "trades", "settings"] as const;
   const [tab, setTab] = useState<(typeof tabs)[number]>(() => {
     const k = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("tab");
-    return (tabs as readonly string[]).includes(k ?? "") ? (k as (typeof tabs)[number]) : "orders";
+    return (tabs as readonly string[]).includes(k ?? "") ? (k as (typeof tabs)[number]) : "things";
   });
   // Initial for the avatar: first letter of the e-mail name.
   const initial = (user?.email ?? "?").trim().charAt(0).toUpperCase();
+  // Welcome tour: opens by itself once per account (saved on the account, not the device).
+  const [tourOpen, setTourOpen] = useState(false);
+  useEffect(() => { if (signedIn && !tourSeen(user)) setTourOpen(true); }, [signedIn, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const shortcuts = [
     { to: "/collection", icon: LuLibrary, title: t("db.collection"), text: t("account.collectionText") },
     { to: "/wishlist", icon: LuHeart, title: t("wish.title"), text: t("account.wishText"), meta: wishlist.length ? count(wishlist.length) : undefined },
@@ -183,8 +192,9 @@ export function Account() {
         ) : user && recovery ? (
           <div className="mx-auto max-w-md"><NewPassword /></div>
         ) : user ? (
-          /* Signed in (owner, 30 Dec 2026): tabs instead of the side column – Orders, My things, Address, Settings. */
+          /* Signed in: tabs Profile · Orders · Settings (owner, 30 Dec 2026 / 1 Jan 2027) */
           <div>
+            <AccountTour open={tourOpen} user={user} onClose={() => setTourOpen(false)} onGo={(to) => { setTourOpen(false); navigate(to); }} />
             <nav aria-label={t("auth.title")} className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto border-b border-line px-1">
               {tabs.map((k) => (
                 <button key={k} type="button" onClick={() => setTab(k)} aria-current={tab === k ? "page" : undefined}
@@ -192,14 +202,18 @@ export function Account() {
                   {t(`account.tab_${k}`)}
                 </button>
               ))}
+              <button type="button" onClick={() => setTourOpen(true)} className="ml-auto flex h-12 shrink-0 items-center gap-1.5 px-3 text-[14px] font-semibold text-muted hover:text-ink">
+                <LuSparkles aria-hidden="true" className="size-4" /> {t("tour.show")}
+              </button>
               {isAdmin && (
-                <Link to="/admin" className="ml-auto flex h-12 shrink-0 items-center gap-1.5 px-3 text-[14px] font-bold text-link hover:underline">
+                <Link to="/admin" className="flex h-12 shrink-0 items-center gap-1.5 px-3 text-[14px] font-bold text-link hover:underline">
                   <LuShieldAlert aria-hidden="true" className="size-4" /> Admin
                 </Link>
               )}
             </nav>
             <div className="mx-auto max-w-[880px] pt-6">
               {tab === "orders" && <OrdersList />}
+              {tab === "trades" && <MyTrades />}
               {tab === "things" && (
                 <ul className="grid gap-3 sm:grid-cols-2">
                   {shortcuts.map(({ to, icon: Icon, title, text, meta }) => (

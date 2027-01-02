@@ -51,6 +51,9 @@ const PAGES = {
   featured: { icon: LuSparkle, title: "Featured cards", el: () => <Featured /> },
   packing: { icon: LuClipboardCheck, title: "To pack", el: () => <Packing /> },
   restock: { icon: LuMailCheck, title: "Restock e-mails", el: () => <RestockMails /> },
+  trades: { icon: LuHandCoins, title: "Trade requests", el: () => <TradeRequests /> },
+  tradesettings: { icon: LuSlidersHorizontal, title: "Sell & Trade settings", el: () => <TradeSettings /> },
+  qrcodes: { icon: LuQrCode, title: "Website QR codes", el: () => <QrCodes /> },
 };
 import { useI18n } from "../../lib/i18n";
 import { CardImage } from "../../components/ui/CardImage";
@@ -61,6 +64,10 @@ import { cn } from "../../lib/cn";
 import { OrderPicking } from "./tools/OrderPicking";
 import { Today } from "./tools/Today";
 import { CardFixer } from "./tools/CardFixer";
+import { TradeRequests } from "./tools/TradeRequests";
+import { TradeSettings } from "./tools/TradeSettings";
+import { LuHandCoins, LuSlidersHorizontal, LuQrCode } from "react-icons/lu";
+import { QrCodes } from "./tools/QrCodes";
 
 const eur = (c: unknown) => (c == null ? "—" : formatPrice(Number(c), "de"));
 const date = (d: unknown) => (d ? new Date(String(d)).toLocaleString("de-LU", { dateStyle: "short", timeStyle: "short" }) : "—");
@@ -612,6 +619,8 @@ export function Admin() {
 const NAV_GROUPS: { id: string; title: string; keys: string[] }[] = [
   { id: "start", title: "", keys: ["today"] },
   { id: "orders", title: "Orders", keys: ["packing", "orders"] },
+  { id: "trade", title: "Sell & Trade", keys: ["trades", "tradesettings"] },
+  { id: "labels", title: "Labels & QR", keys: ["qrcodes"] },
   { id: "products", title: "Products & stock", keys: ["products", "import", "inventory", "setstock", "bulkphotos", "featured", "discounts"] },
   { id: "cards", title: "Fix cards", keys: ["fixer", "attention", "linking", "images", "setimages", "pictures", "pokewallet"] },
   { id: "customers", title: "Customers", keys: ["customers", "tickets", "messages", "reviews", "wishdemand", "restock", "newsletter"] },
