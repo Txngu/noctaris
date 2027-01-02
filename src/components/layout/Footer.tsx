@@ -122,6 +122,7 @@ export function Footer() {
             ["footer.returns", "/info/returns"],
             ["footer.faq", "/info/faq"],
             ["footer.contact", "/info/contact"],
+            ["nav.sellTrade", "/sell-trade"],
             ["nav.events", "/events"],
           ]}
         />

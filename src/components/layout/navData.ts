@@ -35,6 +35,7 @@ export const NAV: NavItem[] = [
     ],
   },
   { label: "nav.accessories", to: "/accessories" },
+  { label: "nav.sellTrade", to: "/sell-trade" },
   {
     label: "nav.events",
     to: "/events",
